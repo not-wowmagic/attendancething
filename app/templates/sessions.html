@@ -1,0 +1,7 @@
+{% extends "admin_base.html" %}
+{% block title %}Device session overrides{% endblock %}
+{% block admin_content %}
+<div class="page-heading"><div><p class="school-kicker">AUDITED EXCEPTIONS</p><h1>Device session overrides</h1><p>Use only for shared devices, accessibility, replacement phones, or verified technical failures.</p></div></div>
+<section class="panel"><div class="table-wrap"><table><thead><tr><th>Student</th><th>Event</th><th>Submitted</th><th>IP</th><th>Override</th></tr></thead><tbody>{% for attendance_session, student, event in rows %}<tr><td><strong>{{ student.full_name }}</strong><small>{{ student.student_number }}</small></td><td>{{ event.name }}</td><td>{{ attendance_session.submitted_at|localtime }}</td><td>{{ attendance_session.ip_address }}</td><td>{% if attendance_session.override_allowed %}<span class="status late">Allowed once</span>{% else %}<form method="post" action="/admin/sessions/{{ attendance_session.id }}/override" class="override-form"><input type="hidden" name="csrf" value="{{ csrf }}"><input name="reason" minlength="8" placeholder="Specific verified reason" required aria-label="Override reason"><button class="button ghost small">Allow one more</button></form>{% endif %}</td></tr>{% else %}<tr><td colspan="5">No used device sessions.</td></tr>{% endfor %}</tbody></table></div></section>
+{% endblock %}
+

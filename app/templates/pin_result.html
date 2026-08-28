@@ -1,0 +1,6 @@
+{% extends "admin_base.html" %}
+{% block title %}New attendance PIN{% endblock %}
+{% block admin_content %}
+<section class="panel one-time-secret"><p class="school-kicker">DISPLAYED ONCE</p><h1>New attendance PIN</h1><p>Give this PIN privately to <strong>{{ student.full_name }}</strong> ({{ student.student_number }}).</p><div class="pin-value" aria-label="New PIN">{{ pin }}</div><div class="alert notice" role="alert">This PIN is not stored in plaintext and cannot be shown again.</div><a class="button primary" href="/admin/students?q={{ student.student_number }}">Return to students</a></section>
+{% endblock %}
+

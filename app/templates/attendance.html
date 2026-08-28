@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block title %}Event Check-in{% endblock %}
+{% block content %}
+<section class="checkin-card student-portal-card" aria-labelledby="checkin-title">
+  <div class="portal-brand"><span class="portal-brand-mark" aria-hidden="true"><svg viewBox="0 0 24 24" role="img"><path d="M5 4h5v16H5zM14 4h5v10h-5z"/></svg></span><span>Campus attendance</span></div>
+  <div class="school-kicker">OFFLINE EVENT CHECK-IN</div>
+  <h1 id="checkin-title">{{ event.name if event else 'Attendance unavailable' }}</h1>
+  {% if event %}<p class="event-meta">{{ event.venue }} <span aria-hidden="true">·</span> {{ event.event_date.strftime('%B %d, %Y') }}</p>{% endif %}
+  {% if event %}<p class="form-intro">Enter your name and section below so we can record your attendance.</p>{% endif %}
+
+  {% if message %}<div id="form-feedback" class="alert {{ 'error' if error_code else 'notice' }}" role="alert" aria-live="polite">{{ message }}</div>{% endif %}
+
+  {% if event and not locked %}
+  <form method="post" action="/attendance" class="stack attendance-form" data-submit-form>
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <div class="field"><label for="first-name">First name</label><input id="first-name" name="first_name" value="{{ first_name or '' }}" autocomplete="given-name" required maxlength="80"></div>
+    <div class="field"><label for="last-name">Last name</label><input id="last-name" name="last_name" value="{{ last_name or '' }}" autocomplete="family-name" required maxlength="80"></div>
+    <div class="field"><label for="section">Section</label><select id="section" name="section" required><option value="" disabled {% if not section %}selected{% endif %}>Select your section</option>{% for option in ['1-1','1-2','1-3','1-4','1-5','1-6','1-7','1-8','1-9','1-10','1-11','1-12','1-13','1-14','1-15'] %}<option value="{{ option }}" {% if section == option %}selected{% endif %}>{{ option }}</option>{% endfor %}</select></div>
+    <button class="button primary submit-attendance" type="submit">Submit attendance</button>
+  </form>
+  {% endif %}
+  <p class="privacy-note">This page works on the event Wi-Fi. Please submit once and keep your confirmation.</p>
+</section>
+<script src="{{ url_for('static', path='/js/form.js') }}" defer></script>
+{% endblock %}

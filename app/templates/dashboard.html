@@ -1,0 +1,21 @@
+{% extends "admin_base.html" %}
+{% block title %}Attendance dashboard{% endblock %}
+{% block admin_content %}
+<div class="page-heading">
+  <div><p class="school-kicker">LIVE EVENT</p><h1>{{ event.name if event else 'No active event today' }}</h1>{% if event %}<p>{{ event.venue }} · Server time <span id="server-time">{{ ''|default('') }}</span></p>{% endif %}</div>
+  {% if user.role in ['event_admin', 'super_admin'] %}<form method="post" action="/admin/backup"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="button secondary" type="submit">Create backup</button></form>{% endif %}
+</div>
+<section class="metrics" aria-label="Attendance totals">
+  <article><span>Expected</span><strong id="expected">{{ expected }}</strong></article>
+  <article><span>Present</span><strong id="present">{{ present }}</strong></article>
+  <article><span>Late</span><strong id="late">{{ late }}</strong></article>
+  <article><span>Not checked in</span><strong id="remaining">{{ remaining }}</strong></article>
+  <article class="rate"><span>Attendance rate</span><strong><span id="rate">{{ rate }}</span>%</strong></article>
+</section>
+<div class="dashboard-grid">
+  <section class="panel"><div class="panel-title"><h2>Recent check-ins</h2><span class="live-dot">Live</span></div><div class="table-wrap"><table><thead><tr><th>Student</th><th>Time</th><th>Status</th></tr></thead><tbody id="recent-body">{% for attendance, student in recent %}<tr><td><strong>{{ student.full_name }}</strong><small>{{ student.student_number }}</small></td><td>{{ attendance.time_in|localtime('%I:%M:%S %p') }}</td><td><span class="status {{ attendance.status }}">{{ attendance.status|title }}</span></td></tr>{% else %}<tr><td colspan="3">No check-ins yet.</td></tr>{% endfor %}</tbody></table></div></section>
+  <section class="panel"><h2>Attendance by program</h2><div id="program-groups" class="bar-list">{% for name, count in groups %}<div><span>{{ name }}</span><strong>{{ count }}</strong></div>{% else %}<p>No attendance data yet.</p>{% endfor %}</div></section>
+</div>
+<script src="{{ url_for('static', path='/js/dashboard.js') }}" defer></script>
+{% endblock %}
+

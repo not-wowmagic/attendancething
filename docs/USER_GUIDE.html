@@ -1,0 +1,529 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Easy-to-understand guide to the fully offline Local School Event Attendance System.">
+  <title>Local Attendance - Features and Easy User Guide</title>
+  <style>
+    :root {
+      --navy: #123b5d;
+      --navy-dark: #0b2d48;
+      --gold: #dcae35;
+      --ink: #10212d;
+      --muted: #536671;
+      --paper: #ffffff;
+      --soft: #eef4f7;
+      --line: #c8d6de;
+      --green: #17643a;
+      --green-soft: #e6f5ec;
+      --amber: #72550c;
+      --amber-soft: #fff7da;
+      --radius: 16px;
+      --shadow: 0 12px 32px rgb(16 33 45 / 10%);
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      color: var(--ink);
+      background: var(--soft);
+      line-height: 1.65;
+    }
+
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body { margin: 0; min-width: 280px; }
+    a { color: var(--navy); }
+    a:hover { color: var(--navy-dark); }
+    button, summary { font: inherit; }
+    :focus-visible { outline: 3px solid #1680c4; outline-offset: 3px; }
+
+    .skip-link {
+      position: fixed;
+      top: -80px;
+      left: 12px;
+      z-index: 100;
+      padding: 12px 16px;
+      color: white;
+      background: var(--navy-dark);
+      border-radius: 8px;
+    }
+    .skip-link:focus { top: 12px; }
+
+    .hero {
+      color: white;
+      background:
+        linear-gradient(125deg, rgb(11 45 72 / 97%), rgb(18 59 93 / 92%)),
+        var(--navy);
+      border-bottom: 6px solid var(--gold);
+    }
+    .hero-inner, main, .footer-inner {
+      width: min(1120px, calc(100% - 32px));
+      margin-inline: auto;
+    }
+    .hero-inner { padding: 64px 0 56px; }
+    .eyebrow {
+      margin: 0 0 8px;
+      color: #ffe39a;
+      font-size: .8rem;
+      font-weight: 800;
+      letter-spacing: .14em;
+      text-transform: uppercase;
+    }
+    h1, h2, h3 { line-height: 1.2; }
+    h1 { max-width: 820px; margin: 0; font-size: clamp(2.1rem, 7vw, 4.4rem); letter-spacing: -.035em; }
+    .hero-copy { max-width: 720px; margin: 20px 0 28px; color: #e6f0f5; font-size: clamp(1.05rem, 2vw, 1.3rem); }
+    .hero-actions { display: flex; flex-wrap: wrap; gap: 12px; }
+    .button {
+      display: inline-flex;
+      min-height: 48px;
+      align-items: center;
+      justify-content: center;
+      padding: 11px 18px;
+      border: 1px solid transparent;
+      border-radius: 9px;
+      font-weight: 800;
+      text-decoration: none;
+      cursor: pointer;
+    }
+    .button.primary { color: var(--navy-dark); background: var(--gold); }
+    .button.secondary { color: white; background: transparent; border-color: #80a0b5; }
+    .button:hover { filter: brightness(.96); }
+
+    .quick-nav {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      overflow-x: auto;
+      background: rgb(255 255 255 / 96%);
+      border-bottom: 1px solid var(--line);
+      box-shadow: 0 3px 12px rgb(16 33 45 / 7%);
+    }
+    .quick-nav div {
+      display: flex;
+      width: min(1120px, calc(100% - 24px));
+      margin-inline: auto;
+      gap: 4px;
+      white-space: nowrap;
+    }
+    .quick-nav a { display: inline-flex; min-height: 48px; align-items: center; padding: 8px 12px; font-weight: 750; text-decoration: none; }
+
+    main { padding: 42px 0 72px; }
+    section { scroll-margin-top: 68px; margin-bottom: 64px; }
+    .section-heading { max-width: 760px; margin-bottom: 24px; }
+    .section-heading h2 { margin: 0 0 8px; font-size: clamp(1.75rem, 4vw, 2.55rem); letter-spacing: -.025em; }
+    .section-heading p { margin: 0; color: var(--muted); font-size: 1.05rem; }
+
+    .offline-answer {
+      display: grid;
+      grid-template-columns: auto 1fr;
+      gap: 18px;
+      align-items: start;
+      padding: clamp(22px, 5vw, 36px);
+      background: var(--green-soft);
+      border: 1px solid #9bcbae;
+      border-radius: var(--radius);
+    }
+    .answer-mark {
+      display: grid;
+      width: 54px;
+      height: 54px;
+      place-items: center;
+      color: white;
+      background: var(--green);
+      border-radius: 50%;
+      font-size: 1.65rem;
+      font-weight: 900;
+    }
+    .offline-answer h2 { margin: 0 0 6px; color: #0f4f2d; }
+    .offline-answer p { margin: 0; }
+    .plain-note { margin-top: 12px !important; color: #315744; font-size: .94rem; }
+
+    .card-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+    .card {
+      padding: 22px;
+      background: var(--paper);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      box-shadow: 0 5px 18px rgb(16 33 45 / 5%);
+    }
+    .card h3 { margin: 8px 0; font-size: 1.15rem; }
+    .card p { margin: 0; color: var(--muted); }
+    .card-number {
+      display: grid;
+      width: 38px;
+      height: 38px;
+      place-items: center;
+      color: white;
+      background: var(--navy);
+      border-radius: 10px;
+      font-weight: 900;
+    }
+
+    .steps { display: grid; gap: 12px; padding: 0; list-style: none; counter-reset: steps; }
+    .steps li {
+      display: grid;
+      grid-template-columns: 52px 1fr;
+      gap: 16px;
+      align-items: start;
+      padding: 18px 20px;
+      background: var(--paper);
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      counter-increment: steps;
+    }
+    .steps li::before {
+      content: counter(steps);
+      display: grid;
+      width: 42px;
+      height: 42px;
+      place-items: center;
+      color: white;
+      background: var(--navy);
+      border-radius: 50%;
+      font-weight: 900;
+    }
+    .steps h3 { margin: 1px 0 4px; font-size: 1.05rem; }
+    .steps p { margin: 0; color: var(--muted); }
+
+    .feature-group { margin-bottom: 20px; padding: 24px; background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius); }
+    .feature-group h3 { margin: 0 0 12px; color: var(--navy); font-size: 1.3rem; }
+    .feature-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 24px; margin: 0; padding: 0; list-style: none; }
+    .feature-list li { position: relative; padding-left: 26px; }
+    .feature-list li::before { content: "✓"; position: absolute; left: 0; color: var(--green); font-weight: 900; }
+
+    .three-columns { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+    .phase { padding: 24px; background: var(--paper); border-top: 5px solid var(--gold); border-radius: var(--radius); box-shadow: var(--shadow); }
+    .phase h3 { margin: 0 0 12px; color: var(--navy); }
+    .check-list { margin: 0; padding-left: 20px; }
+    .check-list li + li { margin-top: 7px; }
+
+    .requirements { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+    .requirements .card { box-shadow: none; }
+    .callout { margin-top: 16px; padding: 18px 20px; color: #5d460a; background: var(--amber-soft); border-left: 5px solid var(--gold); border-radius: 8px; }
+    .callout strong { display: block; }
+
+    .plain-tech { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+    .plain-tech div { padding: 20px; background: var(--paper); border: 1px solid var(--line); border-radius: 12px; }
+    .plain-tech dt { color: var(--navy); font-weight: 850; }
+    .plain-tech dd { margin: 4px 0 0; color: var(--muted); }
+
+    .faq-list { display: grid; gap: 10px; }
+    details { background: var(--paper); border: 1px solid var(--line); border-radius: 12px; }
+    summary {
+      min-height: 54px;
+      padding: 15px 48px 15px 18px;
+      cursor: pointer;
+      font-weight: 800;
+      list-style: none;
+      position: relative;
+    }
+    summary::-webkit-details-marker { display: none; }
+    summary::after { content: "+"; position: absolute; right: 18px; top: 12px; color: var(--navy); font-size: 1.4rem; }
+    details[open] summary::after { content: "−"; }
+    details p { margin: 0; padding: 0 18px 18px; color: var(--muted); }
+
+    .footer { color: #dce9f0; background: var(--navy-dark); }
+    .footer-inner { padding: 32px 0; }
+    .footer strong { color: white; }
+    .footer p { margin: 4px 0; }
+
+    @media (max-width: 820px) {
+      .card-grid, .three-columns { grid-template-columns: 1fr 1fr; }
+      .feature-list, .requirements, .plain-tech { grid-template-columns: 1fr; }
+    }
+    @media (max-width: 560px) {
+      .hero-inner { padding: 48px 0 42px; }
+      .card-grid, .three-columns { grid-template-columns: 1fr; }
+      .offline-answer { grid-template-columns: 1fr; }
+      .steps li { grid-template-columns: 44px 1fr; padding: 16px; gap: 12px; }
+      .steps li::before { width: 38px; height: 38px; }
+      .feature-group { padding: 20px; }
+    }
+    @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+    @media print {
+      :root { background: white; }
+      .quick-nav, .hero-actions, .skip-link { display: none; }
+      .hero { color: var(--ink); background: white; border-bottom: 3px solid var(--gold); }
+      .hero-copy { color: var(--muted); }
+      .eyebrow { color: var(--navy); }
+      main { padding-top: 24px; }
+      section { margin-bottom: 36px; break-inside: avoid; }
+      .card, .phase, .feature-group, details { box-shadow: none; break-inside: avoid; }
+      details:not([open]) > :not(summary) { display: block !important; }
+      summary::after { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to the guide</a>
+
+  <header class="hero">
+    <div class="hero-inner">
+      <p class="eyebrow">Local School Event Attendance</p>
+      <h1>Fast attendance, even with no internet</h1>
+      <p class="hero-copy">A simple guide to what the system does, how students check in, and how school staff run an event from start to finish.</p>
+      <div class="hero-actions">
+        <a class="button primary" href="#how-it-works">See how it works</a>
+        <button class="button secondary" type="button" onclick="window.print()">Print this guide</button>
+      </div>
+    </div>
+  </header>
+
+  <nav class="quick-nav" aria-label="Guide sections">
+    <div>
+      <a href="#offline">Is it offline?</a>
+      <a href="#how-it-works">Student check-in</a>
+      <a href="#features">Features</a>
+      <a href="#staff-guide">Staff guide</a>
+      <a href="#what-you-need">What you need</a>
+      <a href="#faq">FAQs</a>
+    </div>
+  </nav>
+
+  <main id="main">
+    <section id="offline" aria-labelledby="offline-title">
+      <div class="offline-answer">
+        <div class="answer-mark" aria-hidden="true">✓</div>
+        <div>
+          <h2 id="offline-title">Yes, it is fully offline during the event.</h2>
+          <p>Students connect to the school event Wi-Fi, and their phones talk directly to a laptop inside the venue. The attendance page, student list, records, reports, and backups all stay on that local laptop.</p>
+          <p class="plain-note"><strong>Important:</strong> install the system and prepare the local Wi-Fi before the event. Once prepared, the internet can be disconnected for the entire event.</p>
+        </div>
+      </div>
+    </section>
+
+    <section aria-labelledby="at-a-glance-title">
+      <div class="section-heading">
+        <h2 id="at-a-glance-title">What it does at a glance</h2>
+        <p>The system keeps student check-in quick while giving staff the controls they need.</p>
+      </div>
+      <div class="card-grid">
+        <article class="card"><div class="card-number">1</div><h3>Checks students in</h3><p>Students enter their first name, last name, and section.</p></article>
+        <article class="card"><div class="card-number">2</div><h3>Prevents repeat entries</h3><p>One student can only be recorded once, and one phone session is normally used once per event.</p></article>
+        <article class="card"><div class="card-number">3</div><h3>Shows live totals</h3><p>Staff can see expected, present, late, and not-yet-checked-in counts.</p></article>
+        <article class="card"><div class="card-number">4</div><h3>Handles exceptions</h3><p>Authorized staff can record attendance manually with a required reason.</p></article>
+        <article class="card"><div class="card-number">5</div><h3>Creates reports</h3><p>Attendance can be downloaded as a spreadsheet-friendly CSV or a printable PDF.</p></article>
+        <article class="card"><div class="card-number">6</div><h3>Keeps local backups</h3><p>Staff can make backup copies during and after the event without using cloud storage.</p></article>
+      </div>
+    </section>
+
+    <section id="how-it-works" aria-labelledby="student-title">
+      <div class="section-heading">
+        <h2 id="student-title">How a student checks in</h2>
+        <p>No student QR code is required. The whole process is designed for a phone.</p>
+      </div>
+      <ol class="steps">
+        <li><div><h3>Enter the event venue</h3><p>The student must be inside the area covered by the event Wi-Fi.</p></div></li>
+        <li><div><h3>Connect to EVENT-ATTENDANCE</h3><p>The phone should show a “Sign in to Wi-Fi” message and open the local page automatically.</p></div></li>
+        <li><div><h3>Enter three details</h3><p>First name, last name, and section. The current student form does not ask for a student number, PIN, or event code.</p></div></li>
+        <li><div><h3>Tap Check in</h3><p>The local server checks the details, event schedule, eligibility, and duplicate rules.</p></div></li>
+        <li><div><h3>Keep the confirmation page</h3><p>The page shows the student’s name, check-in time, and whether the attendance is Present or Late.</p></div></li>
+      </ol>
+      <div class="callout"><strong>If the page does not open automatically</strong>Open a browser and visit <code>http://attendance.local</code>. Staff can also provide the local server address as a fallback.</div>
+    </section>
+
+    <section id="features" aria-labelledby="features-title">
+      <div class="section-heading">
+        <h2 id="features-title">Complete feature list</h2>
+        <p>Grouped by what people actually need to do, instead of by technical parts.</p>
+      </div>
+
+      <article class="feature-group">
+        <h3>For students</h3>
+        <ul class="feature-list">
+          <li>Simple phone-friendly attendance form</li>
+          <li>No QR code or student account setup required</li>
+          <li>Automatic Wi-Fi sign-in page when supported</li>
+          <li>Clear Present or Late confirmation</li>
+          <li>Helpful messages when attendance is early, closed, or incorrect</li>
+          <li>Confirmation remains available on the same phone session</li>
+        </ul>
+      </article>
+
+      <article class="feature-group">
+        <h3>Student list and matching</h3>
+        <ul class="feature-list">
+          <li>Import a prepared student list from CSV</li>
+          <li>Search by student number, name, program, year, or section</li>
+          <li>Only listed active students can check in</li>
+          <li>The student form matches first name, last name, and section</li>
+          <li>Duplicate or unclear matches are flagged for staff</li>
+          <li>Student numbers remain available to staff for roster management</li>
+        </ul>
+      </article>
+
+      <article class="feature-group">
+        <h3>Events and attendance rules</h3>
+        <ul class="feature-list">
+          <li>Create events with a name, date, venue, and schedule</li>
+          <li>Set opening, official start, late, and closing times</li>
+          <li>Assign all active students to an event</li>
+          <li>Use a venue event code and change it during the event</li>
+          <li>Automatically mark students Present or Late using the server’s time</li>
+          <li>Close an event and disable its event codes</li>
+        </ul>
+      </article>
+
+      <article class="feature-group">
+        <h3>Protection against misuse</h3>
+        <ul class="feature-list">
+          <li>One attendance record per student per event</li>
+          <li>One successful phone session is normally locked for the whole event</li>
+          <li>Repeated unsuccessful attempts are temporarily rate-limited</li>
+          <li>Closed or unavailable events are clearly rejected</li>
+          <li>All important checks happen on the local server</li>
+          <li>Approved device exceptions require a staff reason and are logged</li>
+        </ul>
+      </article>
+
+      <article class="feature-group">
+        <h3>For event staff</h3>
+        <ul class="feature-list">
+          <li>Live attendance dashboard with automatic updates</li>
+          <li>Expected, Present, Late, remaining, and attendance-rate totals</li>
+          <li>Recent check-ins and totals by program</li>
+          <li>Student search and manual attendance correction</li>
+          <li>Different access levels for administrators, staff, and viewers</li>
+          <li>Audit history of sign-ins, attendance actions, changes, and exports</li>
+        </ul>
+      </article>
+
+      <article class="feature-group">
+        <h3>Reports, backups, and privacy</h3>
+        <ul class="feature-list">
+          <li>CSV reports for spreadsheet use</li>
+          <li>Printable PDF attendance reports</li>
+          <li>Reports include students who did not check in</li>
+          <li>Manual backup button and scheduled backup command</li>
+          <li>Verified local backup restore process</li>
+          <li>Tools to remove old device and network details after the retention period</li>
+        </ul>
+      </article>
+    </section>
+
+    <section id="staff-guide" aria-labelledby="staff-title">
+      <div class="section-heading">
+        <h2 id="staff-title">Easy staff guide</h2>
+        <p>Think of the event in three parts: prepare, monitor, and finish.</p>
+      </div>
+      <div class="three-columns">
+        <article class="phase">
+          <h3>Before the event</h3>
+          <ul class="check-list">
+            <li>Prepare and import the student list.</li>
+            <li>Create the event and check all times.</li>
+            <li>Assign students to the event.</li>
+            <li>Choose the event code.</li>
+            <li>Connect the server, router, switch, and access points.</li>
+            <li>Test one real phone from start to finish.</li>
+            <li>Create a starting backup.</li>
+          </ul>
+        </article>
+        <article class="phase">
+          <h3>During the event</h3>
+          <ul class="check-list">
+            <li>Watch the live dashboard.</li>
+            <li>Keep the event code visible only inside the venue.</li>
+            <li>Help phones that do not open the page automatically.</li>
+            <li>Use manual attendance only after checking the student.</li>
+            <li>Record a clear reason for every exception.</li>
+            <li>Create extra backups during long events.</li>
+          </ul>
+        </article>
+        <article class="phase">
+          <h3>After the event</h3>
+          <ul class="check-list">
+            <li>Close attendance.</li>
+            <li>Review late, absent, and manually recorded students.</li>
+            <li>Download the CSV and PDF reports.</li>
+            <li>Review important audit entries.</li>
+            <li>Create the final backup.</li>
+            <li>Copy the backup and reports to a protected USB drive.</li>
+          </ul>
+        </article>
+      </div>
+    </section>
+
+    <section id="what-you-need" aria-labelledby="need-title">
+      <div class="section-heading">
+        <h2 id="need-title">What you need at the venue</h2>
+        <p>Common school networking equipment is enough. The quality of the Wi-Fi matters as much as the software.</p>
+      </div>
+      <div class="requirements">
+        <article class="card">
+          <h3>For a large event</h3>
+          <ul class="check-list">
+            <li>One laptop running the attendance system</li>
+            <li>One router or firewall</li>
+            <li>One gigabit network switch</li>
+            <li>Three to five wired Wi-Fi access points</li>
+            <li>One or two staff laptops</li>
+            <li>A UPS or backup power source</li>
+            <li>Ethernet cables for every access point</li>
+          </ul>
+        </article>
+        <article class="card">
+          <h3>What the network should do</h3>
+          <ul class="check-list">
+            <li>Give students enough local network addresses</li>
+            <li>Send students to the attendance page</li>
+            <li>Allow students to reach the attendance laptop</li>
+            <li>Block students from reaching one another</li>
+            <li>Keep the staff network separate when possible</li>
+            <li>Block internet access during the event</li>
+            <li>Use wired connections between access points and the switch</li>
+          </ul>
+        </article>
+      </div>
+      <div class="callout"><strong>For around 1,000 phones</strong>Do not rely on one basic home router or wireless repeaters. Use several wired access points and test the actual venue before the event.</div>
+    </section>
+
+    <section aria-labelledby="plain-tech-title">
+      <div class="section-heading">
+        <h2 id="plain-tech-title">Behind the scenes, in plain English</h2>
+        <p>You do not need to understand these terms to operate the system.</p>
+      </div>
+      <dl class="plain-tech">
+        <div><dt>Local server</dt><dd>The event laptop that holds the system and answers student phones.</dd></div>
+        <div><dt>Local database</dt><dd>The attendance file stored on the event laptop, not on the internet.</dd></div>
+        <div><dt>Captive portal</dt><dd>The “Sign in to Wi-Fi” page a phone opens after joining the event network.</dd></div>
+        <div><dt>Hashed PIN</dt><dd>A protected version of the PIN. The system can check it without storing the readable PIN.</dd></div>
+        <div><dt>Device session lock</dt><dd>A rule that normally allows one successful student submission from that phone session for the event.</dd></div>
+        <div><dt>Audit log</dt><dd>A history of important actions so changes and staff exceptions can be reviewed later.</dd></div>
+      </dl>
+    </section>
+
+    <section id="faq" aria-labelledby="faq-title">
+      <div class="section-heading">
+        <h2 id="faq-title">Frequently asked questions</h2>
+        <p>Short answers to the questions students and school staff are most likely to ask.</p>
+      </div>
+      <div class="faq-list">
+        <details open><summary>Is the system really fully offline?</summary><p>Yes. During the event, the student page, attendance records, dashboard, reports, and backups work over the local Wi-Fi without an internet connection. The software and network must be installed and prepared beforehand.</p></details>
+        <details><summary>Do students need mobile data?</summary><p>No. They connect to the dedicated event Wi-Fi. Mobile data is not used by the attendance system.</p></details>
+        <details><summary>What details are required?</summary><p>Only the student’s first name, last name, and section are required on the current attendance form. It does not ask for a student number, PIN, event code, or QR code.</p></details>
+        <details><summary>What if the Wi-Fi sign-in page does not appear?</summary><p>Open a browser and visit <code>http://attendance.local</code>. Staff should also keep the local server address available as a second fallback.</p></details>
+        <details><summary>Can one student check in twice?</summary><p>No. The system allows only one attendance record for each student in each event. A second attempt shows that attendance was already recorded.</p></details>
+        <details><summary>Can one phone check in several classmates?</summary><p>Normally, no. After one successful check-in, that phone session is locked for the rest of the event. Authorized staff can approve one more submission for a real shared-device or accessibility need, and the reason is recorded.</p></details>
+        <details><summary>What if the name and section cannot be found?</summary><p>Check the spelling and choose the correct section. If it still does not work, an authorized staff member can verify the roster and record attendance manually.</p></details>
+        <details><summary>How does the system decide if someone is late?</summary><p>It uses the event laptop’s time, not the time shown on the student’s phone. Staff set the late time when creating the event.</p></details>
+        <details><summary>Can the event code be changed during the event?</summary><p>Yes. An event administrator can replace the code. The old code stops working after it is disabled.</p></details>
+        <details><summary>What if a student’s phone cannot connect?</summary><p>Attendance staff can verify the student and add attendance manually. A clear reason is required and appears in the audit history.</p></details>
+        <details><summary>Can the system handle around 1,000 attendees?</summary><p>The application is designed for that size, but the venue network must also be prepared for around 1,000 phones. Use a suitable router, a large enough local network, and three to five wired access points.</p></details>
+        <details><summary>Can staff download attendance?</summary><p>Yes. CSV is useful for spreadsheets, while PDF is useful for printing and official copies. Private PINs are never included.</p></details>
+        <details><summary>Where is the information stored?</summary><p>It stays on the local event laptop in the school’s attendance database and backup folders. No cloud service is required.</p></details>
+        <details><summary>Does the system perfectly prove that a student is physically present?</summary><p>No digital form can guarantee that by itself. The system combines local Wi-Fi presence, student details, duplicate prevention, and phone-session controls. For stronger identity checks, the school would need staff ID verification, RFID, NFC, biometrics, or a school-issued QR system.</p></details>
+        <details><summary>Does it track a phone’s MAC address?</summary><p>No. Modern phones can change or randomize their Wi-Fi address, so the system does not treat a MAC address as proof of identity.</p></details>
+        <details><summary>What should be backed up?</summary><p>Create backups before the event, during long check-in periods, and after the event. Copy the final backup and reports to a protected USB drive after safely closing the system.</p></details>
+        <details><summary>Do we need Docker or a cloud account?</summary><p>No. The basic setup runs directly on a Windows or Linux laptop. No cloud account, online database, or internet login service is needed.</p></details>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="footer-inner">
+      <strong>Local School Event Attendance</strong>
+      <p>Built for practical, private, internet-free attendance inside the event venue.</p>
+      <p>This guide is a standalone file and does not load anything from the internet.</p>
+    </div>
+  </footer>
+</body>
+</html>

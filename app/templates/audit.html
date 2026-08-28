@@ -1,0 +1,7 @@
+{% extends "admin_base.html" %}
+{% block title %}Audit log{% endblock %}
+{% block admin_content %}
+<div class="page-heading"><div><p class="school-kicker">SECURITY & HISTORY</p><h1>Audit log</h1></div></div>
+<section class="panel"><div class="table-wrap"><table><thead><tr><th>Time</th><th>Action</th><th>Result</th><th>Event</th><th>Student</th><th>Details</th></tr></thead><tbody>{% for log in logs %}<tr><td>{{ log.timestamp|localtime }}</td><td>{{ log.action }}</td><td>{{ log.result }}</td><td>{{ log.event_id or '-' }}</td><td>{{ log.student_id or '-' }}</td><td><code>{{ log.metadata_json }}</code></td></tr>{% else %}<tr><td colspan="6">No audit records.</td></tr>{% endfor %}</tbody></table></div></section>
+{% endblock %}
+

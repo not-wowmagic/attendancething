@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}Attendance recorded{% endblock %}
+{% block content %}
+<section class="checkin-card result-card" aria-labelledby="result-title" role="status" aria-live="polite">
+  <div class="portal-brand"><span class="portal-brand-mark" aria-hidden="true"><svg viewBox="0 0 24 24" role="img"><path d="M5 4h5v16H5zM14 4h5v10h-5z"/></svg></span><span>Campus attendance</span></div>
+  <div class="success-mark" aria-hidden="true">✓</div>
+  <p class="school-kicker">SUBMISSION CONFIRMED</p>
+  <h1 id="result-title">Attendance recorded</h1>
+  <p class="student-name">{{ attendance.student.full_name }}</p>
+  <p>Section {{ attendance.student.section }}</p>
+  <dl class="result-grid">
+    <div><dt>Time</dt><dd>{{ attendance.time_in|localtime('%I:%M:%S %p') }}</dd></div>
+    <div><dt>Status</dt><dd><span class="status {{ attendance.status }}">{{ attendance.status|upper }}</span></dd></div>
+  </dl>
+  <p class="privacy-note">Keep this page as your confirmation. This device remains locked for {{ event.name }}.</p>
+</section>
+{% endblock %}

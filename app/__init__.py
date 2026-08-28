@@ -1,0 +1,2 @@
+"""Local school attendance system."""
+

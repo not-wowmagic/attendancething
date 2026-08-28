@@ -1,0 +1,17 @@
+{% extends "admin_base.html" %}
+{% block title %}Events{% endblock %}
+{% block admin_content %}
+<div class="page-heading"><div><p class="school-kicker">EVENT MANAGEMENT</p><h1>Events</h1></div></div>
+<div class="split-layout">
+  <section class="panel"><h2>Create event</h2><form method="post" action="/admin/events" class="stack"><input type="hidden" name="csrf" value="{{ csrf }}">
+    <label for="name">Event name</label><input id="name" name="name" required maxlength="180">
+    <label for="venue">Venue</label><input id="venue" name="venue" required maxlength="180">
+    <label for="event-date">Event date</label><input id="event-date" type="date" name="event_date" required>
+    <div class="form-grid"><label>Attendance opens<input type="datetime-local" name="attendance_open" required></label><label>Official start<input type="datetime-local" name="event_start" required></label><label>Late after<input type="datetime-local" name="late_after" required></label><label>Attendance closes<input type="datetime-local" name="attendance_close" required></label></div>
+    <label for="event-code">Event code</label><input id="event-code" name="event_code" inputmode="numeric" pattern="[0-9]{6,}" minlength="6" required><small>The code is hashed and cannot be recovered.</small>
+    <label class="checkbox"><input type="checkbox" name="assign_all" value="true"> Assign every active student</label>
+    <button class="button primary" type="submit">Create event</button>
+  </form></section>
+  <section class="panel"><h2>All events</h2>{% for event in events %}<article class="event-row"><div><strong>{{ event.name }}</strong><span>{{ event.event_date }} · {{ event.venue }} · {{ event.status|title }}</span></div><div class="event-actions"><a class="button ghost small" href="/admin/events/{{ event.id }}/report.csv">CSV</a><a class="button ghost small" href="/admin/events/{{ event.id }}/report.pdf">PDF</a>{% if event.status == 'active' %}<form method="post" action="/admin/events/{{ event.id }}/assign-all"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="button ghost small">Assign all</button></form><form method="post" action="/admin/events/{{ event.id }}/rotate-code" class="inline-code-form"><input type="hidden" name="csrf" value="{{ csrf }}"><input name="event_code" inputmode="numeric" pattern="[0-9]{6,}" minlength="6" placeholder="New code" aria-label="New event code" required><button class="button ghost small">Rotate code</button></form><form method="post" action="/admin/events/{{ event.id }}/close" onsubmit="return confirm('Close this event and disable its codes?')"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="button danger small">Close</button></form>{% endif %}</div></article>{% else %}<p>No events created.</p>{% endfor %}</section>
+</div>
+{% endblock %}
