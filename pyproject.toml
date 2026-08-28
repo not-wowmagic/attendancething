@@ -18,7 +18,7 @@ dependencies = [
   "argon2-cffi==25.1.0",
   "reportlab==4.4.3",
   "itsdangerous==2.2.0",
-  "tzdata==2025.2",
+  "tzdata==2026.3",
 ]
 
 [tool.pytest.ini_options]
