@@ -38,6 +38,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 	case "version":
 		fmt.Fprintf(stdout, "attendancething %s\n", versionInfo())
 		return 0
+	case "serve":
+		return runServe(args[1:], stdout, stderr)
 	default:
 		fmt.Fprint(stderr, usageText())
 		return 2
@@ -49,6 +51,7 @@ func usageText() string {
 		"usage: attendancething <command>",
 		"",
 		"commands:",
+		"  serve      run the HTTP server (see serve --host/--port/--db)",
 		"  version    print version and exit",
 		"",
 	}, "\n")
