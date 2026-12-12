@@ -78,8 +78,9 @@ func (s *Server) loginPost(w stdhttp.ResponseWriter, r *stdhttp.Request) {
 
 	// Reserve the attempt atomically before any verification, so a
 	// concurrent burst cannot all pass the check during the argon2 window
-	// and exceed the budget. Success resets the key below; every other
-	// outcome leaves this attempt counted (fail closed).
+	// and exceed the budget. Success resets the key below; credential
+	// failures stay counted; post-admission internal errors Withdraw
+	// the reservation (server faults never consume failure budget).
 	if !s.limiter.BeginAttempt(key, now) {
 		// Same discarded dummy verify as the unknown-user path, so a
 		// rate-limited response is not timing-distinguishable.
