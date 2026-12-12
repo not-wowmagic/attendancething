@@ -54,7 +54,7 @@ func TestParseDatabaseURLForms(t *testing.T) {
 			t.Errorf("parse(%q) = %q, want %q", c.in, got, want)
 		}
 	}
-	for _, in := range []string{"postgres://localhost/db", "sqlite://", "sqlite:///"} {
+	for _, in := range []string{"postgres://localhost/db", "sqlite://", "sqlite:///", "sqlite:foo.db", "sqlite:", `sqlite:C:\data\attendance.db`} {
 		if _, err := parseDatabaseURL(in); err == nil {
 			t.Errorf("parse(%q): want error", in)
 		}
@@ -154,6 +154,14 @@ func TestUnwritableDBDirProbeFails(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = os.Chmod(dir, 0o700) })
+	// Root (and some Windows setups) bypass directory permissions; if the
+	// probe would succeed anyway there is nothing to assert.
+	if f, err := os.CreateTemp(dir, ".probe-*"); err == nil {
+		name := f.Name()
+		_ = f.Close()
+		_ = os.Remove(name)
+		t.Skip("directory permissions do not block file creation here (root?)")
+	}
 	_, err := Load(envFrom(nil), noopWarn, Overrides{DatabasePath: filepath.Join(dir, "x.db")})
 	if err == nil || !strings.Contains(err.Error(), "not writable") {
 		t.Fatalf("Load err = %v, want not writable", err)

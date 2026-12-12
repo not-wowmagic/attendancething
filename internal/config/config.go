@@ -140,6 +140,8 @@ func parseDatabaseURL(raw string) (string, error) {
 			return "", fmt.Errorf("empty database path")
 		}
 		return filepath.FromSlash(rest), nil
+	case strings.HasPrefix(raw, "sqlite:"):
+		return "", fmt.Errorf("unsupported database URL %q: want sqlite:///path or a bare path", raw)
 	case strings.Contains(raw, "://"):
 		return "", fmt.Errorf("unsupported database URL %q: want sqlite:///path or a bare path", raw)
 	default:
