@@ -2,12 +2,20 @@
 
 Sibling of scripts/screenshot_before.py (smallest extension of the PR-01
 harness: same viewport/health-wait pattern, fresh seed DB per viewport).
-This phase captures only the Go login page (GET /admin/login): it boots
-the built Go binary against a fresh seed_copy database (demo admin
-admin / ChangeMeNow!2026, synthetic seed-only credentials), screenshots
-the blank login form exactly like the before set, then proves the
-seeded login round-trips (submit lands on /admin with session cookies).
-Later phases extend PAGES as Go pages land.
+Captures, per viewport, against the built Go binary:
+
+- ``login``            GET /admin/login (PR-04), plus a seeded-admin
+                       round-trip check landing on /admin with both cookies.
+- ``public``           GET / on a fresh open-window seed: the real check-in
+                       form (python before-set name ``public``).
+- ``result``           a successful submission (same synthetic Gabriel
+                       Wong row the before set uses), giving the result page.
+- ``public-locked``    GET / on a fresh upcoming-window seed: the locked
+                       "not open yet" state.
+
+Each state gets its own server + seed DB: the public check-in consumes the
+device session, so a shared DB would turn the later captures into
+already-used states (PR-01 §9 default 4).
 
 Playwright is a dev-only harness dependency, not in requirements.txt:
 
@@ -62,17 +70,15 @@ def build_binary(tmp: Path) -> Path:
     return exe
 
 
-def capture(base_url: str, out_dir: Path, width: int, browser) -> Path:
+def capture_login(base_url: str, out_dir: Path, width: int, browser) -> Path:
     from tests.seed_copy import ADMIN_USERS
 
-    out_dir.mkdir(parents=True, exist_ok=True)
     page = browser.new_page(viewport=VIEWPORTS[width])
     try:
         page.goto(f"{base_url}/admin/login")
         page.get_by_text("Admin sign in").first.wait_for()
         shot = out_dir / f"login-{width}.png"
         page.screenshot(path=str(shot))
-        # Prove the seeded demo admin round-trips through the Go login.
         page.get_by_label("Username").fill("admin")
         page.get_by_label("Password").fill(ADMIN_USERS["admin"][2])
         page.get_by_role("button", name="Sign in").click()
@@ -85,9 +91,61 @@ def capture(base_url: str, out_dir: Path, width: int, browser) -> Path:
     return shot
 
 
-def run_one_width(width: int, port: int, out_dir: Path, browser, binary: Path) -> Path:
+def capture_public(base_url: str, out_dir: Path, width: int, browser) -> list[Path]:
+    from tests.seed_copy import STUDENTS
+
+    number, first, _middle, last, _program, _year, section, pin = STUDENTS[0]
+    page = browser.new_page(viewport=VIEWPORTS[width])
+    try:
+        page.goto(f"{base_url}/")
+        page.get_by_label("First name").fill(first)
+        page.get_by_label("Last name").fill(last)
+        page.get_by_label("Section").select_option(section)
+        page.get_by_label("Attendance PIN").fill(pin)
+        page.get_by_label("Event code").fill("741926")  # seed_copy synthetic code
+        shots = []
+        shot = out_dir / f"public-{width}.png"
+        page.screenshot(path=str(shot))
+        shots.append(shot)
+        page.get_by_role("button", name="Submit attendance").click()
+        page.get_by_text("Attendance recorded").wait_for()
+        shot = out_dir / f"result-{width}.png"
+        page.screenshot(path=str(shot))
+        shots.append(shot)
+        print(f"check-in round-trip ok at {width}px ({number})")
+        page.goto(f"{base_url}/")
+        page.get_by_text("Attendance recorded").wait_for()
+        print(f"revisit shows prior result at {width}px")
+    finally:
+        page.close()
+    return shots
+
+
+def capture_locked(base_url: str, out_dir: Path, width: int, browser) -> Path:
+    page = browser.new_page(viewport=VIEWPORTS[width])
+    try:
+        page.goto(f"{base_url}/")
+        page.get_by_text("Attendance is not open yet.").wait_for()
+        shot = out_dir / f"public-locked-{width}.png"
+        page.screenshot(path=str(shot))
+        assert page.locator('form[action="/attendance"]').count() == 0
+        return shot
+    finally:
+        page.close()
+
+
+# (seed window, capture function) per state that needs its own server.
+STATES = [
+    ("open", capture_public),
+    ("upcoming", capture_locked),
+]
+
+
+def run_one_width(width: int, port: int, out_dir: Path, browser, binary: Path) -> list[Path]:
     from tests.seed_copy import build_seed_db
 
+    written: list[Path] = []
+    # Login first on a plain open-window DB (no submission side effects).
     with tempfile.TemporaryDirectory(prefix="screenshot-go-seed-",
                                      ignore_cleanup_errors=True) as tmp:
         db_path = build_seed_db(Path(tmp) / "seed.db")
@@ -97,13 +155,33 @@ def run_one_width(width: int, port: int, out_dir: Path, browser, binary: Path) -
             cwd=str(ROOT), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         try:
             wait_for_health(port, proc)
-            return capture(f"http://127.0.0.1:{port}", out_dir, width, browser)
+            written.append(capture_login(f"http://127.0.0.1:{port}", out_dir, width, browser))
         finally:
             proc.terminate()
             try:
                 proc.wait(timeout=10)
             except subprocess.TimeoutExpired:
                 proc.kill()
+
+    for window, capture in STATES:
+        with tempfile.TemporaryDirectory(prefix="screenshot-go-seed-",
+                                         ignore_cleanup_errors=True) as tmp:
+            db_path = build_seed_db(Path(tmp) / "seed.db", event_window=window)
+            proc = subprocess.Popen(
+                [str(binary), "serve", "--host", "127.0.0.1", "--port", str(port),
+                 "--db", str(db_path)],
+                cwd=str(ROOT), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            try:
+                wait_for_health(port, proc)
+                result = capture(f"http://127.0.0.1:{port}", out_dir, width, browser)
+                written.extend(result if isinstance(result, list) else [result])
+            finally:
+                proc.terminate()
+                try:
+                    proc.wait(timeout=10)
+                except subprocess.TimeoutExpired:
+                    proc.kill()
+    return written
 
 
 def main() -> int:
@@ -132,7 +210,7 @@ def main() -> int:
             browser = pw.chromium.launch()
             try:
                 for width in VIEWPORTS:
-                    written.append(run_one_width(width, args.port,
+                    written.extend(run_one_width(width, args.port,
                                                  Path(args.output_dir), browser, binary))
             finally:
                 browser.close()
