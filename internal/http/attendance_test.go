@@ -113,7 +113,7 @@ func newPublicServerDB(t *testing.T) (*Server, *repo.Store, *sql.DB) {
 		t.Fatal(err)
 	}
 	s := New(config.Config{Location: time.UTC}, web.StaticFS(), tmpl, loginTmpl, attTmpl, resultTmpl,
-		slog.New(slog.NewTextHandler(&bytes.Buffer{}, nil)), store)
+		testAdminTemplates(t), slog.New(slog.NewTextHandler(&bytes.Buffer{}, nil)), store)
 	s.now = func() time.Time { return authTestNow }
 	return s, store, sqldb
 }

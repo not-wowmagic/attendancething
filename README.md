@@ -23,10 +23,12 @@ On Linux, activate with `source .venv/bin/activate`. Open `http://localhost:8000
 
 The application is being rewritten in Go. The Python instructions above remain
 the full application until the Go rewrite is complete. The Go build currently
-serves health checks (`GET /health`), captive-portal probe redirects,
-embedded static assets, and error pages; the remaining features land in
-follow-up phases. There is no Makefile — the exact `go build` commands below
-are the build.
+serves health checks (`GET /health`), captive-portal probe redirects, the
+public check-in flow, admin sign-in, the authenticated dashboard (with the
+event switcher and 5-second poll) and event create/edit/close/rotate/assign
+pages; the remaining phases add students, reports, sessions, users, audit,
+QR/checkout and the redesign. There is no Makefile - the exact `go build`
+commands below are the build.
 
 Prerequisites: a Go toolchain only (1.27.5 or newer; Go 1.21+ toolchains
 download the version in `go.mod` automatically). No Python, C compiler, or

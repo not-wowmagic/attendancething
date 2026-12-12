@@ -402,3 +402,31 @@ func (s *Store) DisableEnabledCodes(ctx context.Context, eventID int64, until ti
 	}
 	return res.RowsAffected()
 }
+
+// DisableAllCodes disables every code for the event without touching the
+// validity window (POST /admin/events/{id}/close: Python sets status closed
+// and enabled=False only, app/main.py:301-303).
+func (s *Store) DisableAllCodes(ctx context.Context, eventID int64) (int64, error) {
+	res, err := s.exec(ctx, "UPDATE event_codes SET enabled = 0 WHERE event_id = ? AND enabled = 1", eventID)
+	if err != nil {
+		return 0, wrap("disable all codes", err)
+	}
+	return res.RowsAffected()
+}
+
+// ExtendEnabledCodeWindow widens enabled codes' validity to at least the
+// event's (new) window without ever shortening it. Editing a schedule must
+// not silently invalidate a code the students already hold; extending a
+// window is the only direction that can keep that promise while avoiding a
+// code that expires inside its own event. Returns rows changed.
+func (s *Store) ExtendEnabledCodeWindow(ctx context.Context, eventID int64, open, close time.Time) (int64, error) {
+	res, err := s.exec(ctx, `UPDATE event_codes
+		SET valid_from = MIN(valid_from, ?), valid_until = MAX(valid_until, ?)
+		WHERE event_id = ? AND enabled = 1 AND (valid_from > ? OR valid_until < ?)`,
+		db.FormatTime(open), db.FormatTime(close), eventID,
+		db.FormatTime(open), db.FormatTime(close))
+	if err != nil {
+		return 0, wrap("extend code window", err)
+	}
+	return res.RowsAffected()
+}

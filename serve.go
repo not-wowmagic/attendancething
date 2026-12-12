@@ -71,6 +71,11 @@ func serveWithContext(ctx context.Context, cfg config.Config, logger *slog.Logge
 		fmt.Fprintf(stderr, "error: %v\n", err)
 		return 1
 	}
+	adminTmpl, err := web.AdminTemplates()
+	if err != nil {
+		fmt.Fprintf(stderr, "error: %v\n", err)
+		return 1
+	}
 	// Open (creating the parent directory if needed) and migrate the DB
 	// before listening, so a bad database fails fast at startup.
 	sqldb, err := db.Open(cfg.DatabasePath)
@@ -83,7 +88,7 @@ func serveWithContext(ctx context.Context, cfg config.Config, logger *slog.Logge
 		fmt.Fprintf(stderr, "error: %v\n", err)
 		return 1
 	}
-	srv := apphttp.New(cfg, web.StaticFS(), tmpl, loginTmpl, attTmpl, resultTmpl, logger, repo.New(sqldb))
+	srv := apphttp.New(cfg, web.StaticFS(), tmpl, loginTmpl, attTmpl, resultTmpl, adminTmpl, logger, repo.New(sqldb))
 	httpServer := &stdhttp.Server{
 		Handler:           srv.Handler(),
 		ReadHeaderTimeout: 10 * time.Second,

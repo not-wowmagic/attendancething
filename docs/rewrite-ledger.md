@@ -12,6 +12,7 @@ Baseline numbers: [docs/baseline-metrics.md](baseline-metrics.md).
 | PR-03 | Phase 2 — DB driver, migrations, repos | 18 | 57 |
 | PR-04 | Phase 3 — Auth and security | 18 | 75 |
 | PR-05 | Phase 4 — Public check-in | 18 | 93 |
+| PR-06 | Phase 5 — Dashboard + events | 13 | 106 |
 
 PR-03 commits (branch `phase-03-db-migrations`):
 
@@ -89,6 +90,152 @@ Coverage (`go test -cover ./...` final): `attendancething` (main) 69.5%,
 (`migrations` embed-only, no test files). §6 bar (repo+migrate ≥80%) met;
 `db` below 80 (error branches of retry/tx helpers) reported honestly, no
 padding tests. Config/http unchanged from PR-02 (no regression).
+
+PR-06 commits (branch `phase-06-dashboard-events`; running total from `git log`):
+
+1. `a5e6471 feat: [P6] add single-query dashboard aggregate, switchable events, and transactional store`
+2. `2e4e7a0 feat: [P6] add minimal admin layout, dashboard and events templates, live-poll JS`
+3. `af4bfd3 feat: [P6] wire authenticated dashboard with single-query data, JSON parity and event switcher`
+4. `61bf306 feat: [P6] add events list and create with Python time-order validation, hashed code and assign-all-at-create`
+5. `ac3ea67 feat: [P6] add event detail, close, rotate-code and assign-all with audits and rotation invalidation`
+6. `729b78c feat: [P6] add event edit with shared time-order validation and code preservation`
+7. `e5f5046 test: [P6] pin timezone rendering for Asia/Manila, rollover, env override and admin event forms`
+8. `23ae95e test: [P6] add real-router events role matrix and templated 500 coverage`
+9. `0dec225 feat: [P6] capture dashboard, events and detail screenshots at 360/768/1280`
+10. sol-loop R1 fix commit (switcher-aware poll, half-to-even rate, seconds-preserving edit, one-look "today", explicit sort)
+11. this ledger commit
+12. code-review fix commit (exact Python float rate, edit extends code windows instead of trapping them, checkout UI left to PR-09 with dormant preservation, mapper/prologue de-duplication, README refresh)
+13. sol-loop R3 fix commit (zero-roster dashboard keeps Python's int `0` rate; unused checkout form fields removed; running total 93 + 13 = 106)
+
+Every commit was verified with the full gate before committing (`scripts/check.ps1`
+ALL PASS: gofmt, vet, tests, govulncheck, both CGO-free builds). Python paths
+(`app/`, `tests/`, `pyproject.toml`, `requirements.txt`) are byte-identical to
+`main` across the whole PR; the suite ran green on the final tree
+(`153 passed, 2746 warnings in 56.02s`).
+
+**Dashboard aggregate (item 49).** `repo.DashboardData` issues ONE statement:
+a `WITH stat` CTE plus two ordered subqueries returned as typed rows of one
+`UNION ALL` (stat / recent / groups). It returns Python's `dashboard_data`
+set: expected (participants), present, late, remaining = max(expected -
+checked, 0), rate = round(checked*100/expected, 1), recent 10 (joined students,
+`time_in DESC`), groups by program. Evidence:
+
+- Query count: `TestDashboardDataSingleQueryAndValues` opens a second handle
+  through a test-only `driver.Connector` that counts `QueryContext` calls on
+  the real modernc driver (no sqlmock, no production hook) and asserts exactly
+  **1** statement. Whole poll: session lookup + admin-user lookup + switchable
+  events + dashboard = **4** queries, vs Python's measured **8 per poll**
+  (5 in `dashboard_data` + auth/event lookup, ledger D4) — before 5 → after 1
+  for the dashboard numbers.
+- `EXPLAIN QUERY PLAN` on a `tests.seed_copy` DB: `SEARCH event_participants
+  USING COVERING INDEX ix_event_participants_event_id`, `SEARCH attendance
+  USING INDEX ix_attendance_event_time` (both count arms and recent), students
+  by INTEGER PRIMARY KEY, one temp B-tree for the program GROUP BY. No scan
+  of events/students/attendance.
+- JSON parity: keys and order are Python's (`event, expected, present, late,
+  remaining, rate, recent[{name,number,time,status}], groups[{name,count}],
+  server_time`), `event` is `null` with no event, `recent`/`groups` are `[]`
+  (never null), `rate` serializes as Python does (`50.0` with a roster, the
+  int `0` without), statuses are title-cased, times/server_time use
+  `%I:%M:%S %p` in `ATTENDANCE_TIMEZONE`, and the response carries
+  `Cache-Control: no-store`. Pinned by
+  `TestDashboardJSONPythonShapeAndValues` / `TestDashboardJSONZeroState`.
+
+**Switcher (item 54).** Set = every event dated today plus every active event
+on any date (`ListSwitchableEvents`), newest date first. Default selection is
+Python's `current_event`: today's active event with the latest
+`attendance_open` (id tiebreak). `?event_id=` selects only a member of the
+set; unknown/out-of-set/non-numeric ids fall back to the default (§9-53).
+HTML and JSON share the resolution. The page's live poll carries the selected
+`event_id` into `/admin/dashboard.json`, so a non-default selection is not
+reverted by the first 5 s refresh (sol-loop R1 S1).
+
+**Live poll (item 50).** `web/static/js/dashboard.js`: `fetch` every 5000 ms
+with `cache: 'no-store'`, every server value written with `textContent`
+(DOM nodes created explicitly; the file contains no `innerHTML`
+assignment), `credentials: 'same-origin'`, silent recovery on a failed poll.
+Static assertions in `TestDashboardJSStaticDiscipline`; no browser needed
+beyond the screenshot harness. PR-06 adds no animation, so there is no motion
+to suppress for `prefers-reduced-motion`; PR-11's animation work must gate it
+(§9-60).
+
+**Event create (item 51).** Fields: name, venue, optional description, event
+date, attendance_open/start/late/close, optional checkout_open/close
+(round-tripped, dormant until PR-09), 6+-digit event code, assign_all. Order
+of validation mirrors Python: code format first (`Event code must be at least
+6 digits`), then parse, then the chain
+`attendance_open <= event_start <= late_after <= attendance_close` with
+Python's exact 400 message. Equal boundaries pass. Checkout is optional and,
+when present, needs both ends with open <= close (§9-54). Stored code:
+`code_hash = SHA-256 hex(trimmed code)` (Python `app/security.py:30-31`,
+`app/main.py:255`), `valid_from = attendance_open`,
+`valid_until = attendance_close`, enabled — the exact format PR-05's verifier
+accepts and Python wrote, so no re-hash migration. Evidence:
+`TestCreateEventStoresCodeAndAudit` asserts the stored hash equals
+`auth.Digest("135790")` (never the plaintext), verifies it, and asserts
+`{"assigned_all":false}` compact audit metadata; `assign_all` enrolls only
+active students (`TestCreateEventAssignAllAssignsOnlyActiveStudents`). Event +
+code + participants + audit are one transaction (`repo.Store.Tx`); a trigger
+forcing the code insert to fail leaves no event and no audit
+(`TestCreateEventFailureRollsBackEveryWrite`).
+
+**Close / rotate / assign-all (item 52).** Close sets `status='closed'` and
+disables every enabled code without touching `valid_until` (Python
+`app/main.py:301-303`), audits `event_closed`, and a second close succeeds and
+audits again (Python parity). Rotate validates the code first, 404s for a
+missing/non-active event (`Active event not found`), disables the enabled rows
+with `valid_until = min(valid_until, now)`, inserts the new digest valid from
+`now` to the event close, and audits `event_code_changed`. End-to-end proof:
+the seed code records a check-in, after rotation the same code gets the
+generic 400 and records nothing, and the new code records the next student
+(`TestRotateCodeInvalidatesOldCodeEndToEnd`). Assign-all is duplicate-safe via
+`INSERT ... SELECT ... WHERE id NOT IN (...)`; repeat runs audit again, and
+metadata adds the count (`{"added":N,"mode":"all_active"}`) per item 52's
+"log counts" instruction — Python writes only `{"mode":"all_active"}`
+(§9-58). Codes are never written to audit metadata, logs, or URLs.
+
+**Event detail + edit (items 52/53).** New routes `GET /admin/events/{id}`
+(detail: schedule in the configured zone, counts, action forms) and
+`GET|POST /admin/events/{id}/edit`, both `event_admin`+ like the events page
+(§9-52). Edit reuses create's parser and messages; it never rotates or
+replaces a code (the code row keeps its id/hash/enabled) and it can only
+widen an enabled code's `[valid_from, valid_until]` to the new event window —
+widening the schedule must not leave the live code expiring inside its own
+event, and shrinking the schedule never shortens the code (the event window
+still gates submissions). Tests snapshot the code identity before/after and
+prove both directions (`TestEventEditUpdatesFieldsAndPreservesCodes`,
+`TestEventEditExtendsCodeWindowAndNeverShortensIt`), plus a real submission
+with the pre-edit code after an edit. Checkout inputs stay in PR-09: the
+create/edit pages do not surface them, but the backend still accepts and
+round-trips them on create and preserves a dormant window when an edit does
+not post it (§9-54, `TestEventEditKeepsDormantCheckoutWhenFormOmitsIt`).
+Audit action `event_updated` (§9-59). Stored seconds are preserved on
+untouched windows (inputs use `step="1"`; a 42-second window round-trips).
+
+**Timezones (item 55).** Stored values stay naive UTC text; display converts
+to `ATTENDANCE_TIMEZONE` (default `Asia/Manila`, `time/tzdata` embedded).
+Tests pin 08:00Z → 16:00 Manila, 20:00Z → next-day 04:00 (date rollover),
+15:59:59Z boundary, New York EST/EDT offsets, the env override through
+`config.Load` for both dashboard server_time and event windows, and the
+create/edit round trip of New York wall time to UTC.
+
+**Empty states + errors (item 56).** Dashboard renders "No active event
+today", "No check-ins yet.", "No attendance data yet."; events renders "No
+events created."; 404 (missing/invalid event on detail/edit/actions) and 403
+(bad CSRF) go through the templated error base; nil admin templates render
+the templated 500 without a stack. Tests assert the HTML and the absence of
+`goroutine`/`panic` text.
+
+**Route matrix (item 57).** `routeMinimums` gains the new detail/edit routes
+for the dummy-handler matrix (all roles), and
+`TestEventsRouteMatrixRealRouter` exercises the real router: viewer/staff get
+303 `/admin/login` on every events route, event_admin/super_admin get 200 for
+GETs and the Python redirect target for POSTs, anonymous always redirects.
+
+**Coverage (final gate):** `internal/http` 84.3%, `internal/repo` 80.1%,
+`web` 86.7%, `internal/auth` 97.4%, `internal/migrate` 82.5%,
+`internal/config` 95.7%, `internal/db` 68.1%, `attendancething` (main) 56.6%.
+§6 bar (http/repo/auth/migrate) is met; no padding tests.
 
 PR-05 commits (branch `phase-05-public-checkin`; running total from `git log` after the merge commit):
 
@@ -569,7 +716,15 @@ body for the exact final run). Existing tests were not modified or weakened;
 | 2026-12-13 | code-review PR-05 (parallel Standards + Spec subagents, session-default model) | Standards: no hard violations; judgement calls taken as cheap fixes (dead `CurrentEvent` deleted for `Event.IsOpenAt`, cookie-pair setter deduped with login, result page no longer re-reads the row, test helpers deduped, screenshot harness server block extracted) and declines logged (§9-51, plus the Deps-struct decline below). Spec: accepted the two real gaps — a Unicode identity test (D20) and the ledger running total — plus the used-device screenshot state and explicit §9 entries for the two Python-parity choices the spec's prose reads narrower on (§9-48 POST not-open unlocked, §9-49 CSRF/window denials not recorded) and the 7+-digit-import PIN edge (§9-41). Declined: grouping `New`'s template args into a Deps struct — a second dependency set is what makes that pay, and it would touch the same five call sites a later admin-templates PR must touch anyway. |
 | 2026-12-13 | Go screenshots (PR-05) | `python -m scripts.screenshot_after` → 15 PNGs (login/public/result/public-locked/public-used × 360/768/1280), each with a fresh seed DB per viewport; harness printed the admin login round trip, the full PIN+event-code check-in round trip, and the revisit-shows-result check for every width. |
 | 2026-12-13 | sol-loop PR-04 round 1 (reviewer subagent, session-default model) | Verdict CHANGES: S1 [should] check-then-record limiter race let a concurrent burst exceed the budget (reproduced: 12 verified-failure audits in a 12-burst) — fixed by atomic `BeginAttempt` reserve-before-verify + concurrent-burst test (commit 11). S2 [nit] limited path had no dummy verify (timing oracle) — dummy verify added. S3 [nit] `FormValue` accepted URL-query credentials/CSRF — switched to body-only `PostFormValue` + query rejection tests (commit 12). S4 [nit] unbounded limiter keys — keys are now username digests + expired-key sweep past 1024 entries. S5 [nit] logout success audit preceded the session delete — delete now runs first (trigger-based delete-failure test pins no false audit). S6 [nit] RequireRole composition order undocumented — documented fail-closed ordering. All six fixed; none declined. |
-| 2026-12-13 | sol-loop + code-review PR-03 | Full review round (superseding an earlier truncated summary): sol-loop R1 CHANGES (blockers: CreateAdminUser/CreateEventCode zero-value defaults; shoulds: stamp-then-apply-later, SearchStudents TrimSpace, UpdateStudent/UpdateEvent onupdate) and code-review Standards CHANGES S1–S10 + Spec CHANGES (same defaults, audit offset-only, FormatTime precision doc). All fixed in commit 15 (`6d691c0`): force Python-default active/enabled on create with zero-value tests, ctx threaded through migrate + `db.WithTx` adoption, Python stamp now followed by later migrations, dead `parseTimeField` deleted, scan errors op-wrapped (ErrNoRows preserved), `%w` chain fix, `go mod tidy`, `.gitattributes` `*.sql`/`*.py` LF pins, `Store` field unexported, audit offset-only via `LIMIT -1`, second-precision write contract documented. Declined nits: Tx-bound Store variant (PR-05 handlers will introduce it with their first caller) and speculative-surface deletions (DistinctActiveSections/EnabledCodesInWindow/ListAudit filters are each named by spec items 24/25/27). sol-loop R2 had APPROVED the smaller interim fix (`c7d7f74`); R3 APPROVED commit 15 subject to R3S3 (bare scan-loop error in SearchStudents), fixed in commit 17 across all list loops; R3S1/R3S2 declined with evidence (Update paths verified always-now; declines above). |
+| 2026-12-13 | sol-loop + code-review PR-03 | Full review round (superseding an earlier truncated summary): sol-loop R1 CHANGES (blockers: CreateAdminUser/CreateEventCode zero-value defaults; shoulds: stamp-then-apply-later, SearchStudents TrimSpace, UpdateStudent/UpdateEvent onupdate) and code-review Standards CHANGES S1-S10 + Spec CHANGES (same defaults, audit offset-only, FormatTime precision doc). All fixed in commit 15 (`6d691c0`): force Python-default active/enabled on create with zero-value tests, ctx threaded through migrate + `db.WithTx` adoption, Python stamp now followed by later migrations, dead `parseTimeField` deleted, scan errors op-wrapped (ErrNoRows preserved), `%w` chain fix, `go mod tidy`, `.gitattributes` `*.sql`/`*.py` LF pins, `Store` field unexported, audit offset-only via `LIMIT -1`, second-precision write contract documented. Declined nits: Tx-bound Store variant (PR-05 handlers will introduce it with their first caller) and speculative-surface deletions (DistinctActiveSections/EnabledCodesInWindow/ListAudit filters are each named by spec items 24/25/27). sol-loop R2 had APPROVED the smaller interim fix (`c7d7f74`); R3 APPROVED commit 15 subject to R3S3 (bare scan-loop error in SearchStudents), fixed in commit 17 across all list loops; R3S1/R3S2 declined with evidence (Update paths verified always-now; declines above). |
+| 2026-12-13 | Heavy-job helper (PR-06) | `heavy.cjs wait "pr06-gate"` returned `Run #2 waits for phase5-090fix2 (#1)` — another session's ticket holds the single slot. Per PR-01–05 precedent all gate/test/screenshot runs used foreground shells; nothing was waited on indefinitely. |
+| 2026-12-13 | Dashboard query-count + EXPLAIN evidence (PR-06 item 49) | Driver-level counting test (`TestDashboardDataSingleQueryAndValues`) asserts `DashboardData` issues exactly 1 statement (test-only `driver.Connector` wrapper on the real modernc driver). Whole poll = 4 (session, user, switchable events, dashboard) vs Python's 8/poll (ledger D4: 5 dashboard_data + auth/event lookup). `EXPLAIN QUERY PLAN` on a `tests.seed_copy` DB: event_participants via covering `ix_event_participants_event_id`, attendance via `ix_attendance_event_time` in all count/recent arms, students by primary key, one temp B-tree for the program GROUP BY. |
+| 2026-12-13 | Local gates + Python suite (PR-06) | `scripts/check.ps1` ALL PASS before every commit and on the final PR head (gofmt, vet, all tests, govulncheck "No vulnerabilities found"; win 21,367,808 B / linux 21,240,674 B). Python: `.\.venv\Scripts\python.exe -m pytest -q` → `153 passed, 2746 warnings in 56.02s`. `git diff main -- app/ tests/ pyproject.toml requirements.txt` empty. |
+| 2026-12-13 | Go screenshots (PR-06) | `python -m scripts.screenshot_after` → 27 PNGs: the previous 15 plus `dashboard`, `dashboard-zero`, `events`, `event-detail` × 360/768/1280. Each admin capture logs the seeded demo admin in and proves both cookies; the dashboard run uses the `with_used_session` seed (Expected 2 / Present 1 / 50%, Ana in Recent, BSIT group), the zero run uses a no-event seed, and the detail run shows schedule + counts + actions. The first pass exposed a CSS bug (`.metrics span { display:block }` split "50%" onto two lines); fixed and re-captured. |
+| 2026-12-13 | code-review PR-06 (parallel Standards + Spec subagents, session-default model) | Standards: no hard violations; accepted de-duplication/finish fixes in commit 12 — test helper collapse (`dashboardRequest` → `adminGet`), `adminUserSession` middle-man removed, rate round trip removed (`dashboardPageData.Rate` keeps the float; JSON no longer parses its own formatted text), `eventFromInput`/`applyEventInput` share the ten-field mapping, shared `beginEventAction` gate, named aggregate columns, dead checkout view fields and the no-op groups guard removed, shared `%I:%M:%S %p` layout, README Go-status paragraph refreshed. Declined as judgement calls: collapsing `eventFormPageData`/`eventRow`/`eventOption` into fewer shapes (they are different projections: HTML wall-time strings vs repo rows vs switcher options), and the four explicit screenshot wrappers (each names a screenshot; a partial would hide the filename). Spec: accepted two real gaps in commit 12 — (1) exact rate parity: `RoundToEven` on the scaled quotient gave 6.4 for 127/2000 where Python gives 6.3, so `Rate()` now formats the same double once (see §9-61); (2) edit widening the event no longer leaves the code expiring at the old close — `ExtendEnabledCodeWindow` widens only, never shortens (§9-59). Also accepted: checkout inputs were scope creep for PR-09, so the templates no longer surface them while create round-trip and dormant preservation stay (§9-54); the ledger now cites the PR-06 integration brief explicitly, because those requirements are not literal lines of the spec document. Declined: removing checkout support entirely (the integration brief's item 51 requires round-trip), assign-all counts (integration brief item 52 requires counts; D23), description field (integration brief items 51/53 name it), and generic non-field error pages (Python's 422 has no copy; parity is acceptable). |
+| 2026-12-13 | sol-loop PR-06 round 3 (final budget round, same reviewer) | Verdict CHANGES with one should: R3-S1 the code-review rate refactor made a zero-roster dashboard render `0.0%` in the server HTML (Python returns the int 0 and the JSON still emitted 0), so page and poll disagreed. Fixed in commit 13: `RateText` guards `Expected == 0` ("0") while the float stays for JSON, with `TestDashboardZeroRosterEventRendersPythonIntZeroRate`. Round-2 ids all resolved; nits taken in the same commit: stale "never re-windowed" comment corrected, unused checkout form fields/template keys removed, screenshots re-captured after the checkout-input removal. |
+| 2026-12-13 | sol-loop PR-06 round 1 (reviewer subagent, session-default model) | Verdict CHANGES. Accepted: S1 [blocker] the 5 s poll fetched `/admin/dashboard.json` without `event_id`, so a switched event reverted to the default numbers on the first refresh — JS now forwards the page's `event_id` (+ static assertion); S2 [should] dashboard rate used half-away rounding while Python's `round(x,1)` is half-to-even (1/16 → 6.2, not 6.3) - first fixed with tie-case tests, then superseded in the code-review round by exact Python float rounding (§9-61); S5 [nit] edit inputs truncated stored seconds — seconds rendered when present, `step="1"`, 42-second round-trip test; S6 [nit] `resolveDashboard` read `s.now()` twice (midnight race) — read once; S7 [nit] compound-SELECT arm order was relied on — recent/groups sorted in Go. Declined with evidence: S3 [nit] dropping checkout fields - the PR-06 integration brief's item 51 requires create to accept and round-trip them (backend kept; the UI inputs moved to PR-09 in the code-review round, §9-54); S4 [nit] assign-all audit metadata - the integration brief's item 52 requires "log counts"; the IP was already omitted as Python does, counted divergence D23. S8 [nit] missing PR-06 ledger entry — this section/commit. |
+
 
 ## §9 defaults invoked
 
@@ -623,6 +778,18 @@ body for the exact final run). Existing tests were not modified or weakened;
 | 51 | The cached `CurrentEvent` repo method was deleted; `Event.IsOpenAt` replaces three hand-written window predicates | Added in PR-03 as a Python-mirror helper, but the §4-38 resolver is the only current-event authority now, so leaving it would ship two competing definitions (the code-review flagged it, and the same round deleted `GetAttendanceBySession` for the same reason). `DistinctActiveSections` gained `AND section <> ''` — required so the public select cannot render a second empty option (sol-loop R1 S5); it is the only caller today. |
 | 47 | Heavy-job helper returned empty output for `wait`/`status`; all gate, test and screenshot runs used foreground shells | Same family as §9-3/18/20 (PR-01–04 precedent). Nothing was waited on indefinitely; every recorded number comes from a foreground run. |
 | 35 | Code-review declines (Standards + Spec axes, commit 14 round) | Standards declines: bundling `New(...)` args into a Deps struct (one prod call site + test helper now shared; a struct is speculative until a second dependency set exists), a session-context triple type (`(AdminUser, LoginSession, bool)` has ≤3 consumers in one package, map-lookup idiom), typed role/audit strings (Python/DB string parity is the design, PR-03 types are strings), and the sweep-frequency micro-opt (sol-loop S7; per-attempt sweep cost is trivial next to the argon2 verify every admitted attempt pays — comment wording corrected instead). Spec declines are itemized in the invocation log: each flagged point is either this phase's prescribed sequencing (PR-08 validator handler, dummy-handler matrix), a verbatim item-31 requirement (MkdirAll wiring), or an already-logged §9 tradeoff (§9-26/27/28/31). The one accepted Spec fix (reservation Withdraw on internal errors) is in the limiter bullet above. |
+| 52 | New admin routes this PR: `GET /admin/events/{id}` (detail) and `GET|POST /admin/events/{id}/edit` | The spec's item 52 asks for list/detail actions and item 53 mandates edit; Python has neither route, so there is no authority to copy. Both use `event_admin` (the minimum of Python's events page, `app/main.py:228`) and are added to the PR-01-style role matrix. Logged as a Python-inventory divergence (D21). |
+| 53 | Dashboard switcher set and unknown-id behavior | Spec §4 item 54: "today's events + any active event" ⇒ `event_date = today OR status = 'active'`, newest date first. Default is Python's `current_event` (today's active, latest `attendance_open`). `?event_id=` selects only a set member; unknown, out-of-set or non-numeric ids fall back to the default instead of erroring, so a stale bookmark still shows a useful dashboard. HTML and JSON share the resolution. |
+| 54 | Checkout is accepted and round-tripped in the backend now, not surfaced in the UI | The PR-06 integration brief's item 51 requires create to accept/round-trip dormant `checkout_open/close`, and §4 says the event form gains an optional checkout window in PR-09. So this PR stores/round-trips the columns and validates the pair sanely (both or neither, open ≤ close; Python has no rule to copy), but the create/edit/detail templates leave checkout to PR-09 (item 79). An edit form without those fields preserves an existing dormant window instead of erasing it. |
+| 55 | Event form parse failures are 400 templated errors with §9 copy, not Python's 422 | Python's FastAPI `Form(...)` rejects missing/invalid values with 422 JSON before the route sees them. Go parses in the handler: missing name/venue → "Event name and venue are required."; bad date/time → "Enter a valid event date and times."; both through the templated error page. The Python-pinned copy (code format, time order, not-found) is reused verbatim. |
+| 56 | Event codes stay admin-entered (Python's field), not auto-generated; tests use synthetic 135790 | The PR-06 integration brief's item 51 says "generate 6-digit code (seed code 741926 is seed-only)" — read as: tests must generate their own 6-digit code and must not reuse the seed value. The create route keeps Python's `event_code` field and ≥6-digit rule, so parity and the one-time-code UX are unchanged; auto-generation has no Python route to mirror and no UI to display the result. |
+| 57 | Event codes accept ASCII `[0-9]` only | Python's `str.isdigit()` also accepts non-ASCII digit scripts. The HTML field (`pattern="[0-9]{6,}"`) and every seed/regenerate path are ASCII; accepting exotic digits would produce codes users cannot type on the numeric keypad. Narrowed deliberately, still ≥6 characters. |
+| 58 | Close is idempotent and audits each call; assign-all on a missing event is 404; assign-all audit adds the added-count | Close follows Python exactly (set closed, disable enabled codes, audit, 303; repeat is another success). Assign-all on an unknown id would hit the FK and become a 500 in Python; Go checks the event first and returns the templated 404 instead. The PR-06 integration brief's item 52 asks to log counts, so Go's metadata is `{"added":N,"mode":"all_active"}` where Python writes `{"mode":"all_active"}`; the IP is omitted exactly as Python's call does. |
+| 59 | Edit allows any event status, audits `event_updated`, and only widens enabled code windows | Python has no edit route, so there is no status gate to copy; editing a closed event's name/venue/date is useful and cannot re-open it (status is never written by edit). The audit action name is §9-defined because none exists in Python. Edit never rotates, replaces or disables a code. It moves an enabled code's `valid_from` earlier and `valid_until` later when the edited event window widens, and never shortens either — editing must not leave the current code expiring inside its own event, nor invalidate a code someone already holds (shrink still gates through the event window). |
+| 60 | The poll carries `?event_id=` and adds no animation | Without carrying the selection, the first 5 s refresh would replace a switched event's numbers with the default event's (sol-loop R1 S1). The JS reads the page's query string and appends it to `/admin/dashboard.json`; this also keeps the out-of-set fallback consistent. PR-06's templates animate nothing, so there is no motion to gate behind `prefers-reduced-motion`; PR-11 must gate any animation it adds. |
+| 61 | Dashboard rate matches Python's float `round(x, 1)` exactly | Python computes `checked * 100 / expected` as a double, then `round(..., 1)` on that exact binary value. Go does the same expression and formats it with `strconv.FormatFloat(v, 'f', 1, 64)`, whose correctly-rounded ties-to-even output matches CPython for decimal ties (1/16 → 6.2, 31.25 → 31.2) and for values just below a decimal tie (6.35 → 6.3, 127/2000 → 6.3, 0.15 → 0.1). `math.Round`/`RoundToEven` on a scaled quotient does not (6.35 → 6.4), so the format-and-parse form is the one shipped. Pinned by `TestDashboardRateMatchesPythonRoundHalfEven`. |
+| 62 | Recent and group rows are sorted in Go | A compound SELECT does not contract the order of its arms; SQLite happens to preserve the subquery order, but the dashboard depends on it. Sorting ≤10 recent rows and the program list in Go costs nothing and removes the dependency (sol-loop R1 S7). |
+| 63 | Edit inputs render seconds when stored and use `step="1"` | Seed/Python-written windows can carry seconds. Rendering only minutes and saving would silently truncate windows the admin never touched, violating the "editing never changes codes/schedule silently" spirit. `localInputValue` appends seconds when non-zero and the edit form's datetime inputs declare `step="1"`; a 42-second window is proven to round-trip (sol-loop R1 S5). |
 
 ## Known divergences found (Python actual vs spec inventory)
 
@@ -651,6 +818,9 @@ not fixed in Python.
 | D19 | Python's `GET /` prior-result lookup is `Attendance.session_id == session.id` (`app/main.py:106`), so after a consumed override (which re-points `attendance_sessions.student_id` at the second student while the first attendance row keeps the same `session_id`) it re-renders the *older* student's result. Go looks up the session's current student + event (§4-40). | `app/main.py:105-109` vs `internal/http/attendance.go` `publicForm`; regression asserted in `TestAttendanceOverrideAllowsExactlyOneMoreAttempt` (revisit shows Gabriel, never Ana). |
 | D18 | Go enforces the student PIN and the event code on the public form; Python never verified either (D1/D2). Wrong/malformed PIN and wrong/expired/disabled code all return one generic 400 and record an `attendance_invalid_attempt` failure with a new reason (`pin_format_invalid`, `pin_invalid`, `event_code_invalid`). | Deliberate behavior change required by §4-43/44; Python side unchanged (`tests/test_characterization_attendance.py::test_pin_and_event_code_fields_are_ignored_divergence` still pins Python's behavior). |
 | D16 | Go performs a dummy argon2 verify for unknown/inactive logins; Python short-circuits before verifying | Anti-enumeration delta (item 31/§9 default 26). Responses stay byte-identical generic 401s; only the timing path is hardened. | `app/main.py:163` (`or` short-circuit); `TestLoginFailuresGeneric401` + `TestLoginTimingBudget` (PR-04) |
+| D21 | Python has no event detail page and no event edit route; Go adds `GET /admin/events/{id}` and `GET|POST /admin/events/{id}/edit` | Spec items 52/53 ask for them; both are `event_admin`+ and covered by the role matrix. Edit audits the §9-defined `event_updated` and never touches `event_codes`. | `app/main.py` route list (no such paths) vs `internal/http/server.go`; `TestEventsRouteMatrixRealRouter`, `TestEventEditUpdatesFieldsAndPreservesCodes` |
+| D22 | Python's dashboard silently takes today's latest-opening event; Go adds a bounded switcher and `?event_id=` | Default selection is still Python's choice; the switcher adds today's other events and any active event, and an out-of-set id falls back to the default (§9-53) instead of Python's silent switch. | `app/main.py:63-65,208,215` vs `internal/http/dashboard.go`; `TestDashboardSwitcherSelection` |
+| D23 | Assign-all audit metadata carries the added count in Go; Python writes only `{"mode":"all_active"}` | Item 52 says "log counts"; the count is not a secret and no code value is recorded. Action name, result, event/admin linkage and empty IP match Python. | `app/main.py:268-270` vs `internal/http/events.go` `eventAssignAll`; `TestAssignAllExistingIsIdempotentAndAudited` |
 
 ## Blockers and resolutions
 
@@ -672,4 +842,5 @@ not fixed in Python.
 | PR-03: students test failed parsing `2026-12-13T08:00:00Z` | Root cause (systematic-debugging): modernc formats DATETIME-declared columns RFC3339 on text scan (ledger D13). Fixed at the source — `db.ParseTime` accepts RFC3339 — not in the test. |
 | PR-04: heavy-helper claim spawn failed (`spawn go ENOENT`) | Go is installed at `C:\Program Files\Go\bin` but not on this shell's PATH, so the helper child cannot spawn it. Foreground shells prepend that directory to PATH per invocation (all recorded gate/timing outputs are real). Same fallback family as PR-01/02/03 (§9 default 20 lineage). |
 | PR-04: truncated-PHC test case expected a parse error | Root cause (systematic-debugging): trimming 5 base64 chars still decodes to a ≥16-byte hash inside the accepted length bounds, so `parsePHC` accepts and `VerifyPassword` fails by mismatch — fail-closed either way. Fixed the test case (short-hash case already covers the bound), not the parser. |
+| PR-06: heavy-job helper slot occupied by another session | `wait "pr06-gate"` returned `Run #2 waits for phase5-090fix2 (#1)` with no ticket of its own. Every gate/test/screenshot run was a foreground shell (same workaround as §9-3/18/20/47); no numbers affected. |
 | PR-04: role-matrix test initially 303'd every authenticated request | Root cause (systematic-debugging): the test composed middleware as `RequireRole(SessionAuth(handler))`, so the role check ran before the session was loaded. Direct `loadSession` probe passed, isolating the composition order. Fixed the test to `SessionAuth(RequireRole(handler))` — the order the production logout route uses. Also fixed inactive-user seeding (repo create always activates per Python default; deactivation now goes through `UpdateAdminUser`). |

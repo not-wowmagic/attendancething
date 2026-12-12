@@ -1,0 +1,28 @@
+{{define "base"}}<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>{{template "title" .}} — Local Attendance</title>
+  <link rel="stylesheet" href="/static/css/app.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="admin-header">
+    <a class="brand" href="/admin" aria-label="Local Attendance dashboard">Local Attendance</a>
+    <nav aria-label="Admin navigation">
+      <a href="/admin" {{if eq .Active "dashboard"}}aria-current="page"{{end}}>Dashboard</a>
+      {{if or (eq .User.Role "event_admin") (eq .User.Role "super_admin")}}<a href="/admin/events" {{if eq .Active "events"}}aria-current="page"{{end}}>Events</a>{{end}}
+    </nav>
+    <form method="post" action="/admin/logout">
+      <input type="hidden" name="csrf" value="{{.CSRF}}">
+      <button class="button ghost small" type="submit">Sign out</button>
+    </form>
+  </header>
+  <main id="main" class="admin-main">
+    {{template "content" .}}
+  </main>
+</body>
+</html>
+{{end}}

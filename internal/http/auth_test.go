@@ -32,6 +32,9 @@ var routeMinimums = []struct {
 	{"GET", "/admin/events/1/report.pdf", "viewer"},             // app/main.py:405
 	{"GET", "/admin/students", "attendance_staff"},              // app/main.py:311
 	{"GET", "/admin/events", "event_admin"},                     // app/main.py:228
+	{"GET", "/admin/events/1", "event_admin"},                   // new route (PR-06 §9)
+	{"GET", "/admin/events/1/edit", "event_admin"},              // new route (PR-06 §9)
+	{"POST", "/admin/events/1/edit", "event_admin"},             // new route (PR-06 §9)
 	{"GET", "/admin/sessions", "event_admin"},                   // app/main.py:456
 	{"GET", "/admin/users", "super_admin"},                      // app/main.py:482
 	{"GET", "/admin/audit", "super_admin"},                      // app/main.py:508
@@ -53,6 +56,16 @@ var matrixRoles = []struct{ username, role string }{
 	{"staff", auth.RoleStaff},
 	{"eventadmin", auth.RoleEventAdmin},
 	{"admin", auth.RoleSuperAdmin},
+}
+
+// testAdminTemplates parses the admin page sets for a test server.
+func testAdminTemplates(t *testing.T) *web.AdminPages {
+	t.Helper()
+	pages, err := web.AdminTemplates()
+	if err != nil {
+		t.Fatalf("AdminTemplates: %v", err)
+	}
+	return pages
 }
 
 // newAuthServer builds a Server over a fresh migrated DB at a fixed clock.
@@ -84,7 +97,7 @@ func newAuthServer(t *testing.T) (*Server, *repo.Store) {
 		t.Fatal(err)
 	}
 	s := New(config.Config{Location: time.UTC}, web.StaticFS(), tmpl, loginTmpl, attTmpl, resultTmpl,
-		slog.New(slog.NewTextHandler(&bytes.Buffer{}, nil)), store)
+		testAdminTemplates(t), slog.New(slog.NewTextHandler(&bytes.Buffer{}, nil)), store)
 	s.now = func() time.Time { return authTestNow }
 	return s, store
 }

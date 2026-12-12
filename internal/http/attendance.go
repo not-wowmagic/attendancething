@@ -204,7 +204,7 @@ func (s *Server) renderResult(ctx context.Context, w stdhttp.ResponseWriter, sta
 		Event:       event,
 		StudentName: student.FullName(),
 		Section:     student.Section,
-		TimeInText:  att.TimeIn.In(s.locationOrUTC()).Format("03:04:05 PM"),
+		TimeInText:  att.TimeIn.In(s.locationOrUTC()).Format(timeOfDayLayout),
 		StatusUpper: strings.ToUpper(att.Status),
 		StatusClass: att.Status,
 	}

@@ -22,13 +22,38 @@ var ErrUniqueViolation = errors.New("unique constraint violation")
 // ErrNotFound is returned by update/delete helpers when no row matched.
 var ErrNotFound = errors.New("not found")
 
-// Store wraps the database handle for all repos.
-type Store struct {
-	sqldb *sql.DB
+// querier is the subset of *sql.DB and *sql.Tx the repos use, so a Store can
+// be bound to either (db.WithTx callers get a transactional Store).
+type querier interface {
+	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
+	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
+	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
 }
 
-// New builds a Store.
-func New(sqldb *sql.DB) *Store { return &Store{sqldb: sqldb} }
+// Store wraps the database handle for all repos. sqldb is a *sql.DB or the
+// *sql.Tx of a Tx-bound Store; base is the pool Tx starts transactions on.
+type Store struct {
+	sqldb querier
+	base  *sql.DB
+	inTx  bool
+}
+
+// New builds a Store over a database handle.
+func New(sqldb *sql.DB) *Store { return &Store{sqldb: sqldb, base: sqldb} }
+
+// Tx runs fn with a Store bound to one transaction: commits when fn returns
+// nil, rolls back otherwise. Multi-write handlers (event create/replace,
+// close, rotate) use it so no partial state survives a failed step. Busy
+// retry is disabled inside a transaction: retrying a statement could not
+// tell whether the transaction is still usable, so the error propagates.
+func (s *Store) Tx(ctx context.Context, fn func(*Store) error) error {
+	if s.inTx || s.base == nil {
+		return fmt.Errorf("nested transaction")
+	}
+	return db.WithTx(ctx, s.base, func(tx *sql.Tx) error {
+		return fn(&Store{sqldb: tx, inTx: true})
+	})
+}
 
 // wrap maps SQLite constraint errors to ErrUniqueViolation.
 func wrap(op string, err error) error {
@@ -50,8 +75,12 @@ func opErr(op string, err error) error {
 	return fmt.Errorf("%s: %w", op, err)
 }
 
-// exec runs a write with bounded busy-retry.
+// exec runs a write with bounded busy-retry (no retry inside a caller's
+// transaction; see Tx).
 func (s *Store) exec(ctx context.Context, query string, args ...any) (sql.Result, error) {
+	if s.inTx {
+		return s.sqldb.ExecContext(ctx, query, args...)
+	}
 	var res sql.Result
 	err := db.WithRetry(ctx, db.RetryConfig{}, func() error {
 		var e error

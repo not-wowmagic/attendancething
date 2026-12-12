@@ -16,6 +16,7 @@ import (
 	"attendancething/internal/auth"
 	"attendancething/internal/config"
 	"attendancething/internal/repo"
+	"attendancething/web"
 )
 
 var probePaths = []string{
@@ -34,6 +35,7 @@ type Server struct {
 	loginTmpl  *template.Template
 	attTmpl    *template.Template
 	resultTmpl *template.Template
+	admin      *web.AdminPages
 	logger     *slog.Logger
 	store      *repo.Store
 	now        func() time.Time
@@ -42,14 +44,14 @@ type Server struct {
 
 // New builds a Server. logger may be nil (defaults to stderr text
 // logging); store may be nil (handlers then have no database and auth
-// routes fail closed).
-func New(cfg config.Config, static fs.FS, tmpl, loginTmpl, attTmpl, resultTmpl *template.Template, logger *slog.Logger, store *repo.Store) *Server {
+// routes fail closed); admin may be nil (admin pages then 500 cleanly).
+func New(cfg config.Config, static fs.FS, tmpl, loginTmpl, attTmpl, resultTmpl *template.Template, admin *web.AdminPages, logger *slog.Logger, store *repo.Store) *Server {
 	if logger == nil {
 		logger = slog.New(slog.NewTextHandler(os.Stderr, nil))
 	}
 	return &Server{
 		cfg: cfg, static: static, tmpl: tmpl, loginTmpl: loginTmpl,
-		attTmpl: attTmpl, resultTmpl: resultTmpl, logger: logger,
+		attTmpl: attTmpl, resultTmpl: resultTmpl, admin: admin, logger: logger,
 		store: store, now: time.Now, limiter: auth.NewLimiter(),
 	}
 }
@@ -71,6 +73,16 @@ func (s *Server) registerRoutes(mux *stdhttp.ServeMux) {
 	mux.HandleFunc("POST /attendance", s.attendanceSubmit)
 	mux.HandleFunc("GET /admin/login", s.loginPage)
 	mux.HandleFunc("POST /admin/login", s.loginPost)
+	mux.Handle("GET /admin", s.SessionAuth(s.RequireRole(auth.RoleViewer, stdhttp.HandlerFunc(s.dashboardPage))))
+	mux.Handle("GET /admin/dashboard.json", s.SessionAuth(s.RequireRole(auth.RoleViewer, stdhttp.HandlerFunc(s.dashboardJSON))))
+	mux.Handle("GET /admin/events", s.SessionAuth(s.RequireRole(auth.RoleEventAdmin, stdhttp.HandlerFunc(s.eventsPage))))
+	mux.Handle("POST /admin/events", s.SessionAuth(s.RequireRole(auth.RoleEventAdmin, stdhttp.HandlerFunc(s.eventsCreate))))
+	mux.Handle("GET /admin/events/{id}", s.SessionAuth(s.RequireRole(auth.RoleEventAdmin, stdhttp.HandlerFunc(s.eventDetail))))
+	mux.Handle("GET /admin/events/{id}/edit", s.SessionAuth(s.RequireRole(auth.RoleEventAdmin, stdhttp.HandlerFunc(s.eventEditPage))))
+	mux.Handle("POST /admin/events/{id}/edit", s.SessionAuth(s.RequireRole(auth.RoleEventAdmin, stdhttp.HandlerFunc(s.eventEditPost))))
+	mux.Handle("POST /admin/events/{id}/assign-all", s.SessionAuth(s.RequireRole(auth.RoleEventAdmin, stdhttp.HandlerFunc(s.eventAssignAll))))
+	mux.Handle("POST /admin/events/{id}/rotate-code", s.SessionAuth(s.RequireRole(auth.RoleEventAdmin, stdhttp.HandlerFunc(s.eventRotateCode))))
+	mux.Handle("POST /admin/events/{id}/close", s.SessionAuth(s.RequireRole(auth.RoleEventAdmin, stdhttp.HandlerFunc(s.eventClose))))
 	mux.Handle("POST /admin/logout",
 		s.SessionAuth(s.RequireRole(auth.RoleViewer, stdhttp.HandlerFunc(s.logoutPost))))
 	mux.HandleFunc("/", s.notFound)

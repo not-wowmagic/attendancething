@@ -14,6 +14,11 @@ Captures, per viewport, against the built Go binary:
                        "not open yet" state.
 - ``public-used``      GET / with the seed's already-used device cookies on
                        a used_session seed: the prior result page.
+- ``dashboard``        GET /admin after login on an open-window seed with
+                       one recorded check-in: metrics, recent list, switcher.
+- ``dashboard-zero``   GET /admin on a no-event seed: empty states.
+- ``events``           GET /admin/events: create form and event list.
+- ``event-detail``     GET /admin/events/1: schedule, counts and actions.
 
 Each state gets its own server + seed DB: the public check-in consumes the
 device session, so a shared DB would turn the later captures into
@@ -72,25 +77,48 @@ def build_binary(tmp: Path) -> Path:
     return exe
 
 
-def capture_login(base_url: str, out_dir: Path, width: int, browser) -> Path:
+def admin_login(page, base_url: str, login_shot: Path | None = None) -> None:
+    """Sign in with the seeded demo admin and prove both cookies landed."""
     from tests.seed_copy import ADMIN_USERS
 
+    page.goto(f"{base_url}/admin/login")
+    page.get_by_text("Admin sign in").first.wait_for()
+    if login_shot is not None:
+        page.screenshot(path=str(login_shot))
+    page.get_by_label("Username").fill("admin")
+    page.get_by_label("Password").fill(ADMIN_USERS["admin"][2])
+    page.get_by_role("button", name="Sign in").click()
+    page.wait_for_url("**/admin")
+    names = {c["name"] for c in page.context.cookies()}
+    assert {"admin_session", "admin_csrf"} <= names, f"missing cookies: {names}"
+
+
+def capture_login(base_url: str, out_dir: Path, width: int, browser) -> Path:
     page = browser.new_page(viewport=VIEWPORTS[width])
+    shot = out_dir / f"login-{width}.png"
     try:
-        page.goto(f"{base_url}/admin/login")
-        page.get_by_text("Admin sign in").first.wait_for()
-        shot = out_dir / f"login-{width}.png"
-        page.screenshot(path=str(shot))
-        page.get_by_label("Username").fill("admin")
-        page.get_by_label("Password").fill(ADMIN_USERS["admin"][2])
-        page.get_by_role("button", name="Sign in").click()
-        page.wait_for_url("**/admin")
-        names = {c["name"] for c in page.context.cookies()}
-        assert {"admin_session", "admin_csrf"} <= names, f"missing cookies: {names}"
-        print(f"login round-trip ok at {width}px (cookies: {sorted(names)})")
+        admin_login(page, base_url, login_shot=shot)
+        print(f"login round-trip ok at {width}px")
     finally:
         page.close()
     return shot
+
+
+def capture_admin_page(path: str, name: str, base_url: str, out_dir: Path,
+                       width: int, browser, logged_in: bool = False) -> Path:
+    """Screenshot one authenticated admin page (logging in first unless the
+    caller already did)."""
+    page = browser.new_page(viewport=VIEWPORTS[width])
+    shot = out_dir / f"{name}-{width}.png"
+    try:
+        if not logged_in:
+            admin_login(page, base_url)
+        page.goto(f"{base_url}{path}")
+        page.locator("main h1").first.wait_for()
+        page.screenshot(path=str(shot))
+        return shot
+    finally:
+        page.close()
 
 
 def capture_public(base_url: str, out_dir: Path, width: int, browser) -> list[Path]:
@@ -157,7 +185,27 @@ def capture_used(base_url: str, out_dir: Path, width: int, browser) -> Path:
 
 
 # (seed window, capture function, seed kwargs) per state that needs its own server.
+def capture_dashboard(base_url: str, out_dir: Path, width: int, browser) -> Path:
+    return capture_admin_page("/admin", "dashboard", base_url, out_dir, width, browser)
+
+
+def capture_dashboard_zero(base_url: str, out_dir: Path, width: int, browser) -> Path:
+    return capture_admin_page("/admin", "dashboard-zero", base_url, out_dir, width, browser)
+
+
+def capture_events(base_url: str, out_dir: Path, width: int, browser) -> Path:
+    return capture_admin_page("/admin/events", "events", base_url, out_dir, width, browser)
+
+
+def capture_event_detail(base_url: str, out_dir: Path, width: int, browser) -> Path:
+    return capture_admin_page("/admin/events/1", "event-detail", base_url, out_dir, width, browser)
+
+
 STATES = [
+    ("open", capture_dashboard, {"with_used_session": True}),
+    (None, capture_dashboard_zero, {}),
+    ("open", capture_events, {}),
+    ("open", capture_event_detail, {}),
     ("open", capture_public, {}),
     ("upcoming", capture_locked, {}),
     ("open", capture_used, {"with_used_session": True}),

@@ -1,0 +1,54 @@
+{{define "title"}}{{.Event.Name}}{{end}}
+{{define "content"}}
+<div class="page-heading">
+  <div>
+    <p class="school-kicker">EVENT DETAIL</p>
+    <h1>{{.Event.Name}}</h1>
+    <p class="event-meta">{{.Event.Venue}} · {{.Event.DateText}} · {{.Event.StatusTitle}}</p>
+  </div>
+  <a class="button secondary small" href="/admin/events">Back to events</a>
+</div>
+<div class="split-layout">
+  <section class="panel">
+    <h2>Schedule</h2>
+    <dl class="detail-list">
+      <dt>Attendance opens</dt><dd>{{.Event.OpenText}}</dd>
+      <dt>Official start</dt><dd>{{.Event.StartText}}</dd>
+      <dt>Late after</dt><dd>{{.Event.LateText}}</dd>
+      <dt>Attendance closes</dt><dd>{{.Event.CloseText}}</dd>
+      {{if .Event.Description}}<dt>Description</dt><dd>{{.Event.Description}}</dd>{{end}}
+    </dl>
+    <p class="muted">Times shown in the configured event timezone.</p>
+  </section>
+  <section class="panel">
+    <h2>Attendance</h2>
+    <dl class="detail-list">
+      <dt>Expected</dt><dd>{{.Event.Expected}}</dd>
+      <dt>Present</dt><dd>{{.Event.Present}}</dd>
+      <dt>Late</dt><dd>{{.Event.Late}}</dd>
+    </dl>
+    <a class="button secondary small" href="/admin/events/{{.Event.ID}}/edit">Edit event</a>
+  </section>
+</div>
+{{if eq .Event.Status "active"}}
+<section class="panel">
+  <h2>Event actions</h2>
+  <div class="action-stack">
+    <form method="post" action="/admin/events/{{.Event.ID}}/assign-all">
+      <input type="hidden" name="csrf" value="{{.CSRF}}">
+      <button class="button secondary small" type="submit">Assign all active students</button>
+    </form>
+    <form method="post" action="/admin/events/{{.Event.ID}}/rotate-code" class="inline-code-form">
+      <input type="hidden" name="csrf" value="{{.CSRF}}">
+      <label for="new-code">New event code</label>
+      <input id="new-code" name="event_code" inputmode="numeric" pattern="[0-9]{6,}" minlength="6" required>
+      <button class="button secondary small" type="submit">Rotate code</button>
+    </form>
+    <form method="post" action="/admin/events/{{.Event.ID}}/close">
+      <input type="hidden" name="csrf" value="{{.CSRF}}">
+      <button class="button danger small" type="submit">Close event</button>
+    </form>
+  </div>
+</section>
+{{end}}
+{{end}}

@@ -129,6 +129,137 @@ func TestAttendanceAndResultTemplatesRender(t *testing.T) {
 	}
 }
 
+func TestAdminTemplatesParseAndRender(t *testing.T) {
+	pages, err := AdminTemplates()
+	if err != nil {
+		t.Fatalf("AdminTemplates: %v", err)
+	}
+	user := map[string]any{"Role": "event_admin", "FullName": "Test Event Admin"}
+	event := map[string]any{
+		"ID": int64(1), "Name": "Seed Event", "Venue": "Gymnasium", "Description": "Demo",
+		"DateText": "2026-12-13", "Status": "active", "StatusTitle": "Active",
+		"OpenText": "Dec 13, 2026 08:00:00 AM", "StartText": "Dec 13, 2026 08:30:00 AM",
+		"LateText": "Dec 13, 2026 09:00:00 AM", "CloseText": "Dec 13, 2026 10:00:00 AM",
+		"CheckoutOpenText": "", "CheckoutCloseText": "",
+		"Expected": 2, "Present": 1, "Late": 0,
+	}
+	dash := map[string]any{
+		"User": user, "CSRF": "csrf-token", "Active": "dashboard",
+		"Event": event, "Events": []map[string]any{{"ID": int64(1), "Name": "Seed Event", "DateText": "2026-12-13"}},
+		"SelectedID": int64(1), "Expected": 2, "Present": 1, "Late": 0, "Remaining": 1,
+		"RateText": "50.0", "ServerTime": "08:00:00 AM",
+		"Recent": []map[string]any{{"Name": "Ana Cruz", "Number": "2026000002", "TimeText": "08:00:00 AM", "Status": "present", "StatusTitle": "Present"}},
+		"Groups": []map[string]any{{"Name": "BSIT", "Count": 1}},
+	}
+	var buf bytes.Buffer
+	if err := pages.Dashboard.ExecuteTemplate(&buf, "base", dash); err != nil {
+		t.Fatalf("dashboard render: %v", err)
+	}
+	out := buf.String()
+	for _, want := range []string{
+		"Seed Event", "Gymnasium", `id="expected"`, `id="present"`, `id="late"`, `id="remaining"`,
+		`id="rate"`, "50.0", `id="recent-body"`, "Ana Cruz", `id="program-groups"`, "BSIT",
+		`id="server-time"`, `/static/js/dashboard.js`, `name="event_id"`, "Switch event",
+		`action="/admin/logout"`, `aria-current="page"`, `href="/admin/events"`,
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("dashboard missing %q:\n%.400q", want, out)
+		}
+	}
+
+	events := map[string]any{
+		"User": user, "CSRF": "csrf-token", "Active": "events",
+		"Events": []map[string]any{{"ID": int64(1), "Name": "Seed Event", "Venue": "Gymnasium",
+			"DateText": "2026-12-13", "StatusTitle": "Active"}},
+	}
+	buf.Reset()
+	if err := pages.Events.ExecuteTemplate(&buf, "base", events); err != nil {
+		t.Fatalf("events render: %v", err)
+	}
+	out = buf.String()
+	for _, want := range []string{
+		"Create event", `action="/admin/events"`, `name="event_date"`, `name="attendance_open"`,
+		`name="event_start"`, `name="late_after"`, `name="attendance_close"`,
+		`name="event_code"`, `name="assign_all"`, "All events", `href="/admin/events/1"`,
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("events page missing %q:\n%.400q", want, out)
+		}
+	}
+	buf.Reset()
+	emptyEvents := map[string]any{"User": user, "CSRF": "csrf-token", "Active": "events"}
+	if err := pages.Events.ExecuteTemplate(&buf, "base", emptyEvents); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(buf.String(), "No events created.") {
+		t.Error("empty events page missing its empty state")
+	}
+
+	buf.Reset()
+	if err := pages.EventDetail.ExecuteTemplate(&buf, "base", map[string]any{
+		"User": user, "CSRF": "csrf-token", "Active": "events", "Event": event,
+	}); err != nil {
+		t.Fatalf("detail render: %v", err)
+	}
+	out = buf.String()
+	for _, want := range []string{
+		"Seed Event", "Schedule", "Attendance opens", "Edit event", "Event actions",
+		`action="/admin/events/1/assign-all"`, `action="/admin/events/1/rotate-code"`,
+		`action="/admin/events/1/close"`, "Times shown in the configured event timezone.",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("detail page missing %q:\n%.400q", want, out)
+		}
+	}
+
+	buf.Reset()
+	if err := pages.EventForm.ExecuteTemplate(&buf, "base", map[string]any{
+		"User": user, "CSRF": "csrf-token", "Active": "events", "EventID": int64(1),
+		"Name": "Seed Event", "Venue": "Gymnasium", "Description": "", "EventDate": "2026-12-13",
+		"AttendanceOpen": "2026-12-13T08:00", "EventStart": "2026-12-13T09:00",
+		"LateAfter": "2026-12-13T09:15", "AttendanceClose": "2026-12-13T12:00",
+	}); err != nil {
+		t.Fatalf("form render: %v", err)
+	}
+	out = buf.String()
+	for _, want := range []string{
+		"Edit event", `action="/admin/events/1/edit"`, `value="Seed Event"`, `value="Gymnasium"`,
+		`value="2026-12-13T08:00"`, "never rotates or invalidates its event codes",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("event form missing %q:\n%.400q", want, out)
+		}
+	}
+
+	// Role gating: a viewer never sees the Events nav link.
+	viewer := map[string]any{"Role": "viewer"}
+	buf.Reset()
+	dash["User"] = viewer
+	if err := pages.Dashboard.ExecuteTemplate(&buf, "base", dash); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(buf.String(), `href="/admin/events"`) {
+		t.Error("viewer dashboard must not link to events")
+	}
+}
+
+func TestDashboardJSStaticDiscipline(t *testing.T) {
+	js, err := fs.ReadFile(StaticFS(), "js/dashboard.js")
+	if err != nil {
+		t.Fatalf("dashboard.js: %v", err)
+	}
+	body := string(js)
+	for _, want := range []string{"cache: 'no-store'", "5000", "textContent", "setInterval",
+		"URLSearchParams", "event_id", "encodeURIComponent"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("dashboard.js missing %q", want)
+		}
+	}
+	if strings.Contains(body, "innerHTML =") || strings.Contains(body, "innerHTML=") {
+		t.Error("dashboard.js must never assign innerHTML (escaped/text-only rendering)")
+	}
+}
+
 func TestTemplatesRenderBase(t *testing.T) {
 	tmpl, err := Templates()
 	if err != nil {

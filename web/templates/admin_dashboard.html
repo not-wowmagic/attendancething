@@ -1,0 +1,44 @@
+{{define "title"}}Attendance dashboard{{end}}
+{{define "content"}}
+<div class="page-heading">
+  <div>
+    <p class="school-kicker">LIVE EVENT</p>
+    <h1>{{if .Event}}{{.Event.Name}}{{else}}No active event today{{end}}</h1>
+    {{if .Event}}<p class="event-meta">{{.Event.Venue}} · Server time <span id="server-time">{{.ServerTime}}</span></p>{{end}}
+  </div>
+  <form method="get" action="/admin" class="switcher">
+    <label for="event-id">Event</label>
+    <select id="event-id" name="event_id">
+      {{range .Events}}<option value="{{.ID}}"{{if eq .ID $.SelectedID}} selected{{end}}>{{.Name}} — {{.DateText}}</option>{{end}}
+    </select>
+    <button class="button secondary small" type="submit">Switch event</button>
+  </form>
+</div>
+<section class="metrics" aria-label="Attendance totals">
+  <article><span>Expected</span><strong id="expected">{{.Expected}}</strong></article>
+  <article><span>Present</span><strong id="present">{{.Present}}</strong></article>
+  <article><span>Late</span><strong id="late">{{.Late}}</strong></article>
+  <article><span>Not checked in</span><strong id="remaining">{{.Remaining}}</strong></article>
+  <article><span>Attendance rate</span><strong><span id="rate">{{.RateText}}</span>%</strong></article>
+</section>
+<div class="dashboard-grid">
+  <section class="panel">
+    <h2>Recent check-ins</h2>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Student</th><th>Time</th><th>Status</th></tr></thead>
+        <tbody id="recent-body">
+          {{range .Recent}}<tr><td><strong>{{.Name}}</strong><small>{{.Number}}</small></td><td>{{.TimeText}}</td><td><span class="status {{.Status}}">{{.StatusTitle}}</span></td></tr>{{else}}<tr><td colspan="3">No check-ins yet.</td></tr>{{end}}
+        </tbody>
+      </table>
+    </div>
+  </section>
+  <section class="panel">
+    <h2>Attendance by program</h2>
+    <div id="program-groups" class="bar-list">
+      {{range .Groups}}<div><span>{{.Name}}</span><strong>{{.Count}}</strong></div>{{else}}<p>No attendance data yet.</p>{{end}}
+    </div>
+  </section>
+</div>
+<script src="/static/js/dashboard.js" defer></script>
+{{end}}
