@@ -152,36 +152,77 @@ func (s *Store) DeleteStudent(ctx context.Context, id int64) error {
 	return nil
 }
 
-// SearchStudents mirrors GET /admin/students: substring match (LIKE) over
+// SearchStudentsPage mirrors GET /admin/students' filters: substring match
+// (SQL LIKE, Python's ilike on SQLite) over
 // student_number/first_name/last_name/program/section, ordered by
-// last_name, first_name, limited (Python uses 100; limit<=0 means 100).
-func (s *Store) SearchStudents(ctx context.Context, term string, limit int) ([]Student, error) {
+// last_name, first_name (id breaks ties so pagination is stable). It also
+// returns the unpaginated total so the HTTP layer can size its pager.
+// Python truncated at LIMIT 100; paging replaces that (spec §4 pagination).
+func (s *Store) SearchStudentsPage(ctx context.Context, term string, limit, offset int) ([]Student, int, error) {
 	term = strings.TrimSpace(term) // Python: q.strip() before filtering
-	if limit <= 0 {
-		limit = 100
-	}
-	query := "SELECT " + studentCols + " FROM students"
+	where := ""
 	args := []any{}
 	if term != "" {
 		like := "%" + term + "%"
-		query += ` WHERE student_number LIKE ? OR first_name LIKE ? OR last_name LIKE ?
+		where = ` WHERE student_number LIKE ? OR first_name LIKE ? OR last_name LIKE ?
 			OR program LIKE ? OR section LIKE ?`
 		args = append(args, like, like, like, like, like)
 	}
-	query += " ORDER BY last_name, first_name LIMIT ?"
-	args = append(args, limit)
-	rows, err := s.sqldb.QueryContext(ctx, query, args...)
+	var total int
+	if err := s.sqldb.QueryRowContext(ctx, "SELECT COUNT(*) FROM students"+where, args...).Scan(&total); err != nil {
+		return nil, 0, fmt.Errorf("count students: %w", err)
+	}
+	if limit <= 0 {
+		limit = 100
+	}
+	if offset < 0 {
+		offset = 0
+	}
+	query := "SELECT " + studentCols + " FROM students" + where +
+		" ORDER BY last_name, first_name, id LIMIT ? OFFSET ?"
+	rows, err := s.sqldb.QueryContext(ctx, query, append(args, limit, offset)...)
 	if err != nil {
-		return nil, fmt.Errorf("search students: %w", err)
+		return nil, 0, fmt.Errorf("search students: %w", err)
 	}
 	defer rows.Close()
 	var out []Student
 	for rows.Next() {
 		st, err := scanStudent(rows)
 		if err != nil {
-			return nil, opErr("search students", err)
+			return nil, 0, opErr("search students", err)
 		}
 		out = append(out, st)
+	}
+	return out, total, rows.Err()
+}
+
+// SectionOptions returns the non-empty sections staff may pick in a form:
+// sections of active students plus, when eventID > 0, the sections of that
+// event's participants (spec §4: active students + current event
+// participants). Participants can be inactive, so their section still
+// appears without widening the public form's active-only list.
+func (s *Store) SectionOptions(ctx context.Context, eventID int64) ([]string, error) {
+	query := "SELECT DISTINCT section FROM students WHERE status = 'active' AND section <> ''"
+	args := []any{}
+	if eventID > 0 {
+		query += ` UNION SELECT DISTINCT s.section FROM students s
+			JOIN event_participants p ON p.student_id = s.id
+			WHERE p.event_id = ? AND s.section <> ''`
+		args = append(args, eventID)
+	}
+	query += " ORDER BY section"
+	rows, err := s.sqldb.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, fmt.Errorf("section options: %w", err)
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var sec string
+		if err := rows.Scan(&sec); err != nil {
+			return nil, opErr("section options", err)
+		}
+		out = append(out, sec)
 	}
 	return out, rows.Err()
 }
