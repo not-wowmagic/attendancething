@@ -10,7 +10,7 @@ Baseline numbers: [docs/baseline-metrics.md](baseline-metrics.md).
 | PR-01 | Phase 0 — Freeze Python baseline | 16 | 16 |
 | PR-02 | Phase 1 — Go skeleton, config, HTTP, gates/CI | 23 | 39 |
 | PR-03 | Phase 2 — DB driver, migrations, repos | 18 | 57 |
-| PR-04 | Phase 3 — Auth and security | 10 | 67 |
+| PR-04 | Phase 3 — Auth and security | 13 | 70 |
 
 PR-03 commits (branch `phase-03-db-migrations`):
 
@@ -100,7 +100,10 @@ PR-04 commits (branch `phase-04-auth-security`):
 7. `b5739f1 feat: [P4] add admin login/logout with dummy verify, cookies, audit, limiter`
 8. `cba647a test: [P4] assert exact security headers on login, 404, redirect routes`
 9. `3096493 feat: [P4] capture Go login screenshots with after harness`
-10. this ledger commit (running total from `git log`)
+10. `b41f74c docs: [P4] record PR-04 ledger: auth semantics, timings, coverage`
+11. `98fee5b fix: [P4] reserve login attempts atomically and bound limiter keys (sol-loop R1 S1/S2/S4)`
+12. `c1c9297 fix: [P4] body-only form fields, delete-before-audit logout, RequireRole order doc (sol-loop R1 S3/S5/S6)`
+13. this ledger correction commit (running total from `git log`)
 
 Every PR-04 commit was verified with the full gate (`scripts/check.ps1`
 ALL PASS: gofmt, vet, test -cover, govulncheck, both `CGO_ENABLED=0`
@@ -128,7 +131,9 @@ Auth semantics derived from Python (items 29–37):
   this machine by `TestLoginTimingBudget` (final local run): wrong-password
   attempts 28.8/29.1/30.4/30.8/33.9ms (median 30.4ms), unknown-user dummy
   attempts 32.1/26.9/29.4ms — every sample <500ms budget. No extra sleep
-  is added (see §9 default 29).
+  is added (see §9 default 29). Rate-limited denials also run the discarded
+  dummy verify (sol-loop R1 S2) so limited vs verified attempts are not
+  timing-distinguishable.
 - Tokens/sessions (item 30): 32 `crypto/rand` bytes, raw URL-safe encoding
   (43 chars) = Python `secrets.token_urlsafe(32)` (`app/security.py:39`).
   Only SHA-256 hex digests are stored (`digest()`, `app/security.py:30-31`);
@@ -157,9 +162,15 @@ Auth semantics derived from Python (items 29–37):
   `admin_login`/`success`, failures `admin_login`/`rejected` with the raw
   submitted username truncated to 80 runes in metadata
   (`app/main.py:164,168`); success redirects 303 `/admin`
-  (`app/main.py:170`). Logout: role+CSRF checks, audit `admin_logout`/
-  `success`, delete the session row, clear both cookies, 303 `/admin/login`
-  (`app/main.py:176-186`). Accepted sequencing: `/admin` (dashboard) still
+  (`app/main.py:170`). Form fields are body-only (`PostFormValue`):
+  URL-query credentials/CSRF are ignored (sol-loop R1 S3; Python `Form(...)`
+  is body-only too), and missing fields take the generic failure path
+  instead of Python's 422 (no field-presence oracle). Logout: role+CSRF
+  checks, delete the session row, audit `admin_logout`/`success`, clear
+  both cookies, 303 `/admin/login` (`app/main.py:176-186` handler
+  semantics; delete-before-audit order is a sol-loop R1 S5 fix so a failed
+  delete never persists a false success audit — externally indistinguishable).
+  Accepted sequencing: `/admin` (dashboard) still
   404s in Go until PR-06 — a successful login lands there per Python
   behavior. Serve wiring: `db.Open` MkdirAlls the parent directory
   (PR-02's deferred creation, §9 default 12, completed), serve migrates
@@ -167,11 +178,20 @@ Auth semantics derived from Python (items 29–37):
 - Rate limiter (item 32, specified new hardening over Python's none —
   divergence D15): 5 failures / trailing 10min per trimmed-username+IP
   key, inclusive window bound (`attempted_at >= now-10m` mirrors
-  `app/attendance_service.py:67-81`); the 6th+ attempt gets the same
-  generic 401 before any verify, denials audit `rate_limit_triggered`/
-  `rejected` with `{"scope":"admin_login","identity_hash":…}` (shape
-  mirroring `app/attendance_service.py:78-79`) and are NOT recorded as
-  failures (no window extension); success resets the key. In-memory by
+  `app/attendance_service.py:67-81`); attempts are reserved atomically
+  under the limiter lock BEFORE verification (`BeginAttempt`, sol-loop
+  R1 S1: a concurrent burst cannot all pass the check during the argon2
+  window and exceed the budget — pinned by
+  `TestLoginConcurrentBurstIsRateLimitedAtomically`, exactly 5 of 12 burst
+  attempts reach verification); the 6th+ attempt gets the same generic
+  401 (plus a discarded dummy verify, S2), denials audit
+  `rate_limit_triggered`/`rejected` with
+  `{"scope":"admin_login","identity_hash":…}` (shape mirroring
+  `app/attendance_service.py:78-79`) and are NOT recorded as failures (no
+  window extension); success resets the key. Keys are
+  `Digest(username)+IP` (bounded regardless of submitted username length)
+  and expired keys are swept once the map passes 1024 entries (S4).
+  In-memory by
   evidence (§9 default 28) — the PR-03 `failed_attempts` repo is
   event-scoped (`event_id` FK NOT NULL, `app/models.py:128-136`; OR
   identity semantics in `CountFailedAttempts`) and cannot hold login rows.
@@ -213,20 +233,21 @@ Auth semantics derived from Python (items 29–37):
   login round-trips to /admin with both cookies. Before set unchanged in
   `docs/screenshots/before/login-{360,768,1280}.png`.
 
-Coverage (`go test -cover ./...` final): `attendancething` (main) 57.7%,
-`internal/auth` 97.9%, `internal/config` 95.7%, `internal/db` 68.1%,
-`internal/http` 90.8%, `internal/migrate` 82.5%, `internal/repo` 80.7%,
-`web` 83.3% (`migrations` embed-only). §6: auth 97.9% ≥80% met;
-repo/migrate/config unchanged; http grew from 95.4% (PR-03, skeleton
-surface) to a larger handler surface at 90.8% — pre-existing routes keep
-their coverage, the delta is new auth/login error branches (several
-DB-fault branches covered; KDF-mint and insert-fault branches remain
-uncovered without fault injection). Main dropped to 57.7% because serve
-startup wiring added branches (DB open/migrate/template loads); no
-padding tests added. Binary sizes (gate builds): win 21,096,960 B /
-linux 20,972,562 B — driver+auth now linked into main, still under the
-25 MB budget. New dependency: `golang.org/x/crypto v0.61.0` (argon2;
-also bumps indirect x/sys to v0.51.0). govulncheck clean.
+Coverage (`go test -cover ./...` final after sol-loop R1 fixes):
+`attendancething` (main) 57.7%, `internal/auth` 98.0%, `internal/config`
+95.7%, `internal/db` 68.1%, `internal/http` 90.3%, `internal/migrate`
+82.5%, `internal/repo` 80.7%, `web` 83.3% (`migrations` embed-only). §6:
+auth 98.0% ≥80% met; repo/migrate/config unchanged; http grew from 95.4%
+(PR-03, skeleton surface) to a larger handler surface at 90.3% —
+pre-existing routes keep their coverage, the delta is new auth/login
+error branches (several DB-fault branches covered; KDF-mint and
+insert-fault branches remain uncovered without fault injection). Main
+dropped to 57.7% because serve startup wiring added branches (DB
+open/migrate/template loads); no padding tests added. Binary sizes
+(gate builds): win 21,097,984 B / linux 20,974,555 B — driver+auth now
+linked into main, still under the 25 MB budget. New dependency:
+`golang.org/x/crypto v0.61.0` (argon2; also bumps indirect x/sys to
+v0.51.0). govulncheck clean.
 
 Security regression coverage added this PR (§6 layer list): wrong
 password, unknown-user dummy path, expired session (matrix + boundary),
@@ -354,6 +375,7 @@ body for the exact final run). Existing tests were not modified or weakened;
 | 2026-12-13 | Heavy-job helper (PR-04) | One `heavy.cjs wait` slot claimed per this phase's rules; the claim spawn failed with `spawn go ENOENT` (Go is not on this shell's PATH; the toolchain lives at `C:\Program Files\Go\bin`, prepended per foreground shell). Per PR-01/02/03 precedent all gate/test/screenshot runs continued in foreground shells; numbers unaffected. |
 | 2026-12-13 | Local gates + Python suite (PR-04 final tree) | `scripts/check.ps1` ALL PASS on every commit (final: win 21096960 B / linux 20972562 B). Python: `.\.venv\Scripts\python.exe -m pytest -q` → `153 passed` in 45.83s. `git diff origin/main -- app/ tests/ pyproject.toml requirements.txt` empty. Login timing (final local): wrong-password median 30.4ms (28.8–33.9ms), unknown-user dummy 26.9–32.1ms, all < 500ms budget (`TestLoginTimingBudget` logs the samples). |
 | 2026-12-13 | Go login screenshots (PR-04) | `python -m scripts.screenshot_after` → 3 PNGs in `docs/screenshots/after/` (16777/19981/20246 B); harness printed the seeded-login round-trip confirmation (303 to /admin with both cookies) at 360/768/1280 before writing each shot. |
+| 2026-12-13 | sol-loop PR-04 round 1 (reviewer subagent, session-default model) | Verdict CHANGES: S1 [should] check-then-record limiter race let a concurrent burst exceed the budget (reproduced: 12 verified-failure audits in a 12-burst) — fixed by atomic `BeginAttempt` reserve-before-verify + concurrent-burst test (commit 11). S2 [nit] limited path had no dummy verify (timing oracle) — dummy verify added. S3 [nit] `FormValue` accepted URL-query credentials/CSRF — switched to body-only `PostFormValue` + query rejection tests (commit 12). S4 [nit] unbounded limiter keys — keys are now username digests + expired-key sweep past 1024 entries. S5 [nit] logout success audit preceded the session delete — delete now runs first (trigger-based delete-failure test pins no false audit). S6 [nit] RequireRole composition order undocumented — documented fail-closed ordering. All six fixed; none declined. |
 | 2026-12-13 | sol-loop + code-review PR-03 | Full review round (superseding an earlier truncated summary): sol-loop R1 CHANGES (blockers: CreateAdminUser/CreateEventCode zero-value defaults; shoulds: stamp-then-apply-later, SearchStudents TrimSpace, UpdateStudent/UpdateEvent onupdate) and code-review Standards CHANGES S1–S10 + Spec CHANGES (same defaults, audit offset-only, FormatTime precision doc). All fixed in commit 15 (`6d691c0`): force Python-default active/enabled on create with zero-value tests, ctx threaded through migrate + `db.WithTx` adoption, Python stamp now followed by later migrations, dead `parseTimeField` deleted, scan errors op-wrapped (ErrNoRows preserved), `%w` chain fix, `go mod tidy`, `.gitattributes` `*.sql`/`*.py` LF pins, `Store` field unexported, audit offset-only via `LIMIT -1`, second-precision write contract documented. Declined nits: Tx-bound Store variant (PR-05 handlers will introduce it with their first caller) and speculative-surface deletions (DistinctActiveSections/EnabledCodesInWindow/ListAudit filters are each named by spec items 24/25/27). sol-loop R2 had APPROVED the smaller interim fix (`c7d7f74`); R3 APPROVED commit 15 subject to R3S3 (bare scan-loop error in SearchStudents), fixed in commit 17 across all list loops; R3S1/R3S2 declined with evidence (Update paths verified always-now; declines above). |
 
 ## §9 defaults invoked
