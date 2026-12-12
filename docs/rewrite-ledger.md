@@ -10,6 +10,7 @@ Baseline numbers: [docs/baseline-metrics.md](baseline-metrics.md).
 | PR-01 | Phase 0 — Freeze Python baseline | 16 | 16 |
 | PR-02 | Phase 1 — Go skeleton, config, HTTP, gates/CI | 23 | 39 |
 | PR-03 | Phase 2 — DB driver, migrations, repos | 18 | 57 |
+| PR-04 | Phase 3 — Auth and security | 10 | 67 |
 
 PR-03 commits (branch `phase-03-db-migrations`):
 
@@ -87,6 +88,152 @@ Coverage (`go test -cover ./...` final): `attendancething` (main) 69.5%,
 (`migrations` embed-only, no test files). §6 bar (repo+migrate ≥80%) met;
 `db` below 80 (error branches of retry/tx helpers) reported honestly, no
 padding tests. Config/http unchanged from PR-02 (no regression).
+
+PR-04 commits (branch `phase-04-auth-security`):
+
+1. `a38593d feat: [P4] add argon2id PHC parse/hash/verify with Python fixtures`
+2. `179bcc6 feat: [P4] add tokens, role levels, and password policy primitives`
+3. `5bf8285 feat: [P4] add in-memory login rate limiter with injected clock`
+4. `389c962 feat: [P4] add minimal login template on embedded base`
+5. `76aa693 feat: [P4] wire serve to open, create, and migrate the database`
+6. `6e97485 feat: [P4] add session auth and RequireRole middleware with role-matrix tests`
+7. `b5739f1 feat: [P4] add admin login/logout with dummy verify, cookies, audit, limiter`
+8. `cba647a test: [P4] assert exact security headers on login, 404, redirect routes`
+9. `3096493 feat: [P4] capture Go login screenshots with after harness`
+10. this ledger commit (running total from `git log`)
+
+Every PR-04 commit was verified with the full gate (`scripts/check.ps1`
+ALL PASS: gofmt, vet, test -cover, govulncheck, both `CGO_ENABLED=0`
+builds) before committing. Python paths (`app/`, `tests/`,
+`pyproject.toml`, `requirements.txt`) are byte-identical to `main` across
+the whole PR (empty diff), and the Python suite was run green on the final
+tree (`153 passed` in 45.83s).
+
+Auth semantics derived from Python (items 29–37):
+
+- Passwords: new hashes use Python's params (time=2, memory=19456 KiB,
+  parallelism=1,keylen=32,salt=16 — `app/security.py:16`, argon2-cffi
+  defaults). Verify parses params+salt+hash from the stored PHC string
+  (`$argon2id$v=19$m=,t=,p=$$`), never assumes; malformed values fail
+  closed like Python's `verify_password` (`app/security.py:23-27`).
+  Fixtures are Python-generated PHC constants (default + m=65536 vectors,
+  generation commands in `internal/auth/password_test.go` header) plus a
+  cross-check both ways: Python verified a Go-produced hash in a one-off
+  check (deleted after); the committed direction is Python→Go. Memory
+  stays at the Python default (no 65536 raise: local login p95 measured
+  ~34ms worst sample, far under the 500ms budget below, and parity wins).
+- Dummy PHC + timing (item 31/32): unknown/inactive logins verify against
+  the precomputed `DummyPHC` constant (Python-generated, synthetic
+  throwaway password, guards no account; result discarded). Measured on
+  this machine by `TestLoginTimingBudget` (final local run): wrong-password
+  attempts 28.8/29.1/30.4/30.8/33.9ms (median 30.4ms), unknown-user dummy
+  attempts 32.1/26.9/29.4ms — every sample <500ms budget. No extra sleep
+  is added (see §9 default 29).
+- Tokens/sessions (item 30): 32 `crypto/rand` bytes, raw URL-safe encoding
+  (43 chars) = Python `secrets.token_urlsafe(32)` (`app/security.py:39`).
+  Only SHA-256 hex digests are stored (`digest()`, `app/security.py:30-31`);
+  comparisons use `hmac.Equal` on the hashes (Python `matches_digest`).
+  Session lifetime 12h: `expires_at` +12h (`app/security.py:46`), cookie
+  `max_age=43200` (`app/main.py:171-172`); validity is `expires_at > now`
+  (strict), via the injected `Server.now` clock (`internal/http.Server.now`)
+  and repo `GetLoginSessionByTokenHash`. Expired rows simply stop matching
+  (Python parity); deletion happens on logout.
+- CSRF (item 34): Python parity is a session-bound hashed comparison —
+  `matches_digest(session.csrf_token_hash, form csrf)` else 403
+  (`app/main.py:75-77`), cookie names `admin_session`/`admin_csrf`
+  (`app/main.py:69,171-172`), form field `csrf`. Go never compares raw
+  values. Rotation: every login mints a fresh session+CSRF pair, so a
+  pre-login/stale CSRF fails against the new session (tested). Python does
+  NO CSRF check on the login POST itself (`app/main.py:160-173` has no
+  `check_admin_csrf` call) — kept for parity, logged in §9 default 27.
+- Cookies (item 35): both admin cookies `HttpOnly; SameSite=Strict;
+  Path=/; Max-Age=43200`, `Secure` from `ATTENDANCE_SECURE_COOKIES`
+  (config, Python parity `app/config.py:17`); public pair max_age=86400
+  is PR-05. Raw tokens appear only in `Set-Cookie` headers — never in
+  audit metadata, logs, or URLs (tested for audit/session storage).
+- Login/logout (item 31): username stripped for lookup
+  (`app/main.py:162`); generic 401 `Invalid username or password.` for
+  unknown/wrong/inactive/rate-limited (`app/main.py:166`); success audits
+  `admin_login`/`success`, failures `admin_login`/`rejected` with the raw
+  submitted username truncated to 80 runes in metadata
+  (`app/main.py:164,168`); success redirects 303 `/admin`
+  (`app/main.py:170`). Logout: role+CSRF checks, audit `admin_logout`/
+  `success`, delete the session row, clear both cookies, 303 `/admin/login`
+  (`app/main.py:176-186`). Accepted sequencing: `/admin` (dashboard) still
+  404s in Go until PR-06 — a successful login lands there per Python
+  behavior. Serve wiring: `db.Open` MkdirAlls the parent directory
+  (PR-02's deferred creation, §9 default 12, completed), serve migrates
+  before listening, and builds `repo.Store`s for the handlers.
+- Rate limiter (item 32, specified new hardening over Python's none —
+  divergence D15): 5 failures / trailing 10min per trimmed-username+IP
+  key, inclusive window bound (`attempted_at >= now-10m` mirrors
+  `app/attendance_service.py:67-81`); the 6th+ attempt gets the same
+  generic 401 before any verify, denials audit `rate_limit_triggered`/
+  `rejected` with `{"scope":"admin_login","identity_hash":…}` (shape
+  mirroring `app/attendance_service.py:78-79`) and are NOT recorded as
+  failures (no window extension); success resets the key. In-memory by
+  evidence (§9 default 28) — the PR-03 `failed_attempts` repo is
+  event-scoped (`event_id` FK NOT NULL, `app/models.py:128-136`; OR
+  identity semantics in `CountFailedAttempts`) and cannot hold login rows.
+- Roles (item 33): exact strings/ordering `viewer(0) <
+  attendance_staff(1) < event_admin(2) < super_admin(3)`
+  (`app/security.py:60,63-64`; inactive never passes). Minimums as
+  enforced in Python (`app/main.py` admin_context call sites):
+  viewer — GET /admin (:207), GET /admin/dashboard.json (:214),
+  GET /admin/events/{id}/report.csv (:390), GET …/report.pdf (:405),
+  POST /admin/logout (:178); attendance_staff — GET /admin/students
+  (:311), POST /admin/manual-attendance (:365); event_admin — GET
+  /admin/events (:228), GET /admin/sessions (:456), POST /admin/events
+  (:240), …/assign-all (:265), …/rotate-code (:276), …/close (:296),
+  POST /admin/students/import (:322), …/regenerate-pin (:350),
+  POST /admin/backup (:446), POST /admin/sessions/{id}/override (:465);
+  super_admin — GET /admin/users (:482), GET /admin/audit (:508),
+  POST /admin/users (:490). `internal/http/auth_test.go` encodes this
+  table (20 routes × 4 roles, dummy handlers) plus anonymous/expired/
+  inactive redirect cases. Denial parity: 303 to /admin/login for both
+  anonymous and insufficient (D11), never bare 403; CSRF failure is the
+  only 403.
+- Password policy (item 37): Python's only rule is `len(password) < 12`
+  at admin-user creation (`app/main.py:494-495`); no other rules invented.
+  `auth.ValidatePassword` counts runes (Python `len()` = code points,
+  boundary tests at 11/12 incl. multibyte/emoji/combining) for PR-08
+  create/change/reset handlers.
+- Security headers (item 36): exact values asserted on health, login
+  page, login-failure 401, logout redirect, static, and 404 routes —
+  `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`,
+  `Referrer-Policy: no-referrer`, `Content-Security-Policy: default-src
+  'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'`
+  (PR-02 implementation needed no fix).
+- Screenshots: sibling harness `scripts/screenshot_after.py` (smallest
+  extension of the PR-01 pattern: same viewports/health-wait/fresh seed
+  DB per width; §9 default 33). Go set:
+  `docs/screenshots/after/login-{360,768,1280}.png` (16777/19981/20246
+  bytes) against a temp migrated DB seeded with the demo admin
+  (admin/ChangeMeNow!2026 synthetic); each capture also proves the seeded
+  login round-trips to /admin with both cookies. Before set unchanged in
+  `docs/screenshots/before/login-{360,768,1280}.png`.
+
+Coverage (`go test -cover ./...` final): `attendancething` (main) 57.7%,
+`internal/auth` 97.9%, `internal/config` 95.7%, `internal/db` 68.1%,
+`internal/http` 90.8%, `internal/migrate` 82.5%, `internal/repo` 80.7%,
+`web` 83.3% (`migrations` embed-only). §6: auth 97.9% ≥80% met;
+repo/migrate/config unchanged; http grew from 95.4% (PR-03, skeleton
+surface) to a larger handler surface at 90.8% — pre-existing routes keep
+their coverage, the delta is new auth/login error branches (several
+DB-fault branches covered; KDF-mint and insert-fault branches remain
+uncovered without fault injection). Main dropped to 57.7% because serve
+startup wiring added branches (DB open/migrate/template loads); no
+padding tests added. Binary sizes (gate builds): win 21,096,960 B /
+linux 20,972,562 B — driver+auth now linked into main, still under the
+25 MB budget. New dependency: `golang.org/x/crypto v0.61.0` (argon2;
+also bumps indirect x/sys to v0.51.0). govulncheck clean.
+
+Security regression coverage added this PR (§6 layer list): wrong
+password, unknown-user dummy path, expired session (matrix + boundary),
+bad/missing/stale CSRF on logout, role-matrix denial (insufficient and
+anonymous), rate-limited login (incl. window expiry and per-IP keying),
+malformed stored hash fails closed, logout server-side invalidation
+(old cookie replay → 303).
 
 PR-02 commits (branch `phase-02-go-skeleton-build`):
 
@@ -202,6 +349,11 @@ body for the exact final run). Existing tests were not modified or weakened;
 | 2026-12-13 | Fixture generation + proof runs (PR-03 items 21–22) | `python scripts/make_fixture_db.py` → fixture DB; `ATTENDANCE_FIXTURE_DB=... go test -run TestPythonFixtureInPlaceCompat\|TestSchemaEquivalence` PASS (counts/checksums unchanged; 45 schema objects equal). Without the env var both tests SKIP with the generation hint (verified). |
 | 2026-12-13 | Binary-size measurement (PR-03 item 19) | Gate builds (driver not linked into main yet): win 14390784 / linux 14175286 B — unchanged vs PR-02. Driver-linked main (temp blank imports of internal/{db,migrate,repo}, built then removed): win 20865024 / linux 20733168 B; with `-ldflags "-s -w"`: win 14185472 / linux 14033056 B. 25 MB budget: PASS unstripped. |
 | 2026-12-13 | Local gates final tree (PR-03) | `scripts/check.ps1` ALL PASS (win 14390784 / linux 14175286). `scripts/check.sh` under Git Bash ALL PASS with `ATTENDANCE_FIXTURE_DB` set, byte-identical sizes. Python: `.\.venv\Scripts\python.exe -m pytest -q` → `153 passed` in 49.94s. `git diff main -- app/ tests/ pyproject.toml requirements.txt` empty. |
+| 2026-12-13 | Python PHC fixture generation (PR-04 item 29) | `.\.venv\Scripts\python.exe` with argon2-cffi `PasswordHasher(time_cost=2, memory_cost=19456, parallelism=1)` → default vector + dummy PHC; second hasher m=65536 → highmem vector. Constants embedded in `internal/auth/password_test.go` / `auth.DummyPHC` with generation commands; passwords are synthetic fixtures only. Cross-check: a Go-produced hash verified in Python (`PasswordHasher.verify` → True, wrong password rejected) via a throwaway in-module test + temp script, both deleted after. |
+| 2026-12-13 | x/crypto adoption (PR-04 item 29) | `go get golang.org/x/crypto@latest` → v0.61.0 (only new direct dep; indirect x/sys v0.49.0→v0.51.0). govulncheck over the enlarged module: "No vulnerabilities found" in every gate run. |
+| 2026-12-13 | Heavy-job helper (PR-04) | One `heavy.cjs wait` slot claimed per this phase's rules; the claim spawn failed with `spawn go ENOENT` (Go is not on this shell's PATH; the toolchain lives at `C:\Program Files\Go\bin`, prepended per foreground shell). Per PR-01/02/03 precedent all gate/test/screenshot runs continued in foreground shells; numbers unaffected. |
+| 2026-12-13 | Local gates + Python suite (PR-04 final tree) | `scripts/check.ps1` ALL PASS on every commit (final: win 21096960 B / linux 20972562 B). Python: `.\.venv\Scripts\python.exe -m pytest -q` → `153 passed` in 45.83s. `git diff origin/main -- app/ tests/ pyproject.toml requirements.txt` empty. Login timing (final local): wrong-password median 30.4ms (28.8–33.9ms), unknown-user dummy 26.9–32.1ms, all < 500ms budget (`TestLoginTimingBudget` logs the samples). |
+| 2026-12-13 | Go login screenshots (PR-04) | `python -m scripts.screenshot_after` → 3 PNGs in `docs/screenshots/after/` (16777/19981/20246 B); harness printed the seeded-login round-trip confirmation (303 to /admin with both cookies) at 360/768/1280 before writing each shot. |
 | 2026-12-13 | sol-loop + code-review PR-03 | Full review round (superseding an earlier truncated summary): sol-loop R1 CHANGES (blockers: CreateAdminUser/CreateEventCode zero-value defaults; shoulds: stamp-then-apply-later, SearchStudents TrimSpace, UpdateStudent/UpdateEvent onupdate) and code-review Standards CHANGES S1–S10 + Spec CHANGES (same defaults, audit offset-only, FormatTime precision doc). All fixed in commit 15 (`6d691c0`): force Python-default active/enabled on create with zero-value tests, ctx threaded through migrate + `db.WithTx` adoption, Python stamp now followed by later migrations, dead `parseTimeField` deleted, scan errors op-wrapped (ErrNoRows preserved), `%w` chain fix, `go mod tidy`, `.gitattributes` `*.sql`/`*.py` LF pins, `Store` field unexported, audit offset-only via `LIMIT -1`, second-precision write contract documented. Declined nits: Tx-bound Store variant (PR-05 handlers will introduce it with their first caller) and speculative-surface deletions (DistinctActiveSections/EnabledCodesInWindow/ListAudit filters are each named by spec items 24/25/27). sol-loop R2 had APPROVED the smaller interim fix (`c7d7f74`); R3 APPROVED commit 15 subject to R3S3 (bare scan-loop error in SearchStudents), fixed in commit 17 across all list loops; R3S1/R3S2 declined with evidence (Update paths verified always-now; declines above). |
 
 ## §9 defaults invoked
@@ -233,6 +385,15 @@ body for the exact final run). Existing tests were not modified or weakened;
 | 23 | Baseline DDL carries no column DEFAULTs (item 21) | SQLAlchemy `create_all` emits no DDL defaults (Python-side `default=` only), verified in `sqlite_master`. Go repo code supplies the same defaults on insert (status="active", role="viewer", metadata "{}" …). Adding DDL defaults would fail schema-equivalence beyond normalization. |
 | 24 | `internal/db` coverage 68.2% left below 80, honestly reported | §6 bar names repo+migrate (both ≥80% achieved: 80.2/80.3). db's uncovered lines are error branches of the retry/tx helpers unreachable without fault injection; no padding tests added (PR-02 precedent for main 69.5%). |
 | 25 | Repos return `sql.ErrNoRows` unwrapped for single-row lookups, `ErrUniqueViolation` wrapped for constraint errors | Handlers (PR-05+) map with `errors.Is`; unique authority stays in the DB constraints (participants/attendance), never pre-checked in Go. |
+| 26 | Unknown AND inactive logins take a dummy argon2 verify (result discarded); inactive users do not verify against their real hash | Anti-enumeration (item 31): Python short-circuits `not user or not user.active or not verify…` (`app/main.py:163`) so unknown/inactive attempts skip the KDF entirely — a timing oracle. Go pays one full verify on every failure path; dummy outcome never authenticates. Deliberate divergence from Python's short-circuit, invisible in responses (identical generic 401 + audit shape). |
+| 27 | Login POST has no CSRF check (Python parity); prior sessions are not revoked on re-login | Derived from `app/main.py:160-173` (no `check_admin_csrf`) and `new_admin_session` only inserting a row (`app/security.py:42-49`). Rotation (item 34) is inherent: each login mints a fresh session+CSRF pair, and CSRF checks are bound to the presented session, so pre-login/stale tokens fail. Revoking older sessions would diverge from Python. |
+| 28 | Login limiter is in-memory, keyed trimmed-username+NUL+IP, success resets, denials do not extend the window | Evidence against reusing PR-03 `failed_attempts`: login has no event, but `failed_attempts.event_id` is a NOT NULL FK (`app/models.py:131`) and the repo count uses OR identity/session/IP semantics for attendance, not per-username+IP AND keying. Restart clears the window (local single-binary app; same tradeoff class as PR-02 §9-12). Denials audit `rate_limit_triggered` (new scope) but do not record failures, mirroring Python's attendance limiter raising before `record_failure` (`app/attendance_service.py:77-81`). |
+| 29 | No artificial login delay; no injectable delay hook | §4's "with delay" vs budget: the argon2 verify (real or dummy) is the delay. Measured median ~30ms, worst sample ~34ms locally — under the 500ms p95 budget with 15× headroom (test asserts every sample <500ms). A sleep hook would be an unused abstraction (ponytail); add one only if a future measurement needs it. |
+| 30 | Missing DB parent directory is allowed at config load and created in `db.Open` (MkdirAll) | Completes PR-02 §9 default 12's deferral ("directory creation belongs to PR-03 wiring") at the PR-04 serve wiring the tasking assigns it to. `config.Load` still rejects a DB path that is a directory, a non-directory parent component, and an unwritable existing directory; serve opens+migrates before listening so bad paths fail at startup. README updated (no manual `mkdir data`). |
+| 31 | Stored-PHC sanity bounds fail closed (m ≤ 262144 KiB, t ≤ 20, p ≤ 16, m ≥ 8p, salt 8–64B, hash 16–64B, v=19 only) | A stored hash drives an intentionally expensive KDF, so absurd parameters in a (corrupt/hostile) DB value must not allocate unbounded memory. Bounds sit far above Python's params (m=19456,t=2,p=1) and the m=65536 fixture. Tradeoff: a hypothetical future Python hash outside these bounds would fail closed (401) rather than verify — accepted, logged. |
+| 32 | Login page is a separate template set (`web.LoginTemplates`); minimal form CSS added; no `form.js` | `base.html` executes shared `title`/`content` definitions, which parallel pages cannot both define in one set (error page would break). The login template reuses copy/field names verbatim from `app/templates/login.html`; CSS reuses Python values under Go token names. Python's `data-submit-form` JS progressive enhancement is skipped (full redesign PR-11); the form works without JS. |
+| 33 | Screenshot harness: sibling `scripts/screenshot_after.py`, not an extension inside `screenshot_before.py` | Smallest safe reuse: the before harness boots uvicorn/Python per viewport; the after set boots the Go binary (built to a temp dir, or `--binary`) against a fresh `seed_copy` DB per viewport, mirrors the blank-form login shot, and additionally proves the seeded demo-admin login round-trips. Refactoring the PR-01 harness in place risked the frozen before set for no gain. |
+| 34 | Go `/health` stays dependency-free (no DB query), though DB-open failure now aborts serve startup | PR-02 pinned the static health body/response (`/health` never touched the DB in Go); Python's handler counts events (`app/main.py:82`). PR-04 wiring makes a broken DB fail `serve` before it listens, which covers startup liveness at this layer; a runtime DB-health probe is not in PR-04 items. Logged honestly rather than silently diverging. |
 
 ## Known divergences found (Python actual vs spec inventory)
 
@@ -255,6 +416,8 @@ not fixed in Python.
 | D12 | Python column defaults are ORM-side only: `sqlite_master` DDL has no `DEFAULT` clauses, so raw-SQL writers get no defaults. Go baseline mirrors this exactly; repo code supplies defaults. | `sqlite_master` dump of a Python-created DB (PR-03 derivation run); `app/models.py` `default=` args |
 | D13 | modernc returns DATETIME/DATE-declared column values formatted RFC3339 (`2026-12-13T08:00:00Z`) when scanned as text, while Python stores naive `YYYY-MM-DD HH:MM:SS`. `db.ParseTime` accepts both; `event_date` reads truncate to the date part. | PR-03 students test failure → root-cause fix in `internal/db.ParseTime` (systematic-debugging) |
 | D14 | A corrupt/non-SQLite file is rejected by modernc at `Ping` (open), before any migration query runs — clean error either way, but the rejection point is open, not migrate. | `TestCorruptFileCleanError` (PR-03) |
+| D15 | Go login has a rate limiter (5 failures/10min per username+IP → generic 401); Python login has none | Specified new hardening (spec §4/§5 item 32), not Python parity. Python characterization pins the absence (`test_login_has_no_rate_limit_in_python`). Go behavior + audit shape in §9 default 28. | `app/main.py:160-173` (no limiter); `TestLoginRateLimitAndWindowExpiry` (PR-04) |
+| D16 | Go performs a dummy argon2 verify for unknown/inactive logins; Python short-circuits before verifying | Anti-enumeration delta (item 31/§9 default 26). Responses stay byte-identical generic 401s; only the timing path is hardened. | `app/main.py:163` (`or` short-circuit); `TestLoginFailuresGeneric401` + `TestLoginTimingBudget` (PR-04) |
 
 ## Blockers and resolutions
 
@@ -274,3 +437,6 @@ not fixed in Python.
 | PR-02: first CI run red on both Go jobs (Python `test` + CodeQL green) | Root causes (systematic-debugging from job logs, both reproduced locally): (1) Linux — `scripts/check.sh` committed mode 100644, `./scripts/check.sh` → Permission denied (126). (2) Windows coverage step — pwsh native arg passing mangles `-coverprofile=coverage.out` into a `.out` package argument (`FAIL .out [setup failed]`); the space form `-coverprofile coverage.out` works (verified locally, exit 0). Fix commit 22: `git update-index --chmod=+x scripts/check.sh` + space-form flag; commit 23 also space-forms the sibling `-func=coverage.out` (sol-loop R5 S1, verified locally exit 2 → 0). Windows gate step itself had passed in CI; Linux gate never ran. Fix round 1 of max 3 (two commits, one round). |
 | PR-03: spike program outside the module cannot import `internal/db` | `use of internal package attendancething/internal/db not allowed` when building the spike `main` from the temp dir. Root cause is Go's internal-package rule, not the driver. Worked around by building the spike from a throwaway in-module dir (deleted after); sizes recorded in the invocation log. |
 | PR-03: students test failed parsing `2026-12-13T08:00:00Z` | Root cause (systematic-debugging): modernc formats DATETIME-declared columns RFC3339 on text scan (ledger D13). Fixed at the source — `db.ParseTime` accepts RFC3339 — not in the test. |
+| PR-04: heavy-helper claim spawn failed (`spawn go ENOENT`) | Go is installed at `C:\Program Files\Go\bin` but not on this shell's PATH, so the helper child cannot spawn it. Foreground shells prepend that directory to PATH per invocation (all recorded gate/timing outputs are real). Same fallback family as PR-01/02/03 (§9 default 20 lineage). |
+| PR-04: truncated-PHC test case expected a parse error | Root cause (systematic-debugging): trimming 5 base64 chars still decodes to a ≥16-byte hash inside the accepted length bounds, so `parsePHC` accepts and `VerifyPassword` fails by mismatch — fail-closed either way. Fixed the test case (short-hash case already covers the bound), not the parser. |
+| PR-04: role-matrix test initially 303'd every authenticated request | Root cause (systematic-debugging): the test composed middleware as `RequireRole(SessionAuth(handler))`, so the role check ran before the session was loaded. Direct `loadSession` probe passed, isolating the composition order. Fixed the test to `SessionAuth(RequireRole(handler))` — the order the production logout route uses. Also fixed inactive-user seeding (repo create always activates per Python default; deactivation now goes through `UpdateAdminUser`). |
