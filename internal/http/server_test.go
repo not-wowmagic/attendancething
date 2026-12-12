@@ -24,10 +24,18 @@ func testServer(t *testing.T) (*Server, *bytes.Buffer) {
 	if err != nil {
 		t.Fatalf("LoginTemplates: %v", err)
 	}
+	attTmpl, err := web.AttendanceTemplates()
+	if err != nil {
+		t.Fatalf("AttendanceTemplates: %v", err)
+	}
+	resultTmpl, err := web.ResultTemplates()
+	if err != nil {
+		t.Fatalf("ResultTemplates: %v", err)
+	}
 	var buf bytes.Buffer
 	logger := slog.New(slog.NewTextHandler(&buf, nil))
 	cfg := config.Config{Location: time.UTC}
-	return New(cfg, web.StaticFS(), tmpl, loginTmpl, logger, nil), &buf
+	return New(cfg, web.StaticFS(), tmpl, loginTmpl, attTmpl, resultTmpl, logger, nil), &buf
 }
 
 func get(t *testing.T, s *Server, path string) *httptest.ResponseRecorder {
@@ -153,7 +161,7 @@ func TestStaticDirAndMissing404(t *testing.T) {
 }
 
 func TestWriteErrorWithoutTemplates(t *testing.T) {
-	s := New(config.Config{Location: time.UTC}, web.StaticFS(), nil, nil, slog.New(slog.NewTextHandler(&bytes.Buffer{}, nil)), nil)
+	s := New(config.Config{Location: time.UTC}, web.StaticFS(), nil, nil, nil, nil, slog.New(slog.NewTextHandler(&bytes.Buffer{}, nil)), nil)
 	rec := httptest.NewRecorder()
 	s.writeError(rec, 404, "Not found", "nope")
 	if rec.Code != 404 {
