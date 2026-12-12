@@ -10,7 +10,7 @@ Baseline numbers: [docs/baseline-metrics.md](baseline-metrics.md).
 | PR-01 | Phase 0 — Freeze Python baseline | 16 | 16 |
 | PR-02 | Phase 1 — Go skeleton, config, HTTP, gates/CI | 23 | 39 |
 | PR-03 | Phase 2 — DB driver, migrations, repos | 18 | 57 |
-| PR-04 | Phase 3 — Auth and security | 17 | 74 |
+| PR-04 | Phase 3 — Auth and security | 18 | 75 |
 
 PR-03 commits (branch `phase-03-db-migrations`):
 
@@ -107,7 +107,8 @@ PR-04 commits (branch `phase-04-auth-security`):
 14. `1d07968 fix: [P4] address code-review findings: withdraw limiter reservations on internal errors, dedup helpers`
 15. `b74d3e9 docs: [P4] correct ledger for code-review fixes and dispositions`
 16. `16f778e docs: [P4] fix reservation comment accuracy and ledger counts (sol-loop R3 S8)`
-17. this ledger commit (binary-size correction; running total from `git log`)
+17. `726fce4 docs: [P4] correct binary sizes in ledger`
+18. this commit (CodeQL integer-conversion guard + size/count correction; running total from `git log`)
 
 Every PR-04 commit was verified with the full gate (`scripts/check.ps1`
 ALL PASS: gofmt, vet, test -cover, govulncheck, both `CGO_ENABLED=0`
@@ -245,17 +246,17 @@ Auth semantics derived from Python (items 29–37):
   `docs/screenshots/before/login-{360,768,1280}.png`.
 
 Coverage (`go test -cover ./...` final):
-`attendancething` (main) 57.7%, `internal/auth` 98.2%, `internal/config`
+`attendancething` (main) 57.7%, `internal/auth` 97.4%, `internal/config`
 95.7%, `internal/db` 68.1%, `internal/http` 89.4%, `internal/migrate`
 82.5%, `internal/repo` 80.7%, `web` 83.3% (`migrations` embed-only). §6:
-auth 98.2% ≥80% met; repo/migrate/config unchanged; http grew from 95.4%
+auth 97.4% ≥80% met; repo/migrate/config unchanged; http grew from 95.4%
 (PR-03, skeleton surface) to a larger handler surface at 89.4% —
 pre-existing routes keep their coverage, the delta is new auth/login
 error branches (several DB-fault branches covered; KDF-mint and
 insert-fault branches remain uncovered without fault injection). Main
 dropped to 57.7% because serve startup wiring added branches (DB
 open/migrate/template loads); no padding tests added. Binary sizes
-(gate builds): win 21,101,056 B / linux 20,973,624 B — driver+auth now
+(gate builds): win 21,101,568 B / linux 20,974,184 B — driver+auth now
 linked into main, still under the 25 MB budget. New dependency:
 `golang.org/x/crypto v0.61.0` (argon2; also bumps indirect x/sys to
 v0.51.0). govulncheck clean.
@@ -386,6 +387,7 @@ body for the exact final run). Existing tests were not modified or weakened;
 | 2026-12-13 | Heavy-job helper (PR-04) | One `heavy.cjs wait` slot claimed per this phase's rules; the claim spawn failed with `spawn go ENOENT` (Go is not on this shell's PATH; the toolchain lives at `C:\Program Files\Go\bin`, prepended per foreground shell). Per PR-01/02/03 precedent all gate/test/screenshot runs continued in foreground shells; numbers unaffected. |
 | 2026-12-13 | Local gates + Python suite (PR-04 final tree) | `scripts/check.ps1` ALL PASS on every commit (final: win 21096960 B / linux 20972562 B). Python: `.\.venv\Scripts\python.exe -m pytest -q` → `153 passed` in 45.83s. `git diff origin/main -- app/ tests/ pyproject.toml requirements.txt` empty. Login timing (final local): wrong-password median 30.4ms (28.8–33.9ms), unknown-user dummy 26.9–32.1ms, all < 500ms budget (`TestLoginTimingBudget` logs the samples). |
 | 2026-12-13 | Go login screenshots (PR-04) | `python -m scripts.screenshot_after` → 3 PNGs in `docs/screenshots/after/` (16777/19981/20246 B); harness printed the seeded-login round-trip confirmation (303 to /admin with both cookies) at 360/768/1280 before writing each shot. |
+| 2026-12-13 | CodeQL alert on PR #15 (first CI round) | `github-advanced-security` flagged `uint8(p.parallelism)` in `VerifyPassword` as an unchecked narrowing conversion from `ParseUint` (the ≤16 bound in `parsePHC` is not visible to CodeQL's dataflow). Fixed at the conversion site with an explicit `> 255` fail-closed guard (behavior-identical: parse already caps at 16) in this commit; required checks were already 3/3 green, CodeQL was the sole failing check. CI fix round 1 of max 3. |
 | 2026-12-13 | code-review PR-04 (parallel Standards + Spec subagents, session-default model) | Standards: no hard violations (no documented standards exist to cite); judgement-call smells only. Accepted (commit 14): `dummyVerify` + `internalError` helper extraction, `clientIP` reusing `truncateRunes`, `serverForDB` test helper replacing three repeated constructions, `failNTimes`→`reserveNTimes` rename. Declined with reasons (§9 default 35): Deps-struct bundle for `New`, session-context triple type, string-typing changes, sweep-frequency micro-opt. Spec: accepted the one load-bearing point — post-admission internal errors consumed limiter budget — fixed via `Limiter.Withdraw` on the lookup/mint/create-session 500 paths (commit 14). All other Spec points declined with spec evidence (§9 default 35): password-validator handler is PR-08 by item 37's own text; dummy-handler matrix is item 33's prescribed shape (re-tested per handler PR); in-memory limiter is §9-28; MkdirAll/migrate wiring is item 31 verbatim; PHC caps are §9-31; dummy-verify extensions are §9-26 + sol-loop S2; missing-field generic responses are the documented anti-enumeration choice (Python 422 would leak field presence); unchecked login POST + non-revoked prior sessions are Python parity (§9-27). |
 | 2026-12-13 | sol-loop PR-04 rounds 2–3 (same reviewer, session-default model) | R2 APPROVED (S1–S6 resolved; new S7 nit on sweep frequency + comment wording — comment corrected, sweep micro-opt declined §9-35). R3 APPROVED the code-review fix diff (Withdraw + dedup helpers; S8 nit: stale reservation comment in `loginPost` contradicted the Withdraw paths — comment corrected in the ledger commit). Total: 3 rounds, verdict approved. |
 | 2026-12-13 | sol-loop PR-04 round 1 (reviewer subagent, session-default model) | Verdict CHANGES: S1 [should] check-then-record limiter race let a concurrent burst exceed the budget (reproduced: 12 verified-failure audits in a 12-burst) — fixed by atomic `BeginAttempt` reserve-before-verify + concurrent-burst test (commit 11). S2 [nit] limited path had no dummy verify (timing oracle) — dummy verify added. S3 [nit] `FormValue` accepted URL-query credentials/CSRF — switched to body-only `PostFormValue` + query rejection tests (commit 12). S4 [nit] unbounded limiter keys — keys are now username digests + expired-key sweep past 1024 entries. S5 [nit] logout success audit preceded the session delete — delete now runs first (trigger-based delete-failure test pins no false audit). S6 [nit] RequireRole composition order undocumented — documented fail-closed ordering. All six fixed; none declined. |

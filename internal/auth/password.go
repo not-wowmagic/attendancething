@@ -147,6 +147,9 @@ func VerifyPassword(stored, supplied string) bool {
 	if err != nil {
 		return false
 	}
+	if p.parallelism > 255 { // parsePHC already caps at 16; explicit bound for the conversion below
+		return false
+	}
 	computed := argon2.IDKey([]byte(supplied), p.salt, p.timeCost, p.memoryKiB, uint8(p.parallelism), uint32(len(p.hash)))
 	return subtle.ConstantTimeCompare(computed, p.hash) == 1
 }
