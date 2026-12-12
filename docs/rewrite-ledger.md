@@ -41,7 +41,9 @@ not fixed in Python.
 | D6 | `ATTENDANCE_SECRET_KEY` is read into `settings.secret_key` and never used anywhere else. | `grep secret_key app/` → only `app/config.py:15` |
 | D7 | `attendance_service.active_event` / `find_current_event` are defined but never called (duplicates of `main.current_event` logic). | `grep` → definitions only |
 | D8 | `events.description`, `events.checkout_open/close`, `attendance.time_out` columns exist and are never read or written by any route. | `grep` → model definitions only |
-| D9 | Backup service hardcodes `ROOT/data/attendance.db`, ignoring `ATTENDANCE_DATABASE_URL`. | `app/backup_service.py:14` |
+| D9 | Backup service hardcodes `ROOT/data/attendance.db`, ignoring `ATTENDANCE_DATABASE_URL` — proven over HTTP: with a valid configured DB but no file at the hardcoded path, `POST /admin/backup` returns 500. | `app/backup_service.py:14`; characterization test `test_backup_ignores_database_url_and_500s_without_hardcoded_file` |
+| D10 | `GET /admin/events/{id}/report.csv` never checks the event exists (unknown id → 200 header-only CSV), while `report.pdf` 404s for unknown ids. | `app/main.py` csv_report vs pdf_report; characterization tests in `test_characterization_reports.py` |
+| D11 | Role denial on every admin route is a 303 redirect to `/admin/login`, never 403 (even for an authenticated low-role user). Login has no rate limiting. | `admin_context` in `app/main.py`; `test_characterization_admin_auth.py` role matrix |
 
 ## Blockers and resolutions
 
