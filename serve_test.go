@@ -46,7 +46,7 @@ func freePort(t *testing.T) int {
 func TestServeWithContextSmoke(t *testing.T) {
 	port := freePort(t)
 	cfg, err := config.Load(func(string) string { return "" }, func(string) {},
-		config.Overrides{Host: "127.0.0.1", Port: port, DBPath: filepath.Join(t.TempDir(), "attendance.db")})
+		config.Overrides{Host: "127.0.0.1", Port: port, DatabasePath: filepath.Join(t.TempDir(), "attendance.db")})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -56,7 +56,7 @@ func TestServeWithContextSmoke(t *testing.T) {
 		done <- serveWithContext(ctx, cfg, slog.New(slog.NewTextHandler(&bytes.Buffer{}, nil)), &bytes.Buffer{})
 	}()
 	client := &stdhttp.Client{Timeout: 300 * time.Millisecond}
-	base := "http://127.0.0.1:" + cfg.Addr()[len("127.0.0.1:"):]
+	base := "http://" + cfg.Addr()
 	deadline := time.Now().Add(5 * time.Second)
 	ok := false
 	for time.Now().Before(deadline) {

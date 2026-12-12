@@ -53,10 +53,10 @@ Run (create the `data` directory first if it does not exist):
 .\attendancething.exe serve --host 0.0.0.0 --port 8000 --db data/attendance.db
 ```
 
-`serve --host/--port/--db` flags override the `ATTENDANCE_HOST`,
-`ATTENDANCE_PORT`, and `ATTENDANCE_DATABASE_URL` environment variables (the
-database URL is a `sqlite:///path` URL or a bare path; default
-`data/attendance.db`). The remaining settings are environment-only:
+`serve --host/--port/--db` flags set the listen address (default
+`0.0.0.0:8000`) and override `ATTENDANCE_DATABASE_URL` (a `sqlite:///path`
+URL or a bare path; default `data/attendance.db`). The remaining settings
+are environment-only:
 `ATTENDANCE_TIMEZONE` (default `Asia/Manila`), `ATTENDANCE_SECURE_COOKIES`
 (`true`/`false`/`1`/`0`, default false — unlike the Python app, any other
 value is an error), and `ATTENDANCE_SESSION_RETENTION_DAYS` (default 30).

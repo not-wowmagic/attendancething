@@ -23,8 +23,8 @@ import (
 func runServe(args []string, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("serve", flag.ContinueOnError)
 	fs.SetOutput(stderr)
-	host := fs.String("host", "", "listen host (default from ATTENDANCE_HOST or 0.0.0.0)")
-	port := fs.Int("port", 0, "listen port (default from ATTENDANCE_PORT or 8000)")
+	host := fs.String("host", "", "listen host (default 0.0.0.0)")
+	port := fs.Int("port", 0, "listen port (default 8000)")
 	db := fs.String("db", "", "database path (default from ATTENDANCE_DATABASE_URL or data/attendance.db)")
 	if err := fs.Parse(args); err != nil {
 		return 2
@@ -35,7 +35,7 @@ func runServe(args []string, stdout, stderr io.Writer) int {
 	}
 	logger := slog.New(slog.NewTextHandler(stderr, nil))
 	cfg, err := config.Load(os.Getenv, func(msg string) { logger.Warn(msg) },
-		config.Overrides{Host: *host, Port: *port, DBPath: *db})
+		config.Overrides{Host: *host, Port: *port, DatabasePath: *db})
 	if err != nil {
 		fmt.Fprintf(stderr, "error: %v\n", err)
 		return 1

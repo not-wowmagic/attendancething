@@ -1,5 +1,6 @@
 // Package config loads settings from the environment (with flag overrides),
-// mirroring the Python app's ATTENDANCE_* variables.
+// mirroring the Python app's ATTENDANCE_* variables. Listen host/port come
+// from flags or defaults only (Python parity: uvicorn flags, no env vars).
 package config
 
 import (
@@ -15,18 +16,18 @@ import (
 )
 
 const (
-	DefaultHost     = "0.0.0.0"
-	DefaultPort     = 8000
-	DefaultTimezone = "Asia/Manila"
-	DefaultDBPath   = "data/attendance.db"
+	defaultHost     = "0.0.0.0"
+	defaultPort     = 8000
+	defaultTimezone = "Asia/Manila"
+	defaultDBPath   = "data/attendance.db"
 )
 
-// Config is the validated runtime configuration.
+// Config is the validated runtime configuration. Timezone is Location;
+// Location.String() is its IANA name.
 type Config struct {
 	Host                 string
 	Port                 int
 	DatabasePath         string
-	TimezoneName         string
 	Location             *time.Location
 	SecureCookies        bool
 	SessionRetentionDays int
@@ -39,9 +40,9 @@ func (c Config) Addr() string {
 
 // Overrides carries serve-flag values; the zero value means "no override".
 type Overrides struct {
-	Host   string
-	Port   int
-	DBPath string
+	Host         string
+	Port         int
+	DatabasePath string
 }
 
 // Load builds a Config from getenv (usually os.Getenv), reporting the
@@ -50,15 +51,14 @@ type Overrides struct {
 // creating or migrating the database itself.
 func Load(getenv func(string) string, warn func(msg string), ov Overrides) (Config, error) {
 	cfg := Config{
-		Host:                 envOr(getenv, "ATTENDANCE_HOST", DefaultHost),
-		Port:                 DefaultPort,
-		TimezoneName:         envOr(getenv, "ATTENDANCE_TIMEZONE", DefaultTimezone),
+		Host:                 defaultHost,
+		Port:                 defaultPort,
 		SessionRetentionDays: 30,
 	}
 	// Flag overrides win over env: an overridden env value is not even
 	// parsed, so a bad env value cannot fail a start that overrides it.
-	if ov.DBPath != "" {
-		cfg.DatabasePath = ov.DBPath
+	if ov.DatabasePath != "" {
+		cfg.DatabasePath = ov.DatabasePath
 	} else if p, err := parseDatabaseURL(getenv("ATTENDANCE_DATABASE_URL")); err != nil {
 		return Config{}, fmt.Errorf("ATTENDANCE_DATABASE_URL: %w", err)
 	} else {
@@ -66,12 +66,12 @@ func Load(getenv func(string) string, warn func(msg string), ov Overrides) (Conf
 	}
 	if ov.Port != 0 {
 		cfg.Port = ov.Port
-	} else if raw := getenv("ATTENDANCE_PORT"); raw != "" {
-		n, err := strconv.Atoi(raw)
-		if err != nil || n < 1 || n > 65535 {
-			return Config{}, fmt.Errorf("ATTENDANCE_PORT %q: want a number in 1-65535", raw)
-		}
-		cfg.Port = n
+	}
+	if ov.Host != "" {
+		cfg.Host = ov.Host
+	}
+	if cfg.Port < 1 || cfg.Port > 65535 {
+		return Config{}, fmt.Errorf("port %d: want 1-65535", cfg.Port)
 	}
 	if raw := getenv("ATTENDANCE_SECURE_COOKIES"); raw != "" {
 		b, err := parseBool(raw)
@@ -93,15 +93,10 @@ func Load(getenv func(string) string, warn func(msg string), ov Overrides) (Conf
 	if getenv("ATTENDANCE_SECRET_KEY") != "" && warn != nil {
 		warn("ATTENDANCE_SECRET_KEY is set but ignored: session tokens are random and hashed at rest, no signing key is used")
 	}
-	if ov.Host != "" {
-		cfg.Host = ov.Host
-	}
-	if cfg.Port < 1 || cfg.Port > 65535 {
-		return Config{}, fmt.Errorf("port %d: want 1-65535", cfg.Port)
-	}
-	loc, err := time.LoadLocation(cfg.TimezoneName)
+	tzName := envOr(getenv, "ATTENDANCE_TIMEZONE", defaultTimezone)
+	loc, err := time.LoadLocation(tzName)
 	if err != nil {
-		return Config{}, fmt.Errorf("ATTENDANCE_TIMEZONE %q: %w", cfg.TimezoneName, err)
+		return Config{}, fmt.Errorf("ATTENDANCE_TIMEZONE %q: %w", tzName, err)
 	}
 	cfg.Location = loc
 	if err := validateDBPath(cfg.DatabasePath); err != nil {
@@ -128,10 +123,12 @@ func parseBool(raw string) (bool, error) {
 	}
 }
 
-// parseDatabaseURL accepts sqlite:///path, sqlite:////abs/path and bare paths.
+// parseDatabaseURL accepts sqlite:///path (including the sqlite:////abs
+// form Python itself generates for POSIX absolute paths), bare paths, and
+// an optional ?query suffix.
 func parseDatabaseURL(raw string) (string, error) {
 	if raw == "" {
-		return filepath.FromSlash(DefaultDBPath), nil
+		return filepath.FromSlash(defaultDBPath), nil
 	}
 	if i := strings.IndexByte(raw, '?'); i >= 0 {
 		raw = raw[:i]
@@ -139,14 +136,6 @@ func parseDatabaseURL(raw string) (string, error) {
 	switch {
 	case strings.HasPrefix(raw, "sqlite:///"):
 		rest := raw[len("sqlite:///"):]
-		if rest == "" {
-			return "", fmt.Errorf("empty database path")
-		}
-		return filepath.FromSlash(rest), nil
-	case strings.HasPrefix(raw, "sqlite://"):
-		return "", fmt.Errorf("unsupported database URL %q: want sqlite:///path or a bare path", raw)
-	case strings.HasPrefix(raw, "sqlite:"):
-		rest := raw[len("sqlite:"):]
 		if rest == "" {
 			return "", fmt.Errorf("empty database path")
 		}
