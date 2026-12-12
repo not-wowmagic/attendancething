@@ -467,3 +467,112 @@ func (s *Server) eventAssignAll(w stdhttp.ResponseWriter, r *stdhttp.Request) {
 	}
 	stdhttp.Redirect(w, r, "/admin/events", stdhttp.StatusSeeOther)
 }
+
+type eventFormPageData struct {
+	User            repo.AdminUser
+	CSRF            string
+	Active          string
+	EventID         int64
+	Name            string
+	Venue           string
+	Description     string
+	EventDate       string
+	AttendanceOpen  string
+	EventStart      string
+	LateAfter       string
+	AttendanceClose string
+	CheckoutOpen    string
+	CheckoutClose   string
+}
+
+// localInputValue renders a stored naive-UTC instant as the datetime-local
+// value a browser edits in the configured zone (inverse of parseLocalInput).
+func localInputValue(t time.Time, loc *time.Location) string {
+	return t.In(loc).Format("2006-01-02T15:04")
+}
+
+// eventEditPage is GET /admin/events/{id}/edit (new route, spec item 53;
+// Python has no edit route).
+func (s *Server) eventEditPage(w stdhttp.ResponseWriter, r *stdhttp.Request) {
+	if s.store == nil {
+		s.internalError(w)
+		return
+	}
+	id, ok := eventID(r)
+	if !ok {
+		s.writeError(w, stdhttp.StatusNotFound, "Not found", msgEventNotFound)
+		return
+	}
+	ev, err := s.store.GetEventByID(r.Context(), id)
+	if err != nil {
+		s.eventError(w, "event edit page", err)
+		return
+	}
+	user, _, _ := adminUserSession(r)
+	loc := s.locationOrUTC()
+	data := eventFormPageData{
+		User: user, CSRF: rawCSRF(r), Active: "events", EventID: ev.ID,
+		Name: ev.Name, Venue: ev.Venue, Description: ev.Description,
+		EventDate:       eventDateISO(ev),
+		AttendanceOpen:  localInputValue(ev.AttendanceOpen, loc),
+		EventStart:      localInputValue(ev.EventStart, loc),
+		LateAfter:       localInputValue(ev.LateAfter, loc),
+		AttendanceClose: localInputValue(ev.AttendanceClose, loc),
+	}
+	if ev.CheckoutOpen != nil {
+		data.CheckoutOpen = localInputValue(*ev.CheckoutOpen, loc)
+	}
+	if ev.CheckoutClose != nil {
+		data.CheckoutClose = localInputValue(*ev.CheckoutClose, loc)
+	}
+	s.renderAdmin(w, s.adminTemplate(adminEventFormPage), data)
+}
+
+// eventEditPost is POST /admin/events/{id}/edit: the same field validation
+// as create (items 51/53), and event codes are never rotated, disabled or
+// re-windowed — editing a schedule must not lock out the students holding
+// the current code.
+func (s *Server) eventEditPost(w stdhttp.ResponseWriter, r *stdhttp.Request) {
+	if s.store == nil {
+		s.internalError(w)
+		return
+	}
+	user, session, _ := adminUserSession(r)
+	if !s.checkAdminCSRF(w, r, session) {
+		return
+	}
+	id, ok := eventID(r)
+	if !ok {
+		s.writeError(w, stdhttp.StatusNotFound, "Not found", msgEventNotFound)
+		return
+	}
+	in, msg := s.parseEventInput(r)
+	if msg != "" {
+		s.writeError(w, stdhttp.StatusBadRequest, "Bad request", msg)
+		return
+	}
+	now := s.now()
+	err := s.store.Tx(r.Context(), func(tx *repo.Store) error {
+		ev, err := tx.GetEventByID(r.Context(), id)
+		if err != nil {
+			return err
+		}
+		ev.Name, ev.Venue, ev.Description, ev.EventDate = in.Name, in.Venue, in.Description, in.EventDate
+		ev.AttendanceOpen, ev.EventStart = in.AttendanceOpen, in.EventStart
+		ev.LateAfter, ev.AttendanceClose = in.LateAfter, in.AttendanceClose
+		ev.CheckoutOpen, ev.CheckoutClose = in.CheckoutOpen, in.CheckoutClose
+		if err := tx.UpdateEvent(r.Context(), ev); err != nil {
+			return err
+		}
+		_, err = tx.AppendAudit(r.Context(), repo.AuditLog{
+			Timestamp: now, AdminUserID: &user.ID, EventID: &id, IPAddress: clientIP(r),
+			Action: "event_updated", Result: "success", MetadataJSON: "{}",
+		})
+		return err
+	})
+	if err != nil {
+		s.eventError(w, "edit event", err)
+		return
+	}
+	stdhttp.Redirect(w, r, "/admin/events/"+strconv.FormatInt(id, 10), stdhttp.StatusSeeOther)
+}

@@ -532,3 +532,147 @@ func TestCreateEventFailureRollsBackEveryWrite(t *testing.T) {
 		t.Fatalf("audit = %+v, want none", rows)
 	}
 }
+
+func editFormFor(ev repo.Event) url.Values {
+	return url.Values{
+		"name": {"Edited Event"}, "venue": {"New Hall"}, "description": {"Updated."},
+		"event_date":       {ev.EventDate.Format("2006-01-02")},
+		"attendance_open":  {ev.AttendanceOpen.Format("2006-01-02T15:04")},
+		"event_start":      {ev.EventStart.Format("2006-01-02T15:04")},
+		"late_after":       {ev.LateAfter.Format("2006-01-02T15:04")},
+		"attendance_close": {ev.AttendanceClose.Format("2006-01-02T15:04")},
+	}
+}
+
+func TestEventEditFormPrefillsLocalValues(t *testing.T) {
+	s, store := newAuthServer(t)
+	ev, _ := seedPublicFixture(t, store, -30*time.Minute, time.Hour)
+	cookie := seedAdminToken(t, store, "eventadmin", auth.RoleEventAdmin, eventAdminToken)
+	rec := adminGet(s, "/admin/events/"+itoa(ev.ID)+"/edit", cookie)
+	if rec.Code != 200 {
+		t.Fatalf("GET edit = %d %.200q", rec.Code, rec.Body.String())
+	}
+	body := rec.Body.String()
+	for _, want := range []string{
+		"Edit event", `action="/admin/events/1/edit"`, `value="Seed Event"`, `value="Gymnasium"`,
+		`value="` + ev.AttendanceOpen.Format("2006-01-02T15:04") + `"`,
+		`value="` + ev.AttendanceClose.Format("2006-01-02T15:04") + `"`,
+		"never rotates or invalidates its event codes",
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("edit form missing %q", want)
+		}
+	}
+	for _, path := range []string{"/admin/events/9999/edit", "/admin/events/abc/edit"} {
+		if rec := adminGet(s, path, cookie); rec.Code != 404 || !strings.Contains(rec.Body.String(), msgEventNotFound) {
+			t.Errorf("%s = %d %.160q, want 404", path, rec.Code, rec.Body.String())
+		}
+	}
+}
+
+func TestEventEditUpdatesFieldsAndPreservesCodes(t *testing.T) {
+	s, store := newAuthServer(t)
+	ev, _ := seedPublicFixture(t, store, -30*time.Minute, time.Hour)
+	ctx := context.Background()
+	before, err := store.ListEventCodes(ctx, ev.ID)
+	if err != nil || len(before) != 1 {
+		t.Fatalf("codes before = %v (err %v)", before, err)
+	}
+	form := editFormFor(ev)
+	form.Set("name", "Edited Event")
+	form.Set("venue", "New Hall")
+	form.Set("checkout_open", ev.AttendanceClose.Format("2006-01-02T15:04"))
+	form.Set("checkout_close", ev.AttendanceClose.Add(time.Hour).Format("2006-01-02T15:04"))
+	cookie := seedAdminToken(t, store, "eventadmin", auth.RoleEventAdmin, eventAdminToken)
+	rec := adminPost(s, "/admin/events/"+itoa(ev.ID)+"/edit", cookie, form)
+	if rec.Code != 303 || rec.Header().Get("Location") != "/admin/events/"+itoa(ev.ID) {
+		t.Fatalf("edit = %d Location %q %.200q", rec.Code, rec.Header().Get("Location"), rec.Body.String())
+	}
+	updated, err := store.GetEventByID(ctx, ev.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if updated.Name != "Edited Event" || updated.Venue != "New Hall" || updated.Description != "Updated." {
+		t.Fatalf("updated event = %+v", updated)
+	}
+	if updated.Status != "active" || (updated.CreatedBy == nil) != (ev.CreatedBy == nil) {
+		t.Fatalf("edit must not change status/creator: %+v", updated)
+	}
+	if updated.CheckoutOpen == nil || updated.CheckoutClose == nil {
+		t.Fatalf("checkout window not saved: %+v", updated)
+	}
+	after, err := store.ListEventCodes(ctx, ev.ID)
+	if err != nil || len(after) != 1 {
+		t.Fatalf("codes after = %v (err %v)", after, err)
+	}
+	if after[0] != before[0] {
+		t.Fatalf("editing must never touch code rows:\nbefore %+v\nafter  %+v", before[0], after[0])
+	}
+	if rows := auditRows(t, store, "event_updated"); len(rows) != 1 || rows[0].EventID == nil ||
+		*rows[0].EventID != ev.ID || rows[0].MetadataJSON != "{}" {
+		t.Fatalf("edit audit = %+v", rows)
+	}
+}
+
+func TestEventEditKeepsOldCodeWorkingEndToEnd(t *testing.T) {
+	s, store := newAuthServer(t)
+	ev, _ := seedPublicFixture(t, store, -30*time.Minute, time.Hour)
+	form := editFormFor(ev)
+	form.Set("attendance_open", authTestNow.Add(-time.Hour).Format("2006-01-02T15:04"))
+	form.Set("event_start", authTestNow.Add(-50*time.Minute).Format("2006-01-02T15:04"))
+	form.Set("late_after", authTestNow.Add(20*time.Minute).Format("2006-01-02T15:04"))
+	form.Set("attendance_close", authTestNow.Add(2*time.Hour).Format("2006-01-02T15:04"))
+	cookie := seedAdminToken(t, store, "eventadmin", auth.RoleEventAdmin, eventAdminToken)
+	if rec := adminPost(s, "/admin/events/"+itoa(ev.ID)+"/edit", cookie, form); rec.Code != 303 {
+		t.Fatalf("edit = %d %.200q", rec.Code, rec.Body.String())
+	}
+	session, csrf := publicFlow(t, s, &ev)
+	rec := postForm(s, "/attendance", validGabriel(csrf.Value), session, csrf)
+	if rec.Code != 200 || !strings.Contains(rec.Body.String(), "Gabriel M Wong") {
+		t.Fatalf("submit after edit = %d %.200q", rec.Code, rec.Body.String())
+	}
+}
+
+func TestEventEditUsesSameValidationBeforeWriting(t *testing.T) {
+	cases := []struct{ name, field, value, msg string }{
+		{"time order", "event_start", "2027-01-10T07:00", msgEventTimesOrder},
+		{"missing name", "name", "", msgEventRequired},
+		{"bad date", "event_date", "nope", msgEventInvalidTime},
+		{"half checkout", "checkout_open", "2027-01-10T12:00", msgCheckoutPair},
+	}
+	for _, c := range cases {
+		s, store := newAuthServer(t)
+		ev, _ := seedPublicFixture(t, store, -30*time.Minute, time.Hour)
+		form := editFormFor(ev)
+		form.Set(c.field, c.value)
+		cookie := seedAdminToken(t, store, "eventadmin", auth.RoleEventAdmin, eventAdminToken)
+		rec := adminPost(s, "/admin/events/"+itoa(ev.ID)+"/edit", cookie, form)
+		if rec.Code != 400 || !strings.Contains(rec.Body.String(), c.msg) {
+			t.Errorf("%s: %d %.160q", c.name, rec.Code, rec.Body.String())
+		}
+		unchanged, err := store.GetEventByID(context.Background(), ev.ID)
+		if err != nil || unchanged.Name != "Seed Event" {
+			t.Errorf("%s: invalid edit must not write (%+v, %v)", c.name, unchanged, err)
+		}
+	}
+}
+
+func TestEventEditRoleAndCSRFGate(t *testing.T) {
+	s, store := newAuthServer(t)
+	ev, _ := seedPublicFixture(t, store, -30*time.Minute, time.Hour)
+	viewer := seedAdminToken(t, store, "viewer", auth.RoleViewer, "token-viewer")
+	if rec := adminGet(s, "/admin/events/"+itoa(ev.ID)+"/edit", viewer); rec.Code != 303 ||
+		rec.Header().Get("Location") != "/admin/login" {
+		t.Fatalf("viewer edit form = %d, want 303 login", rec.Code)
+	}
+	if rec := adminPost(s, "/admin/events/"+itoa(ev.ID)+"/edit", viewer, editFormFor(ev)); rec.Code != 303 ||
+		rec.Header().Get("Location") != "/admin/login" {
+		t.Fatalf("viewer edit post = %d, want 303 login", rec.Code)
+	}
+	cookie := seedAdminToken(t, store, "eventadmin", auth.RoleEventAdmin, eventAdminToken)
+	values := editFormFor(ev)
+	values.Set("csrf", "bogus")
+	if rec := adminPost(s, "/admin/events/"+itoa(ev.ID)+"/edit", cookie, values); rec.Code != 403 {
+		t.Fatalf("bad csrf edit = %d, want 403", rec.Code)
+	}
+}
