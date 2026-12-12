@@ -402,3 +402,14 @@ func (s *Store) DisableEnabledCodes(ctx context.Context, eventID int64, until ti
 	}
 	return res.RowsAffected()
 }
+
+// DisableAllCodes disables every code for the event without touching the
+// validity window (POST /admin/events/{id}/close: Python sets status closed
+// and enabled=False only, app/main.py:301-303).
+func (s *Store) DisableAllCodes(ctx context.Context, eventID int64) (int64, error) {
+	res, err := s.exec(ctx, "UPDATE event_codes SET enabled = 0 WHERE event_id = ? AND enabled = 1", eventID)
+	if err != nil {
+		return 0, wrap("disable all codes", err)
+	}
+	return res.RowsAffected()
+}
