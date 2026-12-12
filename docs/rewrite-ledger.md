@@ -7,7 +7,7 @@ Baseline numbers: [docs/baseline-metrics.md](baseline-metrics.md).
 
 | PR | Phase | Commits in PR | Running total |
 | --- | --- | --- | --- |
-| PR-01 | Phase 0 — Freeze Python baseline | 12 | 12 |
+| PR-01 | Phase 0 — Freeze Python baseline | 14 | 14 |
 
 PR-01 commits (branch `phase-01-freeze-python-baseline`):
 
@@ -23,12 +23,14 @@ PR-01 commits (branch `phase-01-freeze-python-baseline`):
 10. `test: [P1] add golden HTML snapshots for all pages`
 11. `chore: [P1] add Playwright screenshot harness and baseline before/ PNG set`
 12. `chore: [P1] label CI characterization run and finalize PR-01 ledger`
+13. `fix: [P1] bind each test client to its own DB and assert dashboard.json shape` (sol-loop round-1 fixes S1/S3)
+14. `docs: [P1] correct ledger counts after sol-loop fixes` (this commit; sol-loop round-2 nit S4)
 
 Test count: 9 before PR-01 (`9 passed, 93 warnings in 2.58s`, pre-change tree)
-→ 151 after PR-01 (`151 passed` full suite; see PR body for the exact final
-run). Existing tests were not modified or weakened; `tests/conftest.py` only
-gained additions (HTTP fixtures), and `tests/__init__.py` was added so
-`tests.seed_copy` imports as a package.
+→ 153 after PR-01 (`153 passed` full suite on the final code tree; see PR
+body for the exact final run). Existing tests were not modified or weakened;
+`tests/conftest.py` only gained additions (HTTP fixtures), and
+`tests/__init__.py` was added so `tests.seed_copy` imports as a package.
 
 ## Invocation log
 
@@ -38,7 +40,7 @@ gained additions (HTTP fixtures), and `tests/__init__.py` was added so
 | 2026-12-13 | Baseline test run (pre-change) | `.\.venv\Scripts\python.exe -m pytest -q` → `9 passed, 93 warnings in 2.58s` |
 | 2026-12-13 | Baseline metrics measurement (LOC, deps, cold start, load_check p95, dashboard query count) | Recorded in `docs/baseline-metrics.md` with machine specs and exact commands |
 | 2026-12-13 | OpenChamber heavy-job helper (`heavy.cjs wait` / `claim`) for venv + pip + pytest | Helper queued tickets #1–#3; ticket #1 was consumed by the `python -m venv` claim alone and stayed marked "running" after the command exited, blocking queued tickets. Pip install and pytest were then run directly in foreground shells. Recorded here per spec: the helper was run before the heavy commands; its slot accounting stalled, so waiting on it would have deadlocked the phase. No numbers were affected. |
-| 2026-12-13 | sol-loop round 1 (reviewer subagent, session-default model) on base `416d69c..HEAD` | Verdict CHANGES: S1 [should] global `dependency_overrides` lets a second test client hijack the first client's DB — fixed with per-request rebinding (`BoundClient`) + interleaved regression test `tests/test_client_binding.py`. S3 [nit] `dashboard.json` body never asserted — added shape/count test. S2 [should] ledger said tag was pushed before it was — tag is pushed explicitly with the branch in the same step as this fix landing, verified via `git ls-remote` before merge. |
+| 2026-12-13 | sol-loop round 1 (reviewer subagent, session-default model) on base `416d69c..HEAD` | Verdict CHANGES: S1 [should] global `dependency_overrides` lets a second test client hijack the first client's DB — fixed with per-request rebinding (`BoundClient`) + interleaved regression test `tests/test_client_binding.py`. S3 [nit] `dashboard.json` body never asserted — added shape/count test. S2 [should] ledger said tag was pushed before it was — tag is pushed explicitly with the branch push (verified via `git ls-remote` before merge; round 2 APPROVED with this disposition, plus S4 nit on stale counts fixed in commit 14). |
 
 ## §9 defaults invoked
 
