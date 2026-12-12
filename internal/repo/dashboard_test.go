@@ -93,6 +93,32 @@ func TestDashboardDataSingleQueryAndValues(t *testing.T) {
 	}
 }
 
+func TestDashboardRateMatchesPythonRoundHalfEven(t *testing.T) {
+	cases := []struct {
+		expected, checked int
+		want              float64
+	}{
+		{16, 1, 6.2},  // Python round(6.25, 1) == 6.2 (half to even)
+		{16, 5, 31.2}, // 31.25
+		{16, 9, 56.2}, // 56.25
+		{16, 13, 81.2},
+		{2, 1, 50.0},
+		{3, 2, 66.7},
+		{16, 2, 12.5},
+		{0, 0, 0},
+	}
+	for _, c := range cases {
+		d := repo.Dashboard{Expected: c.expected, Present: c.checked}
+		if got := d.Rate(); got != c.want {
+			t.Errorf("Rate(%d/%d) = %v, want %v", c.checked, c.expected, got, c.want)
+		}
+	}
+	// Late counts as checked too.
+	if got := (repo.Dashboard{Expected: 16, Present: 1, Late: 4}).Rate(); got != 31.2 {
+		t.Errorf("Rate with late = %v, want 31.2", got)
+	}
+}
+
 func TestDashboardDataZeroState(t *testing.T) {
 	store, _ := newStore(t)
 	ev := mustEvent(t, store, repo.Event{

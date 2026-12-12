@@ -534,13 +534,19 @@ func TestCreateEventFailureRollsBackEveryWrite(t *testing.T) {
 }
 
 func editFormFor(ev repo.Event) url.Values {
+	format := func(t time.Time) string {
+		if t.Second() != 0 || t.Nanosecond() != 0 {
+			return t.Format("2006-01-02T15:04:05")
+		}
+		return t.Format("2006-01-02T15:04")
+	}
 	return url.Values{
 		"name": {"Edited Event"}, "venue": {"New Hall"}, "description": {"Updated."},
 		"event_date":       {ev.EventDate.Format("2006-01-02")},
-		"attendance_open":  {ev.AttendanceOpen.Format("2006-01-02T15:04")},
-		"event_start":      {ev.EventStart.Format("2006-01-02T15:04")},
-		"late_after":       {ev.LateAfter.Format("2006-01-02T15:04")},
-		"attendance_close": {ev.AttendanceClose.Format("2006-01-02T15:04")},
+		"attendance_open":  {format(ev.AttendanceOpen)},
+		"event_start":      {format(ev.EventStart)},
+		"late_after":       {format(ev.LateAfter)},
+		"attendance_close": {format(ev.AttendanceClose)},
 	}
 }
 
@@ -766,5 +772,32 @@ func TestEventsTemplateFailureIsTemplated500(t *testing.T) {
 	}
 	if strings.Contains(body, "goroutine") || strings.Contains(body, "panic") {
 		t.Fatal("500 page must not leak a stack")
+	}
+}
+
+func TestEventEditPreservesStoredSeconds(t *testing.T) {
+	s, store := newAuthServer(t)
+	ev, _ := seedPublicFixture(t, store, -30*time.Minute, time.Hour)
+	ev.AttendanceOpen = ev.AttendanceOpen.Add(42 * time.Second)
+	if err := store.UpdateEvent(context.Background(), ev); err != nil {
+		t.Fatal(err)
+	}
+	cookie := seedAdminToken(t, store, "eventadmin", auth.RoleEventAdmin, eventAdminToken)
+	page := adminGet(s, "/admin/events/"+itoa(ev.ID)+"/edit", cookie)
+	if !strings.Contains(page.Body.String(), ev.AttendanceOpen.Format("2006-01-02T15:04:05")) {
+		t.Fatalf("edit form must render stored seconds: %.400q", page.Body.String())
+	}
+	form := editFormFor(ev)
+	form.Set("name", "Seconds Kept")
+	if rec := adminPost(s, "/admin/events/"+itoa(ev.ID)+"/edit", cookie, form); rec.Code != 303 {
+		t.Fatalf("edit = %d %.200q", rec.Code, rec.Body.String())
+	}
+	updated, err := store.GetEventByID(context.Background(), ev.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if updated.Name != "Seconds Kept" || !updated.AttendanceOpen.Equal(ev.AttendanceOpen) ||
+		updated.AttendanceOpen.Second() != 42 {
+		t.Fatalf("untouched window lost its seconds: %v (want %v)", updated.AttendanceOpen, ev.AttendanceOpen)
 	}
 }

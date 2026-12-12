@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"math"
+	"sort"
 	"strconv"
 	"time"
 
@@ -45,12 +46,15 @@ func (d Dashboard) Remaining() int {
 	return 0
 }
 
-// Rate mirrors round(checked * 100 / expected, 1), or 0 with no roster.
+// Rate mirrors Python's round(checked * 100 / expected, 1), or 0 with no
+// roster. Python's round() is half-to-even, so a 1-of-16 roster is 6.2 (not
+// 6.3); RoundToEven on the scaled quotient keeps that tie behavior without a
+// second rounding step.
 func (d Dashboard) Rate() float64 {
 	if d.Expected == 0 {
 		return 0
 	}
-	return math.Round(float64(d.Checked())*100/float64(d.Expected)*10) / 10
+	return math.RoundToEven(float64(d.Checked())*1000/float64(d.Expected)) / 10
 }
 
 // dashboardQuery returns every dashboard number in ONE statement: the three
@@ -131,6 +135,14 @@ func (s *Store) DashboardData(ctx context.Context, eventID int64) (Dashboard, er
 			return Dashboard{}, fmt.Errorf("dashboard data: unknown row kind %q", kind)
 		}
 	}
+	// A compound SELECT does not contract the order of its arms; sort the
+	// two collections the dashboard relies on explicitly.
+	sort.SliceStable(out.Recent, func(i, j int) bool {
+		return out.Recent[i].TimeIn.After(out.Recent[j].TimeIn)
+	})
+	sort.SliceStable(out.Groups, func(i, j int) bool {
+		return out.Groups[i].Name < out.Groups[j].Name
+	})
 	return out, rows.Err()
 }
 

@@ -487,8 +487,14 @@ type eventFormPageData struct {
 
 // localInputValue renders a stored naive-UTC instant as the datetime-local
 // value a browser edits in the configured zone (inverse of parseLocalInput).
+// Seconds are kept when present so saving an edit never silently truncates a
+// stored window the admin did not touch (the edit inputs use step="1").
 func localInputValue(t time.Time, loc *time.Location) string {
-	return t.In(loc).Format("2006-01-02T15:04")
+	local := t.In(loc)
+	if local.Second() != 0 || local.Nanosecond() != 0 {
+		return local.Format("2006-01-02T15:04:05")
+	}
+	return local.Format("2006-01-02T15:04")
 }
 
 // eventEditPage is GET /admin/events/{id}/edit (new route, spec item 53;

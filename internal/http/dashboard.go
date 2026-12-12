@@ -140,13 +140,15 @@ func selectDashboardEvent(events []repo.Event, rawID, today string) *repo.Event 
 	return def
 }
 
-// resolveDashboard loads the switcher set and the selected event.
+// resolveDashboard loads the switcher set and the selected event, resolving
+// "today" once so a midnight boundary cannot mix two days.
 func (s *Server) resolveDashboard(ctx context.Context, rawID string) (*repo.Event, []repo.Event, error) {
-	events, err := s.store.ListSwitchableEvents(ctx, todayText(s.now(), s.locationOrUTC()))
+	today := todayText(s.now(), s.locationOrUTC())
+	events, err := s.store.ListSwitchableEvents(ctx, today)
 	if err != nil {
 		return nil, nil, err
 	}
-	return selectDashboardEvent(events, rawID, todayText(s.now(), s.locationOrUTC())), events, nil
+	return selectDashboardEvent(events, rawID, today), events, nil
 }
 
 // dashboardData builds the page view (and, for JSON, the same values).

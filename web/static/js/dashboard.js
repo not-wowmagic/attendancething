@@ -74,8 +74,13 @@
     });
   }
 
+  function dashboardURL() {
+    var id = new URLSearchParams(window.location.search).get('event_id');
+    return '/admin/dashboard.json' + (id ? '?event_id=' + encodeURIComponent(id) : '');
+  }
+
   function refresh() {
-    fetch('/admin/dashboard.json', { cache: 'no-store', credentials: 'same-origin' })
+    fetch(dashboardURL(), { cache: 'no-store', credentials: 'same-origin' })
       .then(function (response) {
         if (!response.ok) { return null; }
         return response.json();

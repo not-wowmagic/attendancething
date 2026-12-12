@@ -250,7 +250,8 @@ func TestDashboardJSStaticDiscipline(t *testing.T) {
 		t.Fatalf("dashboard.js: %v", err)
 	}
 	body := string(js)
-	for _, want := range []string{"cache: 'no-store'", "5000", "textContent", "setInterval"} {
+	for _, want := range []string{"cache: 'no-store'", "5000", "textContent", "setInterval",
+		"URLSearchParams", "event_id", "encodeURIComponent"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("dashboard.js missing %q", want)
 		}

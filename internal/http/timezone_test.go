@@ -53,7 +53,15 @@ func TestLocalInputValueRoundTrip(t *testing.T) {
 			t.Errorf("%s round trip = %q", zone, got)
 		}
 	}
+	// Seconds survive the round trip (edit forms must not truncate them).
+	withSeconds := time.Date(2026, 12, 13, 8, 0, 42, 0, time.UTC)
 	manila := mustLoc(t, "Asia/Manila")
+	if got := localInputValue(withSeconds, manila); got != "2026-12-13T16:00:42" {
+		t.Errorf("seconds round trip = %q", got)
+	}
+	if back, err := parseLocalInput("2026-12-13T16:00:42", manila); err != nil || !back.Equal(withSeconds) {
+		t.Errorf("seconds parse = %v (err %v)", back, err)
+	}
 	if got, _ := parseLocalInput("2027-01-10T08:00", manila); !got.Equal(time.Date(2027, 1, 10, 0, 0, 0, 0, time.UTC)) {
 		t.Errorf("Manila 08:00 stored %v, want 00:00 UTC", got)
 	}
