@@ -204,6 +204,26 @@ func (s *Store) ActiveStudentIDs(ctx context.Context) ([]int64, error) {
 	return out, rows.Err()
 }
 
+// ListActiveStudents returns full rows for active students by id (data
+// access for PR-05 identity matching, which compares names in Go).
+func (s *Store) ListActiveStudents(ctx context.Context) ([]Student, error) {
+	rows, err := s.sqldb.QueryContext(ctx,
+		"SELECT "+studentCols+" FROM students WHERE status = 'active' ORDER BY id")
+	if err != nil {
+		return nil, fmt.Errorf("list active students: %w", err)
+	}
+	defer rows.Close()
+	var out []Student
+	for rows.Next() {
+		st, err := scanStudent(rows)
+		if err != nil {
+			return nil, opErr("list active students", err)
+		}
+		out = append(out, st)
+	}
+	return out, rows.Err()
+}
+
 // DistinctActiveSections returns sorted distinct sections of active students.
 func (s *Store) DistinctActiveSections(ctx context.Context) ([]string, error) {
 	rows, err := s.sqldb.QueryContext(ctx,

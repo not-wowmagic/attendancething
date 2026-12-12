@@ -185,3 +185,32 @@ func TestParticipantsAndCodes(t *testing.T) {
 		t.Fatal("zero-value code not listed")
 	}
 }
+
+func TestListActiveEventsOnDate(t *testing.T) {
+	s, _ := newStore(t)
+	ctx := context.Background()
+	day := time.Date(2026, 12, 13, 0, 0, 0, 0, time.UTC)
+	late := sampleEvent("LateOpen", day)
+	late.AttendanceOpen = day.Add(9 * time.Hour)
+	early := sampleEvent("EarlyOpen", day)
+	early.AttendanceOpen = day.Add(7 * time.Hour)
+	closed := sampleEvent("ClosedDay", day)
+	closed.Status = "closed"
+	otherDay := sampleEvent("OtherDay", day.AddDate(0, 0, 1))
+	for _, ev := range []repo.Event{late, early, closed, otherDay} {
+		if _, err := s.CreateEvent(ctx, ev); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, err := s.ListActiveEventsOnDate(ctx, "2026-12-13")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 2 || got[0].Name != "EarlyOpen" || got[1].Name != "LateOpen" {
+		t.Fatalf("today active = %+v, want [EarlyOpen LateOpen]", got)
+	}
+	got, err = s.ListActiveEventsOnDate(ctx, "2026-12-25")
+	if err != nil || len(got) != 0 {
+		t.Fatalf("empty day = %+v, %v", got, err)
+	}
+}

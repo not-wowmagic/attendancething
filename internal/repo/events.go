@@ -194,6 +194,27 @@ func (s *Store) CurrentEvent(ctx context.Context, dateText string) (Event, error
 	return scanEvent(row)
 }
 
+// ListActiveEventsOnDate returns today's active events ordered by
+// attendance_open then id (data access for the PR-05 current-event
+// resolution in internal/http, which picks by window/pin).
+func (s *Store) ListActiveEventsOnDate(ctx context.Context, dateText string) ([]Event, error) {
+	rows, err := s.sqldb.QueryContext(ctx, `SELECT `+eventCols+` FROM events
+		WHERE status = 'active' AND event_date = ? ORDER BY attendance_open, id`, dateText)
+	if err != nil {
+		return nil, fmt.Errorf("list active events on date: %w", err)
+	}
+	defer rows.Close()
+	var out []Event
+	for rows.Next() {
+		ev, err := scanEvent(rows)
+		if err != nil {
+			return nil, opErr("list active events on date", err)
+		}
+		out = append(out, ev)
+	}
+	return out, rows.Err()
+}
+
 // --- Participants -----------------------------------------------------------
 
 // AddParticipant inserts one (event, student) row; the UNIQUE constraint is

@@ -86,6 +86,22 @@ func TestStudentCRUDAndSearch(t *testing.T) {
 	}
 }
 
+func TestListActiveStudents(t *testing.T) {
+	s, _ := newStore(t)
+	ctx := context.Background()
+	mustStudent(t, s, sampleStudent("2026000001", "Gabriel", "Wong", "BSIT", "1-1"))
+	inactive := sampleStudent("2026000002", "Ana", "Cruz", "BSIT", "1-1")
+	inactive.Status = "inactive"
+	mustStudent(t, s, inactive)
+	got, err := s.ListActiveStudents(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 || got[0].StudentNumber != "2026000001" || got[0].FirstName != "Gabriel" {
+		t.Fatalf("active students = %+v, want only Gabriel", got)
+	}
+}
+
 func TestStudentUniqueViolation(t *testing.T) {
 	s, _ := newStore(t)
 	ctx := context.Background()
