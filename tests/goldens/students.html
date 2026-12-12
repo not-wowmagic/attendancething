@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>Students</title>
+  <link rel="stylesheet" href="http://testserver/static/css/app.css">
+  
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  
+<header class="admin-header">
+  <a class="brand" href="/admin" aria-label="Local Attendance dashboard">
+    <span class="brand-mark" aria-hidden="true">LA</span>
+    <span>Local Attendance</span>
+  </a>
+  <nav aria-label="Admin navigation">
+    <a href="/admin">Dashboard</a>
+    <a href="/admin/events">Events</a>
+    <a href="/admin/students">Students</a>
+    <a href="/admin/audit">Audit</a>
+    <a href="/admin/sessions">Device overrides</a>
+    <a href="/admin/users">Staff</a>
+  </nav>
+  <form method="post" action="/admin/logout">
+    <input type="hidden" name="csrf" value="CSRF">
+    <button class="button ghost small" type="submit">Sign out</button>
+  </form>
+</header>
+<main id="main" class="admin-main">
+<div class="page-heading"><div><p class="school-kicker">ROSTER & ATTENDANCE</p><h1>Students</h1></div></div>
+<section class="panel toolbar"><form method="get" class="search-form"><label for="q">Search students</label><div><input id="q" name="q" value="" placeholder="Number, name, program, or section"><button class="button secondary">Search</button></div></form><form method="post" action="/admin/students/import" enctype="multipart/form-data" class="import-form"><input type="hidden" name="csrf" value="CSRF"><label for="roster">Import roster CSV</label><input id="roster" type="file" name="roster" accept=".csv,text/csv" required><button class="button secondary">Import</button></form></section>
+<section class="panel"><div class="table-wrap"><table><thead><tr><th>Student</th><th>Program</th><th>Year / Section</th><th>Manual attendance</th><th>PIN</th></tr></thead><tbody><tr><td><strong>Ana Cruz</strong><small>2026000002</small></td><td>BSIT</td><td>1 / 1-1</td><td><form method="post" action="/admin/manual-attendance" class="manual-form"><input type="hidden" name="csrf" value="CSRF"><input type="hidden" name="student_id" value="2"><input type="hidden" name="event_id" value="1"><select name="status" aria-label="Attendance status"><option value="present">Present</option><option value="late">Late</option><option value="excused">Excused</option><option value="incomplete">Incomplete</option></select><input name="reason" placeholder="Required reason" minlength="5" required aria-label="Reason"><button class="button ghost small">Save</button></form></td><td><form method="post" action="/admin/students/2/regenerate-pin" onsubmit="return confirm('Regenerate this student PIN? The old PIN will stop working.')"><input type="hidden" name="csrf" value="CSRF"><button class="button ghost small">Regenerate</button></form></td></tr><tr><td><strong>Ben Torres</strong><small>2026000003</small></td><td>BSCS</td><td>2 / 1-2</td><td><form method="post" action="/admin/manual-attendance" class="manual-form"><input type="hidden" name="csrf" value="CSRF"><input type="hidden" name="student_id" value="3"><input type="hidden" name="event_id" value="1"><select name="status" aria-label="Attendance status"><option value="present">Present</option><option value="late">Late</option><option value="excused">Excused</option><option value="incomplete">Incomplete</option></select><input name="reason" placeholder="Required reason" minlength="5" required aria-label="Reason"><button class="button ghost small">Save</button></form></td><td><form method="post" action="/admin/students/3/regenerate-pin" onsubmit="return confirm('Regenerate this student PIN? The old PIN will stop working.')"><input type="hidden" name="csrf" value="CSRF"><button class="button ghost small">Regenerate</button></form></td></tr><tr><td><strong>Gabriel M Wong</strong><small>2026000001</small></td><td>BSIT</td><td>1 / 1-1</td><td><form method="post" action="/admin/manual-attendance" class="manual-form"><input type="hidden" name="csrf" value="CSRF"><input type="hidden" name="student_id" value="1"><input type="hidden" name="event_id" value="1"><select name="status" aria-label="Attendance status"><option value="present">Present</option><option value="late">Late</option><option value="excused">Excused</option><option value="incomplete">Incomplete</option></select><input name="reason" placeholder="Required reason" minlength="5" required aria-label="Reason"><button class="button ghost small">Save</button></form></td><td><form method="post" action="/admin/students/1/regenerate-pin" onsubmit="return confirm('Regenerate this student PIN? The old PIN will stop working.')"><input type="hidden" name="csrf" value="CSRF"><button class="button ghost small">Regenerate</button></form></td></tr></tbody></table></div></section>
+</main>
+
+</body>
+</html>

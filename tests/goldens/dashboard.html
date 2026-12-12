@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>Attendance dashboard</title>
+  <link rel="stylesheet" href="http://testserver/static/css/app.css">
+  
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  
+<header class="admin-header">
+  <a class="brand" href="/admin" aria-label="Local Attendance dashboard">
+    <span class="brand-mark" aria-hidden="true">LA</span>
+    <span>Local Attendance</span>
+  </a>
+  <nav aria-label="Admin navigation">
+    <a href="/admin">Dashboard</a>
+    <a href="/admin/events">Events</a>
+    <a href="/admin/students">Students</a>
+    <a href="/admin/audit">Audit</a>
+    <a href="/admin/sessions">Device overrides</a>
+    <a href="/admin/users">Staff</a>
+  </nav>
+  <form method="post" action="/admin/logout">
+    <input type="hidden" name="csrf" value="CSRF">
+    <button class="button ghost small" type="submit">Sign out</button>
+  </form>
+</header>
+<main id="main" class="admin-main">
+<div class="page-heading">
+  <div><p class="school-kicker">LIVE EVENT</p><h1>Seed Event</h1><p>Gymnasium · Server time <span id="server-time"></span></p></div>
+  <form method="post" action="/admin/backup"><input type="hidden" name="csrf" value="CSRF"><button class="button secondary" type="submit">Create backup</button></form>
+</div>
+<section class="metrics" aria-label="Attendance totals">
+  <article><span>Expected</span><strong id="expected">2</strong></article>
+  <article><span>Present</span><strong id="present">2</strong></article>
+  <article><span>Late</span><strong id="late">0</strong></article>
+  <article><span>Not checked in</span><strong id="remaining">0</strong></article>
+  <article class="rate"><span>Attendance rate</span><strong><span id="rate">100.0</span>%</strong></article>
+</section>
+<div class="dashboard-grid">
+  <section class="panel"><div class="panel-title"><h2>Recent check-ins</h2><span class="live-dot">Live</span></div><div class="table-wrap"><table><thead><tr><th>Student</th><th>Time</th><th>Status</th></tr></thead><tbody id="recent-body"><tr><td><strong>Gabriel M Wong</strong><small>2026000001</small></td><td>TIME</td><td><span class="status present">Present</span></td></tr><tr><td><strong>Ana Cruz</strong><small>2026000002</small></td><td>TIME</td><td><span class="status present">Present</span></td></tr></tbody></table></div></section>
+  <section class="panel"><h2>Attendance by program</h2><div id="program-groups" class="bar-list"><div><span>BSIT</span><strong>2</strong></div></div></section>
+</div>
+<script src="http://testserver/static/js/dashboard.js" defer></script>
+</main>
+
+</body>
+</html>

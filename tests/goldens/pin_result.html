@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>New attendance PIN</title>
+  <link rel="stylesheet" href="http://testserver/static/css/app.css">
+  
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  
+<header class="admin-header">
+  <a class="brand" href="/admin" aria-label="Local Attendance dashboard">
+    <span class="brand-mark" aria-hidden="true">LA</span>
+    <span>Local Attendance</span>
+  </a>
+  <nav aria-label="Admin navigation">
+    <a href="/admin">Dashboard</a>
+    <a href="/admin/events">Events</a>
+    <a href="/admin/students">Students</a>
+    <a href="/admin/audit">Audit</a>
+    <a href="/admin/sessions">Device overrides</a>
+    <a href="/admin/users">Staff</a>
+  </nav>
+  <form method="post" action="/admin/logout">
+    <input type="hidden" name="csrf" value="CSRF">
+    <button class="button ghost small" type="submit">Sign out</button>
+  </form>
+</header>
+<main id="main" class="admin-main">
+<section class="panel one-time-secret"><p class="school-kicker">DISPLAYED ONCE</p><h1>New attendance PIN</h1><p>Give this PIN privately to <strong>Gabriel M Wong</strong> (2026000001).</p><div class="pin-value" aria-label="New PIN">PIN</div><div class="alert notice" role="alert">This PIN is not stored in plaintext and cannot be shown again.</div><a class="button primary" href="/admin/students?q=2026000001">Return to students</a></section>
+</main>
+
+</body>
+</html>

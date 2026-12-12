@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>Admin sign in</title>
+  <link rel="stylesheet" href="http://testserver/static/css/app.css">
+  
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  
+  <main id="main" class="public-main">
+<section class="checkin-card login-card">
+  <div class="school-kicker">AUTHORIZED STAFF ONLY</div>
+  <h1>Admin sign in</h1>
+  <p>Use your local attendance administrator account.</p>
+  
+  <form method="post" class="stack" data-submit-form>
+    <label for="username">Username</label>
+    <input id="username" name="username" autocomplete="username" required autofocus>
+    <label for="password">Password</label>
+    <input id="password" name="password" type="password" autocomplete="current-password" required>
+    <button class="button primary" type="submit">Sign in</button>
+  </form>
+</section>
+<script src="http://testserver/static/js/form.js" defer></script>
+</main>
+  
+</body>
+</html>
