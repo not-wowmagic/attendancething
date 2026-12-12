@@ -10,7 +10,7 @@ Baseline numbers: [docs/baseline-metrics.md](baseline-metrics.md).
 | PR-01 | Phase 0 — Freeze Python baseline | 16 | 16 |
 | PR-02 | Phase 1 — Go skeleton, config, HTTP, gates/CI | 23 | 39 |
 | PR-03 | Phase 2 — DB driver, migrations, repos | 18 | 57 |
-| PR-04 | Phase 3 — Auth and security | 13 | 70 |
+| PR-04 | Phase 3 — Auth and security | 15 | 72 |
 
 PR-03 commits (branch `phase-03-db-migrations`):
 
@@ -103,7 +103,9 @@ PR-04 commits (branch `phase-04-auth-security`):
 10. `b41f74c docs: [P4] record PR-04 ledger: auth semantics, timings, coverage`
 11. `98fee5b fix: [P4] reserve login attempts atomically and bound limiter keys (sol-loop R1 S1/S2/S4)`
 12. `c1c9297 fix: [P4] body-only form fields, delete-before-audit logout, RequireRole order doc (sol-loop R1 S3/S5/S6)`
-13. this ledger correction commit (running total from `git log`)
+13. `b5beee8 docs: [P4] correct ledger for sol-loop R1 fixes`
+14. `1d07968 fix: [P4] address code-review findings: withdraw limiter reservations on internal errors, dedup helpers`
+15. this ledger correction commit (running total from `git log`)
 
 Every PR-04 commit was verified with the full gate (`scripts/check.ps1`
 ALL PASS: gofmt, vet, test -cover, govulncheck, both `CGO_ENABLED=0`
@@ -188,7 +190,14 @@ Auth semantics derived from Python (items 29–37):
   `rate_limit_triggered`/`rejected` with
   `{"scope":"admin_login","identity_hash":…}` (shape mirroring
   `app/attendance_service.py:78-79`) and are NOT recorded as failures (no
-  window extension); success resets the key. Keys are
+  window extension); success resets the key. Post-admission internal
+  errors (lookup/mint/session-create 500s) `Withdraw` the reservation so
+  server faults never consume failure budget (code-review Spec fix;
+  pinned by the closed-DB loop test — six attempts all 500, never the
+  limited 401). The reserve-before-verify tradeoff (sol-loop S1) also
+  means a >5 concurrent burst of *correct* attempts transiently denies
+  the excess with the generic 401; sequential correct logins are
+  unaffected and an admitted success resets the key. Keys are
   `Digest(username)+IP` (bounded regardless of submitted username length)
   and expired keys are swept once the map passes 1024 entries (S4).
   In-memory by
@@ -233,18 +242,18 @@ Auth semantics derived from Python (items 29–37):
   login round-trips to /admin with both cookies. Before set unchanged in
   `docs/screenshots/before/login-{360,768,1280}.png`.
 
-Coverage (`go test -cover ./...` final after sol-loop R1 fixes):
-`attendancething` (main) 57.7%, `internal/auth` 98.0%, `internal/config`
-95.7%, `internal/db` 68.1%, `internal/http` 90.3%, `internal/migrate`
+Coverage (`go test -cover ./...` final):
+`attendancething` (main) 57.7%, `internal/auth` 98.2%, `internal/config`
+95.7%, `internal/db` 68.1%, `internal/http` 89.4%, `internal/migrate`
 82.5%, `internal/repo` 80.7%, `web` 83.3% (`migrations` embed-only). §6:
-auth 98.0% ≥80% met; repo/migrate/config unchanged; http grew from 95.4%
-(PR-03, skeleton surface) to a larger handler surface at 90.3% —
+auth 98.2% ≥80% met; repo/migrate/config unchanged; http grew from 95.4%
+(PR-03, skeleton surface) to a larger handler surface at 89.4% —
 pre-existing routes keep their coverage, the delta is new auth/login
 error branches (several DB-fault branches covered; KDF-mint and
 insert-fault branches remain uncovered without fault injection). Main
 dropped to 57.7% because serve startup wiring added branches (DB
 open/migrate/template loads); no padding tests added. Binary sizes
-(gate builds): win 21,097,984 B / linux 20,974,555 B — driver+auth now
+(gate builds): win 21,101,056 B / linux 20,973,872 B — driver+auth now
 linked into main, still under the 25 MB budget. New dependency:
 `golang.org/x/crypto v0.61.0` (argon2; also bumps indirect x/sys to
 v0.51.0). govulncheck clean.
@@ -375,6 +384,7 @@ body for the exact final run). Existing tests were not modified or weakened;
 | 2026-12-13 | Heavy-job helper (PR-04) | One `heavy.cjs wait` slot claimed per this phase's rules; the claim spawn failed with `spawn go ENOENT` (Go is not on this shell's PATH; the toolchain lives at `C:\Program Files\Go\bin`, prepended per foreground shell). Per PR-01/02/03 precedent all gate/test/screenshot runs continued in foreground shells; numbers unaffected. |
 | 2026-12-13 | Local gates + Python suite (PR-04 final tree) | `scripts/check.ps1` ALL PASS on every commit (final: win 21096960 B / linux 20972562 B). Python: `.\.venv\Scripts\python.exe -m pytest -q` → `153 passed` in 45.83s. `git diff origin/main -- app/ tests/ pyproject.toml requirements.txt` empty. Login timing (final local): wrong-password median 30.4ms (28.8–33.9ms), unknown-user dummy 26.9–32.1ms, all < 500ms budget (`TestLoginTimingBudget` logs the samples). |
 | 2026-12-13 | Go login screenshots (PR-04) | `python -m scripts.screenshot_after` → 3 PNGs in `docs/screenshots/after/` (16777/19981/20246 B); harness printed the seeded-login round-trip confirmation (303 to /admin with both cookies) at 360/768/1280 before writing each shot. |
+| 2026-12-13 | code-review PR-04 (parallel Standards + Spec subagents, session-default model) | Standards: no hard violations (no documented standards exist to cite); judgement-call smells only. Accepted (commit 14): `dummyVerify` + `internalError` helper extraction, `clientIP` reusing `truncateRunes`, `serverForDB` test helper replacing three repeated constructions, `failNTimes`→`reserveNTimes` rename. Declined with reasons (§9 default 35): Deps-struct bundle for `New`, session-context triple type, string-typing changes, sweep-frequency micro-opt. Spec: accepted the one load-bearing point — post-admission internal errors consumed limiter budget — fixed via `Limiter.Withdraw` on the lookup/mint/create-session 500 paths (commit 14). All other Spec points declined with spec evidence (§9 default 35): password-validator handler is PR-08 by item 37's own text; dummy-handler matrix is item 33's prescribed shape (re-tested per handler PR); in-memory limiter is §9-28; MkdirAll/migrate wiring is item 31 verbatim; PHC caps are §9-31; dummy-verify extensions are §9-26 + sol-loop S2; missing-field generic responses are the documented anti-enumeration choice (Python 422 would leak field presence); unchecked login POST + non-revoked prior sessions are Python parity (§9-27). |
 | 2026-12-13 | sol-loop PR-04 round 1 (reviewer subagent, session-default model) | Verdict CHANGES: S1 [should] check-then-record limiter race let a concurrent burst exceed the budget (reproduced: 12 verified-failure audits in a 12-burst) — fixed by atomic `BeginAttempt` reserve-before-verify + concurrent-burst test (commit 11). S2 [nit] limited path had no dummy verify (timing oracle) — dummy verify added. S3 [nit] `FormValue` accepted URL-query credentials/CSRF — switched to body-only `PostFormValue` + query rejection tests (commit 12). S4 [nit] unbounded limiter keys — keys are now username digests + expired-key sweep past 1024 entries. S5 [nit] logout success audit preceded the session delete — delete now runs first (trigger-based delete-failure test pins no false audit). S6 [nit] RequireRole composition order undocumented — documented fail-closed ordering. All six fixed; none declined. |
 | 2026-12-13 | sol-loop + code-review PR-03 | Full review round (superseding an earlier truncated summary): sol-loop R1 CHANGES (blockers: CreateAdminUser/CreateEventCode zero-value defaults; shoulds: stamp-then-apply-later, SearchStudents TrimSpace, UpdateStudent/UpdateEvent onupdate) and code-review Standards CHANGES S1–S10 + Spec CHANGES (same defaults, audit offset-only, FormatTime precision doc). All fixed in commit 15 (`6d691c0`): force Python-default active/enabled on create with zero-value tests, ctx threaded through migrate + `db.WithTx` adoption, Python stamp now followed by later migrations, dead `parseTimeField` deleted, scan errors op-wrapped (ErrNoRows preserved), `%w` chain fix, `go mod tidy`, `.gitattributes` `*.sql`/`*.py` LF pins, `Store` field unexported, audit offset-only via `LIMIT -1`, second-precision write contract documented. Declined nits: Tx-bound Store variant (PR-05 handlers will introduce it with their first caller) and speculative-surface deletions (DistinctActiveSections/EnabledCodesInWindow/ListAudit filters are each named by spec items 24/25/27). sol-loop R2 had APPROVED the smaller interim fix (`c7d7f74`); R3 APPROVED commit 15 subject to R3S3 (bare scan-loop error in SearchStudents), fixed in commit 17 across all list loops; R3S1/R3S2 declined with evidence (Update paths verified always-now; declines above). |
 
@@ -416,6 +426,7 @@ body for the exact final run). Existing tests were not modified or weakened;
 | 32 | Login page is a separate template set (`web.LoginTemplates`); minimal form CSS added; no `form.js` | `base.html` executes shared `title`/`content` definitions, which parallel pages cannot both define in one set (error page would break). The login template reuses copy/field names verbatim from `app/templates/login.html`; CSS reuses Python values under Go token names. Python's `data-submit-form` JS progressive enhancement is skipped (full redesign PR-11); the form works without JS. |
 | 33 | Screenshot harness: sibling `scripts/screenshot_after.py`, not an extension inside `screenshot_before.py` | Smallest safe reuse: the before harness boots uvicorn/Python per viewport; the after set boots the Go binary (built to a temp dir, or `--binary`) against a fresh `seed_copy` DB per viewport, mirrors the blank-form login shot, and additionally proves the seeded demo-admin login round-trips. Refactoring the PR-01 harness in place risked the frozen before set for no gain. |
 | 34 | Go `/health` stays dependency-free (no DB query), though DB-open failure now aborts serve startup | PR-02 pinned the static health body/response (`/health` never touched the DB in Go); Python's handler counts events (`app/main.py:82`). PR-04 wiring makes a broken DB fail `serve` before it listens, which covers startup liveness at this layer; a runtime DB-health probe is not in PR-04 items. Logged honestly rather than silently diverging. |
+| 35 | Code-review declines (Standards + Spec axes, commit 14 round) | Standards declines: bundling `New(...)` args into a Deps struct (one prod call site + test helper now shared; a struct is speculative until a second dependency set exists), a session-context triple type (`(AdminUser, LoginSession, bool)` has ≤3 consumers in one package, map-lookup idiom), typed role/audit strings (Python/DB string parity is the design, PR-03 types are strings), and the sweep-frequency micro-opt (sol-loop S7; per-attempt sweep cost is trivial next to the argon2 verify every admitted attempt pays — comment wording corrected instead). Spec declines are itemized in the invocation log: each flagged point is either this phase's prescribed sequencing (PR-08 validator handler, dummy-handler matrix), a verbatim item-31 requirement (MkdirAll wiring), or an already-logged §9 tradeoff (§9-26/27/28/31). The one accepted Spec fix (reservation Withdraw on internal errors) is in the limiter bullet above. |
 
 ## Known divergences found (Python actual vs spec inventory)
 
