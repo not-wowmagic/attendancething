@@ -25,3 +25,10 @@ func StaticFS() fs.FS {
 func Templates() (*template.Template, error) {
 	return template.ParseFS(assets, "templates/base.html", "templates/error.html")
 }
+
+// LoginTemplates parses the base layout and the login page into their own
+// set: both pages define "title"/"content", which would collide in a
+// single set. Pages render by executing the "base" template.
+func LoginTemplates() (*template.Template, error) {
+	return template.ParseFS(assets, "templates/base.html", "templates/login.html")
+}

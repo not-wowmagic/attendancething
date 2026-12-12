@@ -13,7 +13,9 @@ import (
 	"strings"
 	"time"
 
+	"attendancething/internal/auth"
 	"attendancething/internal/config"
+	"attendancething/internal/repo"
 )
 
 var probePaths = []string{
@@ -26,18 +28,27 @@ var probePaths = []string{
 
 // Server holds the dependencies of the HTTP handlers.
 type Server struct {
-	cfg    config.Config
-	static fs.FS
-	tmpl   *template.Template
-	logger *slog.Logger
+	cfg       config.Config
+	static    fs.FS
+	tmpl      *template.Template
+	loginTmpl *template.Template
+	logger    *slog.Logger
+	store     *repo.Store
+	now       func() time.Time
+	limiter   *auth.Limiter
 }
 
-// New builds a Server. logger may be nil (defaults to stderr text logging).
-func New(cfg config.Config, static fs.FS, tmpl *template.Template, logger *slog.Logger) *Server {
+// New builds a Server. logger may be nil (defaults to stderr text
+// logging); store may be nil (handlers then have no database and auth
+// routes fail closed).
+func New(cfg config.Config, static fs.FS, tmpl, loginTmpl *template.Template, logger *slog.Logger, store *repo.Store) *Server {
 	if logger == nil {
 		logger = slog.New(slog.NewTextHandler(os.Stderr, nil))
 	}
-	return &Server{cfg: cfg, static: static, tmpl: tmpl, logger: logger}
+	return &Server{
+		cfg: cfg, static: static, tmpl: tmpl, loginTmpl: loginTmpl, logger: logger,
+		store: store, now: time.Now, limiter: auth.NewLimiter(),
+	}
 }
 
 // Handler returns the full middleware chain around the router.
@@ -53,6 +64,10 @@ func (s *Server) registerRoutes(mux *stdhttp.ServeMux) {
 		mux.HandleFunc("GET "+p, probe)
 	}
 	mux.Handle("GET /static/", stdhttp.StripPrefix("/static/", s.serveStatic()))
+	mux.HandleFunc("GET /admin/login", s.loginPage)
+	mux.HandleFunc("POST /admin/login", s.loginPost)
+	mux.Handle("POST /admin/logout",
+		s.SessionAuth(s.RequireRole(auth.RoleViewer, stdhttp.HandlerFunc(s.logoutPost))))
 	mux.HandleFunc("/", s.notFound)
 }
 
@@ -186,7 +201,7 @@ func (s *Server) recoverPanic(next stdhttp.Handler) stdhttp.Handler {
 			if v := recover(); v != nil {
 				s.logger.Error("panic", "error", v, "path", r.URL.Path)
 				if !rec.wrote {
-					s.writeError(w, stdhttp.StatusInternalServerError, "Internal error", "Something went wrong. Please try again later.")
+					s.internalError(w)
 				}
 			}
 		}()
