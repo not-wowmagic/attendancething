@@ -44,3 +44,34 @@ func AttendanceTemplates() (*template.Template, error) {
 func ResultTemplates() (*template.Template, error) {
 	return template.ParseFS(assets, "templates/base.html", "templates/result.html")
 }
+
+// AdminPages holds one template set per admin page. Each page defines
+// "title"/"content" over templates/admin_base.html, so pages cannot share a
+// set (the same collision rule as login/public pages).
+type AdminPages struct {
+	Dashboard   *template.Template
+	Events      *template.Template
+	EventDetail *template.Template
+	EventForm   *template.Template
+}
+
+// AdminTemplates parses the admin layout with each admin page.
+func AdminTemplates() (*AdminPages, error) {
+	pages := &AdminPages{}
+	for _, p := range []struct {
+		file string
+		dst  **template.Template
+	}{
+		{"admin_dashboard.html", &pages.Dashboard},
+		{"admin_events.html", &pages.Events},
+		{"admin_event_detail.html", &pages.EventDetail},
+		{"admin_event_form.html", &pages.EventForm},
+	} {
+		tmpl, err := template.ParseFS(assets, "templates/admin_base.html", "templates/"+p.file)
+		if err != nil {
+			return nil, err
+		}
+		*p.dst = tmpl
+	}
+	return pages, nil
+}
