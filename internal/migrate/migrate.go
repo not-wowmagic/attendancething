@@ -26,15 +26,12 @@ import (
 	"strings"
 	"time"
 
+	"attendancething/internal/db"
 	"attendancething/migrations"
 )
 
 // ErrNewerVersion is returned when the DB version exceeds the embedded max.
 var ErrNewerVersion = errors.New("database schema version is newer than embedded migrations")
-
-// timeLayout is the naive-UTC timestamp text format used at rest everywhere
-// (YYYY-MM-DD HH:MM:SS).
-const timeLayout = "2006-01-02 15:04:05"
 
 // baselineTables is the exact table set of migration v1 (Python schema).
 var baselineTables = []string{
@@ -256,7 +253,7 @@ func stamp(sqldb *sql.DB, m Migration) error {
 }
 
 func insertVersion(tx *sql.Tx, m Migration) error {
-	appliedAt := time.Now().UTC().Format(timeLayout)
+	appliedAt := db.FormatTime(time.Now())
 	if _, err := tx.Exec("INSERT INTO schema_version (version, name, applied_at) VALUES (?, ?, ?)",
 		m.Version, m.Name, appliedAt); err != nil {
 		return fmt.Errorf("record v%d: %w", m.Version, err)
