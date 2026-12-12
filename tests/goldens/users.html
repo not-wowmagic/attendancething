@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>Staff accounts</title>
+  <link rel="stylesheet" href="/static/css/app.css">
+  
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  
+<header class="admin-header">
+  <a class="brand" href="/admin" aria-label="Local Attendance dashboard">
+    <span class="brand-mark" aria-hidden="true">LA</span>
+    <span>Local Attendance</span>
+  </a>
+  <nav aria-label="Admin navigation">
+    <a href="/admin">Dashboard</a>
+    <a href="/admin/events">Events</a>
+    <a href="/admin/students">Students</a>
+    <a href="/admin/audit">Audit</a>
+    <a href="/admin/sessions">Device overrides</a>
+    <a href="/admin/users">Staff</a>
+  </nav>
+  <form method="post" action="/admin/logout">
+    <input type="hidden" name="csrf" value="CSRF">
+    <button class="button ghost small" type="submit">Sign out</button>
+  </form>
+</header>
+<main id="main" class="admin-main">
+<div class="page-heading"><div><p class="school-kicker">ACCESS CONTROL</p><h1>Staff accounts</h1></div></div>
+<div class="split-layout"><section class="panel"><h2>Create staff account</h2><form method="post" class="stack"><input type="hidden" name="csrf" value="CSRF"><label for="username">Username</label><input id="username" name="username" required maxlength="80"><label for="full-name">Full name</label><input id="full-name" name="full_name" required maxlength="160"><label for="role">Role</label><select id="role" name="role"><option value="viewer">Viewer</option><option value="attendance_staff">Attendance Staff</option><option value="event_admin">Event Admin</option><option value="super_admin">Super Admin</option></select><label for="password">Temporary password</label><input id="password" type="password" name="password" minlength="12" required autocomplete="new-password"><button class="button primary">Create account</button></form></section><section class="panel"><h2>Existing staff</h2><article class="event-row"><div><strong>Demo Super Admin</strong><span>admin · Super Admin</span></div><span class="status present">Active</span></article><article class="event-row"><div><strong>Test Event Admin</strong><span>eventadmin · Event Admin</span></div><span class="status present">Active</span></article><article class="event-row"><div><strong>Test Staff</strong><span>staff · Attendance Staff</span></div><span class="status present">Active</span></article><article class="event-row"><div><strong>Test Viewer</strong><span>viewer · Viewer</span></div><span class="status present">Active</span></article></section></div>
+</main>
+
+</body>
+</html>

@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>Audit log</title>
+  <link rel="stylesheet" href="/static/css/app.css">
+  
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  
+<header class="admin-header">
+  <a class="brand" href="/admin" aria-label="Local Attendance dashboard">
+    <span class="brand-mark" aria-hidden="true">LA</span>
+    <span>Local Attendance</span>
+  </a>
+  <nav aria-label="Admin navigation">
+    <a href="/admin">Dashboard</a>
+    <a href="/admin/events">Events</a>
+    <a href="/admin/students">Students</a>
+    <a href="/admin/audit">Audit</a>
+    <a href="/admin/sessions">Device overrides</a>
+    <a href="/admin/users">Staff</a>
+  </nav>
+  <form method="post" action="/admin/logout">
+    <input type="hidden" name="csrf" value="CSRF">
+    <button class="button ghost small" type="submit">Sign out</button>
+  </form>
+</header>
+<main id="main" class="admin-main">
+<div class="page-heading"><div><p class="school-kicker">SECURITY & HISTORY</p><h1>Audit log</h1></div></div>
+<section class="panel"><div class="table-wrap"><table><thead><tr><th>Time</th><th>Action</th><th>Result</th><th>Event</th><th>Student</th><th>Details</th></tr></thead><tbody><tr><td>DATE TIME</td><td>admin_login</td><td>success</td><td>-</td><td>-</td><td><code>{}</code></td></tr><tr><td>DATE TIME</td><td>attendance_submitted</td><td>success</td><td>1</td><td>1</td><td><code>{&#34;status&#34;:&#34;present&#34;}</code></td></tr><tr><td>DATE TIME</td><td>admin_login</td><td>success</td><td>-</td><td>-</td><td><code>{}</code></td></tr></tbody></table></div></section>
+</main>
+
+</body>
+</html>

@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>Device session overrides</title>
+  <link rel="stylesheet" href="/static/css/app.css">
+  
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  
+<header class="admin-header">
+  <a class="brand" href="/admin" aria-label="Local Attendance dashboard">
+    <span class="brand-mark" aria-hidden="true">LA</span>
+    <span>Local Attendance</span>
+  </a>
+  <nav aria-label="Admin navigation">
+    <a href="/admin">Dashboard</a>
+    <a href="/admin/events">Events</a>
+    <a href="/admin/students">Students</a>
+    <a href="/admin/audit">Audit</a>
+    <a href="/admin/sessions">Device overrides</a>
+    <a href="/admin/users">Staff</a>
+  </nav>
+  <form method="post" action="/admin/logout">
+    <input type="hidden" name="csrf" value="CSRF">
+    <button class="button ghost small" type="submit">Sign out</button>
+  </form>
+</header>
+<main id="main" class="admin-main">
+<div class="page-heading"><div><p class="school-kicker">AUDITED EXCEPTIONS</p><h1>Device session overrides</h1><p>Use only for shared devices, accessibility, replacement phones, or verified technical failures.</p></div></div>
+<section class="panel"><div class="table-wrap"><table><thead><tr><th>Student</th><th>Event</th><th>Submitted</th><th>IP</th><th>Override</th></tr></thead><tbody><tr><td><strong>Gabriel M Wong</strong><small>2026000001</small></td><td>Seed Event</td><td>DATE TIME</td><td>testclient</td><td><form method="post" action="/admin/sessions/2/override" class="override-form"><input type="hidden" name="csrf" value="CSRF"><input name="reason" minlength="8" placeholder="Specific verified reason" required aria-label="Override reason"><button class="button ghost small">Allow one more</button></form></td></tr><tr><td><strong>Ana Cruz</strong><small>2026000002</small></td><td>Seed Event</td><td>DATE TIME</td><td>127.0.0.1</td><td><form method="post" action="/admin/sessions/1/override" class="override-form"><input type="hidden" name="csrf" value="CSRF"><input name="reason" minlength="8" placeholder="Specific verified reason" required aria-label="Override reason"><button class="button ghost small">Allow one more</button></form></td></tr></tbody></table></div></section>
+</main>
+
+</body>
+</html>
