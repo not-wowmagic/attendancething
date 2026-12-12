@@ -11,7 +11,6 @@ import (
 
 	"attendancething/internal/db"
 	"attendancething/internal/repo"
-	"attendancething/web"
 )
 
 // Admin view models: the templates read plain, pre-formatted fields so the
@@ -271,7 +270,7 @@ func (s *Server) dashboardPage(w stdhttp.ResponseWriter, r *stdhttp.Request) {
 		s.internalError(w)
 		return
 	}
-	s.renderAdmin(w, adminTemplate(s.admin, func(a *web.AdminPages) *template.Template { return a.Dashboard }), data)
+	s.renderAdmin(w, s.adminTemplate(adminDashboardPage), data)
 }
 
 // dashboardJSON is GET /admin/dashboard.json (app/main.py:212-223): the
@@ -325,11 +324,30 @@ func parseRate(s string) float64 {
 	return f
 }
 
+// adminPage names one parsed admin template set.
+type adminPage int
+
+const (
+	adminDashboardPage adminPage = iota
+	adminEventsPage
+	adminEventDetailPage
+	adminEventFormPage
+)
+
 // adminTemplate picks one admin page set, or nil when templates were not
 // loaded (renderAdmin then renders the templated 500 page).
-func adminTemplate(pages *web.AdminPages, pick func(*web.AdminPages) *template.Template) *template.Template {
-	if pages == nil {
+func (s *Server) adminTemplate(page adminPage) *template.Template {
+	if s.admin == nil {
 		return nil
 	}
-	return pick(pages)
+	switch page {
+	case adminEventsPage:
+		return s.admin.Events
+	case adminEventDetailPage:
+		return s.admin.EventDetail
+	case adminEventFormPage:
+		return s.admin.EventForm
+	default:
+		return s.admin.Dashboard
+	}
 }
