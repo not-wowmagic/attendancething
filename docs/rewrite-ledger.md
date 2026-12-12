@@ -9,7 +9,7 @@ Baseline numbers: [docs/baseline-metrics.md](baseline-metrics.md).
 | --- | --- | --- | --- |
 | PR-01 | Phase 0 — Freeze Python baseline | 16 | 16 |
 | PR-02 | Phase 1 — Go skeleton, config, HTTP, gates/CI | 23 | 39 |
-| PR-03 | Phase 2 — DB driver, migrations, repos | 16 | 55 |
+| PR-03 | Phase 2 — DB driver, migrations, repos | 18 | 57 |
 
 PR-03 commits (branch `phase-03-db-migrations`):
 
@@ -28,7 +28,9 @@ PR-03 commits (branch `phase-03-db-migrations`):
 13. `c7d7f74 fix: [P3] address code-review findings: validate migration names, align not-found errors` (code-review Standards S1/S2/S4)
 14. `7ae7ea3 docs: [P3] correct PR-03 commit counts after review fix`
 15. `6d691c0 fix: [P3] address full review findings: Python create defaults, ctx threading, stamp-then-apply, search trim, updated_at bumps` (full Standards/Spec/sol-loop round: S1–S10 + stamp-then-apply + TrimSpace + onupdate)
-16. this ledger commit (count correction; running total from `git log`)
+16. `4055dc3 docs: [P3] correct counts after full review fix round`
+17. `46c7a81 fix: [P3] wrap list-loop scan errors with operation context (sol-loop R3)`
+18. this ledger commit (count correction; running total from `git log`)
 
 Every PR-03 commit was verified with the full gate (`scripts/check.ps1`
 ALL PASS: gofmt, vet, test -cover, govulncheck over the new deps, both
@@ -200,7 +202,7 @@ body for the exact final run). Existing tests were not modified or weakened;
 | 2026-12-13 | Fixture generation + proof runs (PR-03 items 21–22) | `python scripts/make_fixture_db.py` → fixture DB; `ATTENDANCE_FIXTURE_DB=... go test -run TestPythonFixtureInPlaceCompat\|TestSchemaEquivalence` PASS (counts/checksums unchanged; 45 schema objects equal). Without the env var both tests SKIP with the generation hint (verified). |
 | 2026-12-13 | Binary-size measurement (PR-03 item 19) | Gate builds (driver not linked into main yet): win 14390784 / linux 14175286 B — unchanged vs PR-02. Driver-linked main (temp blank imports of internal/{db,migrate,repo}, built then removed): win 20865024 / linux 20733168 B; with `-ldflags "-s -w"`: win 14185472 / linux 14033056 B. 25 MB budget: PASS unstripped. |
 | 2026-12-13 | Local gates final tree (PR-03) | `scripts/check.ps1` ALL PASS (win 14390784 / linux 14175286). `scripts/check.sh` under Git Bash ALL PASS with `ATTENDANCE_FIXTURE_DB` set, byte-identical sizes. Python: `.\.venv\Scripts\python.exe -m pytest -q` → `153 passed` in 49.94s. `git diff main -- app/ tests/ pyproject.toml requirements.txt` empty. |
-| 2026-12-13 | sol-loop + code-review PR-03 | Full review round (superseding an earlier truncated summary): sol-loop R1 CHANGES (blockers: CreateAdminUser/CreateEventCode zero-value defaults; shoulds: stamp-then-apply-later, SearchStudents TrimSpace, UpdateStudent/UpdateEvent onupdate) and code-review Standards CHANGES S1–S10 + Spec CHANGES (same defaults, audit offset-only, FormatTime precision doc). All fixed in commit 15 (`6d691c0`): force Python-default active/enabled on create with zero-value tests, ctx threaded through migrate + `db.WithTx` adoption, Python stamp now followed by later migrations, dead `parseTimeField` deleted, scan errors op-wrapped (ErrNoRows preserved), `%w` chain fix, `go mod tidy`, `.gitattributes` `*.sql`/`*.py` LF pins, `Store` field unexported, audit offset-only via `LIMIT -1`, second-precision write contract documented. Declined nits: Tx-bound Store variant (PR-05 handlers will introduce it with their first caller) and speculative-surface deletions (DistinctActiveSections/EnabledCodesInWindow/ListAudit filters are each named by spec items 24/25/27). sol-loop R2 had APPROVED the smaller interim fix (`c7d7f74`); R3 re-checks commit 15. |
+| 2026-12-13 | sol-loop + code-review PR-03 | Full review round (superseding an earlier truncated summary): sol-loop R1 CHANGES (blockers: CreateAdminUser/CreateEventCode zero-value defaults; shoulds: stamp-then-apply-later, SearchStudents TrimSpace, UpdateStudent/UpdateEvent onupdate) and code-review Standards CHANGES S1–S10 + Spec CHANGES (same defaults, audit offset-only, FormatTime precision doc). All fixed in commit 15 (`6d691c0`): force Python-default active/enabled on create with zero-value tests, ctx threaded through migrate + `db.WithTx` adoption, Python stamp now followed by later migrations, dead `parseTimeField` deleted, scan errors op-wrapped (ErrNoRows preserved), `%w` chain fix, `go mod tidy`, `.gitattributes` `*.sql`/`*.py` LF pins, `Store` field unexported, audit offset-only via `LIMIT -1`, second-precision write contract documented. Declined nits: Tx-bound Store variant (PR-05 handlers will introduce it with their first caller) and speculative-surface deletions (DistinctActiveSections/EnabledCodesInWindow/ListAudit filters are each named by spec items 24/25/27). sol-loop R2 had APPROVED the smaller interim fix (`c7d7f74`); R3 APPROVED commit 15 subject to R3S3 (bare scan-loop error in SearchStudents), fixed in commit 17 across all list loops; R3S1/R3S2 declined with evidence (Update paths verified always-now; declines above). |
 
 ## §9 defaults invoked
 
