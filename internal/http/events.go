@@ -1,6 +1,8 @@
 package http
 
 import (
+	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	stdhttp "net/http"
@@ -266,4 +268,202 @@ func eventID(r *stdhttp.Request) (int64, bool) {
 		return 0, false
 	}
 	return id, true
+}
+
+// errActiveEventMissing maps rotate-code's "not found or not active" branch
+// to Python's 404 (app/main.py:281-283).
+var errActiveEventMissing = errors.New("active event not found")
+
+type eventDetailPageData struct {
+	User   repo.AdminUser
+	CSRF   string
+	Active string
+	Event  eventView
+}
+
+// eventDetail is GET /admin/events/{id} (new route, §9 default): schedule in
+// the configured zone, dashboard counts and the action forms.
+func (s *Server) eventDetail(w stdhttp.ResponseWriter, r *stdhttp.Request) {
+	if s.store == nil {
+		s.internalError(w)
+		return
+	}
+	id, ok := eventID(r)
+	if !ok {
+		s.writeError(w, stdhttp.StatusNotFound, "Not found", msgEventNotFound)
+		return
+	}
+	ev, dash, err := s.loadEvent(r.Context(), id)
+	if err != nil {
+		s.eventError(w, "event detail", err)
+		return
+	}
+	user, _, _ := adminUserSession(r)
+	view := eventViewOf(ev, s.locationOrUTC())
+	view.Expected, view.Present, view.Late = dash.Expected, dash.Present, dash.Late
+	s.renderAdmin(w, s.adminTemplate(adminEventDetailPage), eventDetailPageData{
+		User: user, CSRF: rawCSRF(r), Active: "events", Event: view,
+	})
+}
+
+func (s *Server) loadEvent(ctx context.Context, id int64) (repo.Event, repo.Dashboard, error) {
+	ev, err := s.store.GetEventByID(ctx, id)
+	if err != nil {
+		return repo.Event{}, repo.Dashboard{}, err
+	}
+	dash, err := s.store.DashboardData(ctx, id)
+	if err != nil {
+		return repo.Event{}, repo.Dashboard{}, err
+	}
+	return ev, dash, nil
+}
+
+// eventError renders a templated 404 for a missing event and a templated 500
+// for anything else (no stack leaks).
+func (s *Server) eventError(w stdhttp.ResponseWriter, op string, err error) {
+	if errors.Is(err, sql.ErrNoRows) {
+		s.writeError(w, stdhttp.StatusNotFound, "Not found", msgEventNotFound)
+		return
+	}
+	s.logger.Error(op, "error", err)
+	s.internalError(w)
+}
+
+// eventClose is POST /admin/events/{id}/close (app/main.py:294-306): status
+// closed, every enabled code disabled (validity windows untouched), audit.
+// Repeat closes succeed and audit again, like Python.
+func (s *Server) eventClose(w stdhttp.ResponseWriter, r *stdhttp.Request) {
+	if s.store == nil {
+		s.internalError(w)
+		return
+	}
+	user, session, _ := adminUserSession(r)
+	if !s.checkAdminCSRF(w, r, session) {
+		return
+	}
+	id, ok := eventID(r)
+	if !ok {
+		s.writeError(w, stdhttp.StatusNotFound, "Not found", msgEventNotFound)
+		return
+	}
+	now := s.now()
+	err := s.store.Tx(r.Context(), func(tx *repo.Store) error {
+		ev, err := tx.GetEventByID(r.Context(), id)
+		if err != nil {
+			return err
+		}
+		ev.Status = "closed"
+		if err := tx.UpdateEvent(r.Context(), ev); err != nil {
+			return err
+		}
+		if _, err := tx.DisableAllCodes(r.Context(), id); err != nil {
+			return err
+		}
+		_, err = tx.AppendAudit(r.Context(), repo.AuditLog{
+			Timestamp: now, AdminUserID: &user.ID, EventID: &id, IPAddress: clientIP(r),
+			Action: "event_closed", Result: "success", MetadataJSON: "{}",
+		})
+		return err
+	})
+	if err != nil {
+		s.eventError(w, "close event", err)
+		return
+	}
+	stdhttp.Redirect(w, r, "/admin/events", stdhttp.StatusSeeOther)
+}
+
+// eventRotateCode is POST /admin/events/{id}/rotate-code
+// (app/main.py:274-291): validate the new code, disable the old rows
+// immediately (valid_until clamped to now), insert the new hash and audit.
+func (s *Server) eventRotateCode(w stdhttp.ResponseWriter, r *stdhttp.Request) {
+	if s.store == nil {
+		s.internalError(w)
+		return
+	}
+	user, session, _ := adminUserSession(r)
+	if !s.checkAdminCSRF(w, r, session) {
+		return
+	}
+	id, ok := eventID(r)
+	if !ok {
+		s.writeError(w, stdhttp.StatusNotFound, "Not found", msgEventNotFound)
+		return
+	}
+	code, ok := validateEventCode(r.PostFormValue("event_code"))
+	if !ok {
+		s.writeError(w, stdhttp.StatusBadRequest, "Bad request", msgEventCode)
+		return
+	}
+	now := s.now()
+	err := s.store.Tx(r.Context(), func(tx *repo.Store) error {
+		ev, err := tx.GetEventByID(r.Context(), id)
+		if err != nil {
+			return err
+		}
+		if ev.Status != "active" {
+			return errActiveEventMissing
+		}
+		if _, err := tx.DisableEnabledCodes(r.Context(), id, now); err != nil {
+			return err
+		}
+		if _, err := tx.CreateEventCode(r.Context(), repo.EventCode{
+			EventID: id, CodeHash: auth.Digest(code), ValidFrom: now, ValidUntil: ev.AttendanceClose,
+		}); err != nil {
+			return err
+		}
+		_, err = tx.AppendAudit(r.Context(), repo.AuditLog{
+			Timestamp: now, AdminUserID: &user.ID, EventID: &id, IPAddress: clientIP(r),
+			Action: "event_code_changed", Result: "success", MetadataJSON: "{}",
+		})
+		return err
+	})
+	switch {
+	case errors.Is(err, errActiveEventMissing):
+		s.writeError(w, stdhttp.StatusNotFound, "Not found", msgActiveEventMissing)
+		return
+	case err != nil:
+		s.eventError(w, "rotate event code", err)
+		return
+	}
+	stdhttp.Redirect(w, r, "/admin/events", stdhttp.StatusSeeOther)
+}
+
+// eventAssignAll is POST /admin/events/{id}/assign-all
+// (app/main.py:263-271): enroll every active student not already enrolled,
+// audit mode + added count. Duplicate-safe by the NOT IN predicate.
+func (s *Server) eventAssignAll(w stdhttp.ResponseWriter, r *stdhttp.Request) {
+	if s.store == nil {
+		s.internalError(w)
+		return
+	}
+	user, session, _ := adminUserSession(r)
+	if !s.checkAdminCSRF(w, r, session) {
+		return
+	}
+	id, ok := eventID(r)
+	if !ok {
+		s.writeError(w, stdhttp.StatusNotFound, "Not found", msgEventNotFound)
+		return
+	}
+	now := s.now()
+	err := s.store.Tx(r.Context(), func(tx *repo.Store) error {
+		if _, err := tx.GetEventByID(r.Context(), id); err != nil {
+			return err
+		}
+		added, err := tx.AssignAllActive(r.Context(), id)
+		if err != nil {
+			return err
+		}
+		_, err = tx.AppendAudit(r.Context(), repo.AuditLog{
+			Timestamp: now, AdminUserID: &user.ID, EventID: &id,
+			Action: "event_participants_assigned", Result: "success",
+			MetadataJSON: metadataAny(map[string]any{"mode": "all_active", "added": added}),
+		})
+		return err
+	})
+	if err != nil {
+		s.eventError(w, "assign all", err)
+		return
+	}
+	stdhttp.Redirect(w, r, "/admin/events", stdhttp.StatusSeeOther)
 }

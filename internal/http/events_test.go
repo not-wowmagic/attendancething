@@ -2,6 +2,7 @@ package http
 
 import (
 	"context"
+	"html"
 	stdhttp "net/http"
 	"net/http/httptest"
 	"net/url"
@@ -300,6 +301,219 @@ func TestEventRoutesDenyBelowEventAdminAndBadCSRF(t *testing.T) {
 	}
 }
 
+func TestEventDetailShowsScheduleCountsAndActions(t *testing.T) {
+	s, store := newAuthServer(t)
+	ev := seedDashboardAttendance(t, store)
+	cookie := seedAdminToken(t, store, "eventadmin", auth.RoleEventAdmin, eventAdminToken)
+	rec := adminGet(s, "/admin/events/"+itoa(ev.ID), cookie)
+	if rec.Code != 200 {
+		t.Fatalf("GET detail = %d, body %.300q", rec.Code, rec.Body.String())
+	}
+	body := rec.Body.String()
+	for _, want := range []string{
+		"Seed Event", "Schedule", "Attendance opens", "Dec 13, 2026 07:30:00 AM",
+		"Attendance closes", "Dec 13, 2026 09:00:00 AM", "Expected</dt><dd>2",
+		"Present</dt><dd>1", "Late</dt><dd>0", "Edit event",
+		`action="/admin/events/1/assign-all"`, `action="/admin/events/1/rotate-code"`,
+		`action="/admin/events/1/close"`, "Assign all active students", "Rotate code", "Close event",
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("detail missing %q", want)
+		}
+	}
+	// Missing/invalid events are templated 404s.
+	for _, path := range []string{"/admin/events/9999", "/admin/events/abc"} {
+		rec := adminGet(s, path, cookie)
+		if rec.Code != 404 || !strings.Contains(rec.Body.String(), msgEventNotFound) ||
+			!strings.Contains(rec.Body.String(), "<!doctype html>") {
+			t.Errorf("%s = %d %.200q, want templated 404", path, rec.Code, rec.Body.String())
+		}
+	}
+}
+
+func TestCloseEventDisablesCodesAndIsRepeatable(t *testing.T) {
+	s, store := newAuthServer(t)
+	ev, _ := seedPublicFixture(t, store, -30*time.Minute, time.Hour)
+	codes, err := store.ListEventCodes(context.Background(), ev.ID)
+	if err != nil || len(codes) != 1 {
+		t.Fatalf("codes = %v (err %v)", codes, err)
+	}
+	oldUntil := codes[0].ValidUntil
+	cookie := seedAdminToken(t, store, "eventadmin", auth.RoleEventAdmin, eventAdminToken)
+	for i := 0; i < 2; i++ {
+		rec := adminPost(s, "/admin/events/"+itoa(ev.ID)+"/close", cookie, url.Values{})
+		if rec.Code != 303 || rec.Header().Get("Location") != "/admin/events" {
+			t.Fatalf("close #%d = %d Location %q", i+1, rec.Code, rec.Header().Get("Location"))
+		}
+	}
+	closed, err := store.GetEventByID(context.Background(), ev.ID)
+	if err != nil || closed.Status != "closed" {
+		t.Fatalf("event after close = %+v (err %v)", closed, err)
+	}
+	codes, err = store.ListEventCodes(context.Background(), ev.ID)
+	if err != nil || len(codes) != 1 {
+		t.Fatalf("codes after close = %v (err %v)", codes, err)
+	}
+	if codes[0].Enabled {
+		t.Fatal("close must disable every enabled code")
+	}
+	if !codes[0].ValidUntil.Equal(oldUntil) {
+		t.Fatal("close must not clamp valid_until (Python only flips enabled)")
+	}
+	if rows := auditRows(t, store, "event_closed"); len(rows) != 2 {
+		t.Fatalf("close audits = %d, want 2 (Python audits every close)", len(rows))
+	}
+	if rec := adminPost(s, "/admin/events/9999/close", cookie, url.Values{}); rec.Code != 404 ||
+		!strings.Contains(rec.Body.String(), msgEventNotFound) {
+		t.Fatalf("close missing event = %d %.160q", rec.Code, rec.Body.String())
+	}
+}
+
+func TestRotateCodeInvalidatesOldCodeEndToEnd(t *testing.T) {
+	s, store := newAuthServer(t)
+	ev, _ := seedPublicFixture(t, store, -30*time.Minute, time.Hour)
+	ctx := context.Background()
+	// The old seed code works before rotation (Python-seeded storage).
+	sess, csrf := publicFlow(t, s, &ev)
+	if rec := postForm(s, "/attendance", validGabriel(csrf.Value), sess, csrf); rec.Code != 200 {
+		t.Fatalf("pre-rotate submit = %d %.200q", rec.Code, rec.Body.String())
+	}
+	cookie := seedAdminToken(t, store, "eventadmin", auth.RoleEventAdmin, eventAdminToken)
+	rec := adminPost(s, "/admin/events/"+itoa(ev.ID)+"/rotate-code", cookie,
+		url.Values{"event_code": {"654321"}})
+	if rec.Code != 303 {
+		t.Fatalf("rotate = %d %.200q", rec.Code, rec.Body.String())
+	}
+	codes, err := store.ListEventCodes(ctx, ev.ID)
+	if err != nil || len(codes) != 2 {
+		t.Fatalf("codes after rotate = %v (err %v)", codes, err)
+	}
+	if codes[0].Enabled || codes[0].CodeHash != auth.Digest(testEventCode) {
+		t.Fatalf("old code row = %+v, want disabled with its original digest", codes[0])
+	}
+	if !codes[0].ValidUntil.Equal(authTestNow) {
+		t.Fatalf("old valid_until = %v, want clamped to rotation time %v", codes[0].ValidUntil, authTestNow)
+	}
+	if !codes[1].Enabled || codes[1].CodeHash != auth.Digest("654321") ||
+		!codes[1].ValidFrom.Equal(authTestNow) || !codes[1].ValidUntil.Equal(ev.AttendanceClose) {
+		t.Fatalf("new code row = %+v", codes[1])
+	}
+	if rows := auditRows(t, store, "event_code_changed"); len(rows) != 1 || rows[0].Result != "success" {
+		t.Fatalf("rotate audit = %+v", rows)
+	}
+
+	// Same event, different student: the old code now fails, the new works.
+	anaOld := url.Values{
+		"first_name": {"Ana"}, "last_name": {"Cruz"}, "section": {"1-1"},
+		"attendance_pin": {testAnaPIN}, "event_code": {testEventCode},
+	}
+	sess, csrf = publicFlow(t, s, &ev)
+	anaOld.Set("csrf", csrf.Value)
+	rec = postForm(s, "/attendance", anaOld, sess, csrf)
+	if rec.Code != 400 || !strings.Contains(html.UnescapeString(rec.Body.String()), msgPinCodeInvalid) {
+		t.Fatalf("old code after rotate = %d %.200q, want generic 400", rec.Code, rec.Body.String())
+	}
+	if n := countAttendance(t, store, ev.ID); n != 1 {
+		t.Fatalf("attendance after old-code rejection = %d, want 1", n)
+	}
+	anaNew := url.Values{
+		"first_name": {"Ana"}, "last_name": {"Cruz"}, "section": {"1-1"},
+		"attendance_pin": {testAnaPIN}, "event_code": {"654321"},
+	}
+	sess, csrf = publicFlow(t, s, &ev)
+	anaNew.Set("csrf", csrf.Value)
+	rec = postForm(s, "/attendance", anaNew, sess, csrf)
+	if rec.Code != 200 || !strings.Contains(rec.Body.String(), "Ana Cruz") {
+		t.Fatalf("new code after rotate = %d %.200q", rec.Code, rec.Body.String())
+	}
+	if n := countAttendance(t, store, ev.ID); n != 2 {
+		t.Fatalf("attendance after new-code success = %d, want 2", n)
+	}
+}
+
+func TestRotateCodeValidationAndClosedEvent(t *testing.T) {
+	s, store := newAuthServer(t)
+	ev, _ := seedPublicFixture(t, store, -30*time.Minute, time.Hour)
+	cookie := seedAdminToken(t, store, "eventadmin", auth.RoleEventAdmin, eventAdminToken)
+	rec := adminPost(s, "/admin/events/"+itoa(ev.ID)+"/rotate-code", cookie,
+		url.Values{"event_code": {"123"}})
+	if rec.Code != 400 || !strings.Contains(rec.Body.String(), msgEventCode) {
+		t.Fatalf("short code rotate = %d %.160q", rec.Code, rec.Body.String())
+	}
+	if rec := adminPost(s, "/admin/events/"+itoa(ev.ID)+"/close", cookie, url.Values{}); rec.Code != 303 {
+		t.Fatalf("close = %d", rec.Code)
+	}
+	rec = adminPost(s, "/admin/events/"+itoa(ev.ID)+"/rotate-code", cookie,
+		url.Values{"event_code": {"654321"}})
+	if rec.Code != 404 || !strings.Contains(rec.Body.String(), msgActiveEventMissing) {
+		t.Fatalf("rotate closed event = %d %.160q", rec.Code, rec.Body.String())
+	}
+	if rec := adminPost(s, "/admin/events/9999/rotate-code", cookie,
+		url.Values{"event_code": {"654321"}}); rec.Code != 404 {
+		t.Fatalf("rotate missing event = %d", rec.Code)
+	}
+}
+
+func TestAssignAllExistingIsIdempotentAndAudited(t *testing.T) {
+	s, store := newAuthServer(t)
+	ev, _ := seedPublicFixture(t, store, -30*time.Minute, time.Hour) // Gabriel + Ana enrolled, Ben not
+	cookie := seedAdminToken(t, store, "eventadmin", auth.RoleEventAdmin, eventAdminToken)
+	for i := 0; i < 2; i++ {
+		rec := adminPost(s, "/admin/events/"+itoa(ev.ID)+"/assign-all", cookie, url.Values{})
+		if rec.Code != 303 {
+			t.Fatalf("assign-all #%d = %d", i+1, rec.Code)
+		}
+	}
+	ids, err := store.ListParticipantIDs(context.Background(), ev.ID)
+	if err != nil || len(ids) != 3 {
+		t.Fatalf("participants = %v (err %v), want 3", ids, err)
+	}
+	rows := auditRows(t, store, "event_participants_assigned")
+	if len(rows) != 2 {
+		t.Fatalf("assign audits = %d, want 2", len(rows))
+	}
+	// Newest first: second run added 0, first run added 1.
+	if rows[0].MetadataJSON != `{"added":0,"mode":"all_active"}` ||
+		rows[1].MetadataJSON != `{"added":1,"mode":"all_active"}` {
+		t.Fatalf("assign audit metadata = %q / %q", rows[0].MetadataJSON, rows[1].MetadataJSON)
+	}
+	for _, row := range rows {
+		if row.EventID == nil || *row.EventID != ev.ID || row.AdminUserID == nil {
+			t.Errorf("assign audit links = %+v", row)
+		}
+	}
+	if rec := adminPost(s, "/admin/events/9999/assign-all", cookie, url.Values{}); rec.Code != 404 {
+		t.Fatalf("assign-all missing event = %d", rec.Code)
+	}
+}
+
+func TestEventActionRoutesRoleAndCSRFGate(t *testing.T) {
+	s, store := newAuthServer(t)
+	ev, _ := seedPublicFixture(t, store, -30*time.Minute, time.Hour)
+	viewer := seedAdminToken(t, store, "viewer", auth.RoleViewer, "token-viewer")
+	staff := seedAdminToken(t, store, "staff", auth.RoleStaff, "token-staff")
+	paths := []string{
+		"/admin/events/" + itoa(ev.ID) + "/close",
+		"/admin/events/" + itoa(ev.ID) + "/rotate-code",
+		"/admin/events/" + itoa(ev.ID) + "/assign-all",
+	}
+	for _, cookie := range []*stdhttp.Cookie{viewer, staff} {
+		for _, path := range paths {
+			rec := adminPost(s, path, cookie, url.Values{"event_code": {"654321"}})
+			if rec.Code != 303 || rec.Header().Get("Location") != "/admin/login" {
+				t.Errorf("%s as %s = %d, want 303 login", path, cookie.Value, rec.Code)
+			}
+		}
+	}
+	cookie := seedAdminToken(t, store, "eventadmin", auth.RoleEventAdmin, eventAdminToken)
+	for _, path := range paths {
+		values := url.Values{"event_code": {"654321"}, "csrf": {"bogus"}}
+		rec := adminPost(s, path, cookie, values)
+		if rec.Code != 403 || !strings.Contains(rec.Body.String(), "Invalid CSRF token") {
+			t.Errorf("%s bad csrf = %d %.160q", path, rec.Code, rec.Body.String())
+		}
+	}
+}
 func TestCreateEventFailureRollsBackEveryWrite(t *testing.T) {
 	s, store, sqldb := newPublicServerDB(t)
 	cookie := seedAdminToken(t, store, "eventadmin", auth.RoleEventAdmin, eventAdminToken)
