@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	stdhttp "net/http"
-	"net/http/httptest"
 	"net/url"
 	"strings"
 	"testing"
@@ -36,10 +35,6 @@ func validGabriel(csrf string) url.Values {
 	}
 }
 
-func postAttendance(s *Server, path string, values url.Values, cookies ...*stdhttp.Cookie) *httptest.ResponseRecorder {
-	return postForm(s, path, values, cookies...)
-}
-
 func countAttendance(t *testing.T, store *repo.Store, evID int64) int {
 	t.Helper()
 	n, err := store.CountAttendanceByStatus(context.Background(), evID, "present")
@@ -57,7 +52,7 @@ func TestAttendanceHappyPresentAndUsedSession(t *testing.T) {
 	s, store := newAuthServer(t)
 	ev, students := seedPublicFixture(t, store, -30*time.Minute, time.Hour)
 	session, csrf := publicFlow(t, s, nil)
-	rec := postAttendance(s, "/attendance", validGabriel(csrf.Value), session, csrf)
+	rec := postForm(s, "/attendance", validGabriel(csrf.Value), session, csrf)
 	if rec.Code != 200 {
 		t.Fatalf("POST = %d %.300q", rec.Code, rec.Body.String())
 	}
@@ -104,7 +99,7 @@ func TestAttendanceHappyLate(t *testing.T) {
 	// late_after = open+40m = now-80m < now, so the status is late.
 	ev, students := seedPublicFixture(t, store, -2*time.Hour, time.Hour)
 	session, csrf := publicFlow(t, s, nil)
-	rec := postAttendance(s, "/attendance", validGabriel(csrf.Value), session, csrf)
+	rec := postForm(s, "/attendance", validGabriel(csrf.Value), session, csrf)
 	if rec.Code != 200 || !strings.Contains(rec.Body.String(), "LATE") {
 		t.Fatalf("late POST = %d %.300q", rec.Code, rec.Body.String())
 	}
@@ -122,7 +117,7 @@ func TestAttendanceBadCSRFAndNoEvent(t *testing.T) {
 	ev, _ := seedPublicFixture(t, store, -30*time.Minute, time.Hour)
 	session, csrf := publicFlow(t, s, nil)
 	values := validGabriel("bogus-token")
-	rec := postAttendance(s, "/attendance", values, session, csrf)
+	rec := postForm(s, "/attendance", values, session, csrf)
 	body := rec.Body.String()
 	if rec.Code != 400 || !strings.Contains(body, msgFormExpired) {
 		t.Fatalf("bad CSRF = %d %.300q", rec.Code, body)
@@ -145,7 +140,7 @@ func TestAttendanceBadCSRFAndNoEvent(t *testing.T) {
 
 	// No event today: 409, no cookies (Python app/main.py:128-129).
 	s, _ = newAuthServer(t)
-	rec = postAttendance(s, "/attendance", validGabriel("anything"))
+	rec = postForm(s, "/attendance", validGabriel("anything"))
 	if rec.Code != 409 || !strings.Contains(rec.Body.String(), msgNoEventToday) {
 		t.Fatalf("no-event POST = %d %.200q, want 409", rec.Code, rec.Body.String())
 	}
@@ -159,7 +154,7 @@ func TestAttendanceWindowRejections(t *testing.T) {
 	s, store := newAuthServer(t)
 	ev, _ := seedPublicFixture(t, store, 30*time.Minute, 3*time.Hour)
 	session, csrf := publicFlow(t, s, nil)
-	rec := postAttendance(s, "/attendance", validGabriel(csrf.Value), session, csrf)
+	rec := postForm(s, "/attendance", validGabriel(csrf.Value), session, csrf)
 	if rec.Code != 400 || !strings.Contains(rec.Body.String(), msgNotOpen) {
 		t.Fatalf("not-open POST = %d %.300q", rec.Code, rec.Body.String())
 	}
@@ -172,7 +167,7 @@ func TestAttendanceWindowRejections(t *testing.T) {
 	past := seedNamedEvent(t, store, "Past Event", -3*time.Hour, -time.Hour)
 	seedPublicFixtureStudentsOnly(t, store)
 	session, csrf = publicFlow(t, s, &past)
-	rec = postAttendance(s, fmt.Sprintf("/attendance?e=%d", past.ID), validGabriel(csrf.Value), session, csrf)
+	rec = postForm(s, fmt.Sprintf("/attendance?e=%d", past.ID), validGabriel(csrf.Value), session, csrf)
 	body := rec.Body.String()
 	if rec.Code != 400 || !strings.Contains(body, msgClosed) || strings.Contains(body, "<form") {
 		t.Fatalf("closed POST = %d %.300q, want 400 locked closed", rec.Code, body)
@@ -189,7 +184,7 @@ func TestAttendanceIdentityPaths(t *testing.T) {
 	values := validGabriel(csrf.Value)
 	values.Set("first_name", "Nobody")
 	values.Set("last_name", "Here")
-	rec := postAttendance(s, "/attendance", values, session, csrf)
+	rec := postForm(s, "/attendance", values, session, csrf)
 	body := rec.Body.String()
 	if rec.Code != 400 || !strings.Contains(body, "find a matching student") {
 		t.Fatalf("not-found = %d %.300q", rec.Code, body)
@@ -225,7 +220,7 @@ func TestAttendanceIdentityPaths(t *testing.T) {
 	values.Set("last_name", "Lee")
 	values.Set("section", "1-3")
 	values.Set("attendance_pin", "111111")
-	rec = postAttendance(s, "/attendance", values, session, csrf)
+	rec = postForm(s, "/attendance", values, session, csrf)
 	if rec.Code != 400 || !strings.Contains(rec.Body.String(), msgAmbiguous) && !strings.Contains(rec.Body.String(), "More than one student") {
 		t.Fatalf("ambiguous = %d %.300q", rec.Code, rec.Body.String())
 	}
@@ -241,9 +236,57 @@ func TestAttendanceIdentityPaths(t *testing.T) {
 	values.Set("first_name", "  gabriel ")
 	values.Set("last_name", "WONG")
 	values.Set("section", " 1-1 ")
-	rec = postAttendance(s, "/attendance", values, session, csrf)
+	rec = postForm(s, "/attendance", values, session, csrf)
 	if rec.Code != 200 {
 		t.Fatalf("trim/case identity = %d %.300q, want success", rec.Code, rec.Body.String())
+	}
+}
+
+// TestAttendanceUnicodeIdentity proves the real behaviour of Go's EqualFold
+// matching against non-ASCII names (§4-42 asks for an honest Unicode test).
+// Python matched with SQLite's LIKE-based ILIKE, whose case folding is ASCII
+// only, so "JOSÉ" never matched "josé" there; Go's EqualFold does fold é/É.
+// The stored bytes are identical in both (Python stored them, Go never
+// rewrites them); only the comparison is wider. Divergence D20.
+func TestAttendanceUnicodeIdentity(t *testing.T) {
+	s, store := newAuthServer(t)
+	ev, _ := seedPublicFixture(t, store, -30*time.Minute, time.Hour)
+	ctx := context.Background()
+	stored, err := store.CreateStudent(ctx, repo.Student{
+		StudentNumber: "2026000077", FirstName: "JOSÉ", LastName: "Ñuble",
+		Program: "BSIT", YearLevel: "1", Section: "1-4",
+		AttendancePINHash: auth.Digest("unused"), Status: "active",
+		CreatedAt: authTestNow, UpdatedAt: authTestNow,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.AddParticipant(ctx, ev.ID, stored); err != nil {
+		t.Fatal(err)
+	}
+	hash, err := auth.HashPassword("246810")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.SetStudentPINHash(ctx, stored, hash); err != nil {
+		t.Fatal(err)
+	}
+	session, csrf := publicFlow(t, s, nil)
+	values := url.Values{
+		"first_name": {"josé"}, "last_name": {"ñuble"}, "section": {"1-4"},
+		"csrf": {csrf.Value}, "attendance_pin": {"246810"}, "event_code": {testEventCode},
+	}
+	rec := postForm(s, "/attendance", values, session, csrf)
+	if rec.Code != 200 || !strings.Contains(rec.Body.String(), "Attendance recorded") {
+		t.Fatalf("unicode identity = %d %.300q, want success (EqualFold folds é/É and ñ/Ñ)", rec.Code, rec.Body.String())
+	}
+	// A different letter is still a different student: no over-folding.
+	session2, csrf2 := publicFlow(t, s, nil)
+	values.Set("csrf", csrf2.Value)
+	values.Set("first_name", "jose") // plain e, not é
+	rec = postForm(s, "/attendance", values, session2, csrf2)
+	if rec.Code != 400 || !strings.Contains(strings.ReplaceAll(rec.Body.String(), "&#39;", "'"), msgStudentNotFound) {
+		t.Fatalf("ascii lookalike = %d %.300q, want student-not-found", rec.Code, rec.Body.String())
 	}
 }
 
@@ -257,7 +300,7 @@ func TestAttendanceNotEligibleDuplicateDeviceUsed(t *testing.T) {
 		"first_name": {"Ben"}, "last_name": {"Torres"}, "section": {"1-2"},
 		"csrf": {csrf.Value}, "attendance_pin": {testBenPIN}, "event_code": {testEventCode},
 	}
-	rec := postAttendance(s, "/attendance", values, session, csrf)
+	rec := postForm(s, "/attendance", values, session, csrf)
 	if rec.Code != 400 || !strings.Contains(rec.Body.String(), msgNotEligible) {
 		t.Fatalf("not-eligible = %d %.300q", rec.Code, rec.Body.String())
 	}
@@ -266,14 +309,14 @@ func TestAttendanceNotEligibleDuplicateDeviceUsed(t *testing.T) {
 	}
 
 	// Gabriel succeeds, then the used session is device-locked for Ana.
-	if rec := postAttendance(s, "/attendance", validGabriel(csrf.Value), session, csrf); rec.Code != 200 {
+	if rec := postForm(s, "/attendance", validGabriel(csrf.Value), session, csrf); rec.Code != 200 {
 		t.Fatalf("gabriel = %d", rec.Code)
 	}
 	values = url.Values{
 		"first_name": {"Ana"}, "last_name": {"Cruz"}, "section": {"1-1"},
 		"csrf": {csrf.Value}, "attendance_pin": {testAnaPIN}, "event_code": {testEventCode},
 	}
-	rec = postAttendance(s, "/attendance", values, session, csrf)
+	rec = postForm(s, "/attendance", values, session, csrf)
 	body := rec.Body.String()
 	if rec.Code != 400 || !strings.Contains(body, msgDeviceSubmitted) || strings.Contains(body, "<form") {
 		t.Fatalf("device-used = %d %.300q, want 400 locked", rec.Code, body)
@@ -287,7 +330,7 @@ func TestAttendanceNotEligibleDuplicateDeviceUsed(t *testing.T) {
 
 	// Fresh session, same student: sequential duplicate path.
 	session2, csrf2 := publicFlow(t, s, nil)
-	rec = postAttendance(s, "/attendance", validGabriel(csrf2.Value), session2, csrf2)
+	rec = postForm(s, "/attendance", validGabriel(csrf2.Value), session2, csrf2)
 	body = rec.Body.String()
 	if rec.Code != 400 || !strings.Contains(body, msgDuplicate) || strings.Contains(body, "<form") {
 		t.Fatalf("duplicate = %d %.300q, want 400 locked duplicate", rec.Code, body)
@@ -308,11 +351,11 @@ func TestAttendanceRateLimitedAfterFiveFailures(t *testing.T) {
 	values.Set("first_name", "Nobody")
 	values.Set("last_name", "Here")
 	for i := 1; i <= 5; i++ {
-		if rec := postAttendance(s, "/attendance", values, session, csrf); rec.Code != 400 {
+		if rec := postForm(s, "/attendance", values, session, csrf); rec.Code != 400 {
 			t.Fatalf("failure %d = %d, want 400", i, rec.Code)
 		}
 	}
-	rec := postAttendance(s, "/attendance", values, session, csrf)
+	rec := postForm(s, "/attendance", values, session, csrf)
 	if rec.Code != 429 || rec.Header().Get("Retry-After") != "600" || !strings.Contains(rec.Body.String(), msgRateLimited) {
 		t.Fatalf("6th = %d Retry-After %q %.200q, want 429+600", rec.Code, rec.Header().Get("Retry-After"), rec.Body.String())
 	}

@@ -39,7 +39,7 @@ func (e *matrixEnv) post() *httptest.ResponseRecorder {
 	if path == "" {
 		path = "/attendance"
 	}
-	return postAttendance(e.server, path, values, e.session)
+	return postForm(e.server, path, values, e.session)
 }
 
 type matrixWant struct {
@@ -118,7 +118,7 @@ func TestSecurityRegressionMatrix(t *testing.T) {
 			apply: func(e *matrixEnv) {
 				session, csrf := publicFlow(e.t, e.server, nil)
 				values := validGabriel(csrf.Value)
-				if rec := postAttendance(e.server, "/attendance", values, session, csrf); rec.Code != 200 {
+				if rec := postForm(e.server, "/attendance", values, session, csrf); rec.Code != 200 {
 					e.t.Fatalf("setup submit = %d %.200q", rec.Code, rec.Body.String())
 				}
 				// The env's session is a second device that is already used.
@@ -135,7 +135,7 @@ func TestSecurityRegressionMatrix(t *testing.T) {
 					values := validGabriel(csrf.Value)
 					values.Set("first_name", "Nobody")
 					values.Set("last_name", "Here")
-					if rec := postAttendance(e.server, "/attendance", values, session, csrf); rec.Code != 400 {
+					if rec := postForm(e.server, "/attendance", values, session, csrf); rec.Code != 400 {
 						e.t.Fatalf("setup failure %d = %d", i+1, rec.Code)
 					}
 				}
@@ -189,7 +189,7 @@ func TestSecurityRegressionMatrix(t *testing.T) {
 		if fresh.Used {
 			t.Fatal("fresh session minted for an expired cookie must be unused")
 		}
-		post := postAttendance(s, "/attendance", validGabriel("made-up-csrf"), stale)
+		post := postForm(s, "/attendance", validGabriel("made-up-csrf"), stale)
 		if post.Code != 400 || !strings.Contains(post.Body.String(), msgFormExpired) {
 			t.Fatalf("stale-session POST = %d %.200q, want form-expired refusal", post.Code, post.Body.String())
 		}

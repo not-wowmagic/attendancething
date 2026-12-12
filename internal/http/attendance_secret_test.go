@@ -22,7 +22,7 @@ func postAs(t *testing.T, s *Server, ident map[string]string, pin, code string) 
 	for k, v := range ident {
 		values.Set(k, v)
 	}
-	rec := postAttendance(s, "/attendance", values, session, csrf)
+	rec := postForm(s, "/attendance", values, session, csrf)
 	return rec.Code, rec.Body.String()
 }
 
@@ -213,7 +213,7 @@ func TestAttendancePINTimingNote(t *testing.T) {
 			values.Set(k, v)
 		}
 		start := time.Now()
-		postAttendance(s, "/attendance", values, session, csrf)
+		postForm(s, "/attendance", values, session, csrf)
 		return time.Since(start)
 	}
 	// Rate limiter allows only 5 failures per 10 minutes: stay under it.

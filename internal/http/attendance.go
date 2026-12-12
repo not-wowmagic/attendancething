@@ -267,10 +267,16 @@ func (s *Server) getOrCreatePublicSession(ctx context.Context, event *repo.Event
 // Python's attributes (app/main.py:116-117): HttpOnly, SameSite=Strict,
 // Path=/, Secure from ATTENDANCE_SECURE_COOKIES, Max-Age=86400.
 func (s *Server) setPublicCookies(w stdhttp.ResponseWriter, token, csrf string) {
-	maxAge := int(auth.PublicSessionLifetime / time.Second)
+	s.setCookiePair(w, publicSessionCookieName, token, publicCSRFCookieName, csrf,
+		int(auth.PublicSessionLifetime/time.Second))
+}
+
+// setCookiePair writes the session+CSRF cookie pair shared by the admin and
+// public flows (Python sets both with identical attributes per flow).
+func (s *Server) setCookiePair(w stdhttp.ResponseWriter, sessionName, token, csrfName, csrf string, maxAge int) {
 	for _, c := range []stdhttp.Cookie{
-		{Name: publicSessionCookieName, Value: token},
-		{Name: publicCSRFCookieName, Value: csrf},
+		{Name: sessionName, Value: token},
+		{Name: csrfName, Value: csrf},
 	} {
 		c.Path = "/"
 		c.MaxAge = maxAge
@@ -308,7 +314,7 @@ func resolveCurrentEvent(events []repo.Event, pin string, now time.Time) *repo.E
 	for i := range events {
 		ev := &events[i]
 		switch {
-		case !now.Before(ev.AttendanceOpen) && !now.After(ev.AttendanceClose):
+		case ev.IsOpenAt(now):
 			if open == nil || ev.AttendanceOpen.After(open.AttendanceOpen) ||
 				(ev.AttendanceOpen.Equal(open.AttendanceOpen) && ev.ID > open.ID) {
 				open = ev
@@ -372,16 +378,16 @@ func (s *Server) auditAttendance(ctx context.Context, action, result string, eve
 // attempt plus an attendance_invalid_attempt/rejected audit (§9-defined
 // reasons) and returns the generic message; ok=false means the caller must
 // render msgPinCodeInvalid.
-func (s *Server) verifyStudentPIN(ctx context.Context, event *repo.Event, session repo.AttendanceSession, student repo.Student, identity, ip string, now time.Time, pin string) (string, bool) {
+func (s *Server) verifyStudentPIN(ctx context.Context, event *repo.Event, session repo.AttendanceSession, student repo.Student, identity, ip string, now time.Time, pin string) bool {
 	if !pinPattern.MatchString(pin) {
 		s.recordFailure(ctx, event, session, identity, ip, now, "pin_format_invalid")
-		return msgPinCodeInvalid, false
+		return false
 	}
 	if !auth.VerifyPassword(student.AttendancePINHash, pin) {
 		s.recordFailure(ctx, event, session, identity, ip, now, "pin_invalid")
-		return msgPinCodeInvalid, false
+		return false
 	}
-	return "", true
+	return true
 }
 
 // verifyEventCode accepts a code matching any enabled event_codes row for
@@ -547,13 +553,13 @@ func (s *Server) attendanceSubmit(w stdhttp.ResponseWriter, r *stdhttp.Request) 
 	}
 	student := matched[0]
 
-	// 6. PIN (item 43, new enforcement over Python). Format first (generic
-	// message, failure recorded, no KDF spend), then argon2 PHC verify
-	// against the stored hash. Only a unique identity match reaches the
-	// verify, so not-found/ambiguous paths never pay the KDF (they record
-	// a failure and are rate-limited anyway; timing note in the ledger).
-	if msg, ok := s.verifyStudentPIN(ctx, event, session, student, identity, ip, now, r.PostFormValue("attendance_pin")); !ok {
-		renderError(stdhttp.StatusBadRequest, msg, false, 0)
+	// 6. PIN (item 43, new enforcement over Python). Format first (no KDF
+	// spend), then argon2 PHC verify against the stored hash. Only a unique
+	// identity match reaches the verify, so not-found/ambiguous paths never
+	// pay the KDF (they record a failure and are rate-limited anyway; timing
+	// note in the ledger). Every failure takes the one generic message.
+	if !s.verifyStudentPIN(ctx, event, session, student, identity, ip, now, r.PostFormValue("attendance_pin")) {
+		renderError(stdhttp.StatusBadRequest, msgPinCodeInvalid, false, 0)
 		return
 	}
 	// 7. Event code (item 44, new enforcement over Python).
@@ -618,11 +624,9 @@ func (s *Server) attendanceSubmit(w stdhttp.ResponseWriter, r *stdhttp.Request) 
 	}
 	s.auditAttendance(ctx, "attendance_submitted", "success", event.ID, &student.ID, &session.ID, ip,
 		metadataJSON(map[string]string{"status": status}))
-	att, err := s.store.GetAttendance(ctx, event.ID, student.ID)
-	if err != nil {
-		s.logger.Error("reload attendance", "error", err)
-		s.internalError(w)
-		return
-	}
-	s.renderResult(ctx, w, stdhttp.StatusOK, event, att)
+	// The result page needs only the values just written, so no re-read.
+	s.renderResult(ctx, w, stdhttp.StatusOK, event, repo.Attendance{
+		EventID: event.ID, StudentID: student.ID, TimeIn: now, Status: status,
+		Method: "automatic", SessionID: &session.ID,
+	})
 }

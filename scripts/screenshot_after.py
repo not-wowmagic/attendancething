@@ -12,6 +12,8 @@ Captures, per viewport, against the built Go binary:
                        Wong row the before set uses), giving the result page.
 - ``public-locked``    GET / on a fresh upcoming-window seed: the locked
                        "not open yet" state.
+- ``public-used``      GET / with the seed's already-used device cookies on
+                       a used_session seed: the prior result page.
 
 Each state gets its own server + seed DB: the public check-in consumes the
 device session, so a shared DB would turn the later captures into
@@ -134,28 +136,54 @@ def capture_locked(base_url: str, out_dir: Path, width: int, browser) -> Path:
         page.close()
 
 
-# (seed window, capture function) per state that needs its own server.
+def capture_used(base_url: str, out_dir: Path, width: int, browser) -> Path:
+    """The used-device result page, via the seed's synthetic session cookies
+    (build_seed_db(with_used_session=True): token "seed-session-token",
+    csrf "seed-csrf-token", attendance already recorded for Ana)."""
+    page = browser.new_page(viewport=VIEWPORTS[width])
+    try:
+        page.context.add_cookies([
+            {"name": "attendance_session", "value": "seed-session-token", "url": base_url},
+            {"name": "attendance_csrf", "value": "seed-csrf-token", "url": base_url},
+        ])
+        page.goto(f"{base_url}/")
+        page.get_by_text("Attendance recorded").wait_for()
+        shot = out_dir / f"public-used-{width}.png"
+        page.screenshot(path=str(shot))
+        assert page.locator('form[action="/attendance"]').count() == 0
+        return shot
+    finally:
+        page.close()
+
+
+# (seed window, capture function, seed kwargs) per state that needs its own server.
 STATES = [
-    ("open", capture_public),
-    ("upcoming", capture_locked),
+    ("open", capture_public, {}),
+    ("upcoming", capture_locked, {}),
+    ("open", capture_used, {"with_used_session": True}),
 ]
 
 
-def run_one_width(width: int, port: int, out_dir: Path, browser, binary: Path) -> list[Path]:
+def with_fresh_server(window, port: int, binary: Path, capture, seed_kwargs=None):
+    """Run `capture(base_url)` against a fresh seed DB + server for `window`.
+
+    Returns the capture's list of written paths. A fresh DB per state is
+    required: a public check-in consumes the device session (§9-4 in the
+    ledger).
+    """
     from tests.seed_copy import build_seed_db
 
-    written: list[Path] = []
-    # Login first on a plain open-window DB (no submission side effects).
     with tempfile.TemporaryDirectory(prefix="screenshot-go-seed-",
                                      ignore_cleanup_errors=True) as tmp:
-        db_path = build_seed_db(Path(tmp) / "seed.db")
+        db_path = build_seed_db(Path(tmp) / "seed.db", event_window=window, **(seed_kwargs or {}))
         proc = subprocess.Popen(
             [str(binary), "serve", "--host", "127.0.0.1", "--port", str(port),
              "--db", str(db_path)],
             cwd=str(ROOT), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         try:
             wait_for_health(port, proc)
-            written.append(capture_login(f"http://127.0.0.1:{port}", out_dir, width, browser))
+            result = capture(f"http://127.0.0.1:{port}")
+            return result if isinstance(result, list) else [result]
         finally:
             proc.terminate()
             try:
@@ -163,24 +191,16 @@ def run_one_width(width: int, port: int, out_dir: Path, browser, binary: Path) -
             except subprocess.TimeoutExpired:
                 proc.kill()
 
-    for window, capture in STATES:
-        with tempfile.TemporaryDirectory(prefix="screenshot-go-seed-",
-                                         ignore_cleanup_errors=True) as tmp:
-            db_path = build_seed_db(Path(tmp) / "seed.db", event_window=window)
-            proc = subprocess.Popen(
-                [str(binary), "serve", "--host", "127.0.0.1", "--port", str(port),
-                 "--db", str(db_path)],
-                cwd=str(ROOT), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-            try:
-                wait_for_health(port, proc)
-                result = capture(f"http://127.0.0.1:{port}", out_dir, width, browser)
-                written.extend(result if isinstance(result, list) else [result])
-            finally:
-                proc.terminate()
-                try:
-                    proc.wait(timeout=10)
-                except subprocess.TimeoutExpired:
-                    proc.kill()
+
+def run_one_width(width: int, port: int, out_dir: Path, browser, binary: Path) -> list[Path]:
+    written: list[Path] = []
+    # Login first on a plain open-window DB (no submission side effects).
+    written.extend(with_fresh_server(
+        "open", port, binary, lambda base: capture_login(base, out_dir, width, browser)))
+    for window, capture, seed_kwargs in STATES:
+        written.extend(with_fresh_server(
+            window, port, binary,
+            lambda base, c=capture: c(base, out_dir, width, browser), seed_kwargs))
     return written
 
 

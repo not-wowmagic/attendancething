@@ -2,7 +2,6 @@ package repo_test
 
 import (
 	"context"
-	"database/sql"
 	"errors"
 	"testing"
 	"time"
@@ -44,19 +43,12 @@ func TestEventCRUDCurrentAndWindows(t *testing.T) {
 	if got.EventDate.Format(db.DateLayout) != "2026-12-13" {
 		t.Fatalf("event_date = %v", got.EventDate)
 	}
-	cur, err := s.CurrentEvent(ctx, "2026-12-13")
-	if err != nil || cur.ID != id {
-		t.Fatalf("current = %+v, %v", cur, err)
+	// IsOpenAt is the shared window predicate (inclusive both ends).
+	if !got.IsOpenAt(day.Add(8 * time.Hour)) {
+		t.Fatal("IsOpenAt must be true inside the window")
 	}
-	if _, err := s.CurrentEvent(ctx, "2026-12-14"); !errors.Is(err, sql.ErrNoRows) {
-		t.Fatalf("other-day err = %v, want ErrNoRows", err)
-	}
-	got.Status = "closed"
-	if err := s.UpdateEvent(ctx, got); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := s.CurrentEvent(ctx, "2026-12-13"); !errors.Is(err, sql.ErrNoRows) {
-		t.Fatalf("closed current err = %v", err)
+	if got.IsOpenAt(day.Add(6*time.Hour+59*time.Minute)) || got.IsOpenAt(day.Add(10*time.Hour+time.Second)) {
+		t.Fatal("IsOpenAt must be false outside the window")
 	}
 	if err := s.DeleteEvent(ctx, id); err != nil {
 		t.Fatal(err)

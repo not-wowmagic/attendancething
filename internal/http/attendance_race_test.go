@@ -35,7 +35,7 @@ func TestAttendanceDuplicateRaceUniqueViolation(t *testing.T) {
 	}
 	session, csrf := publicFlow(t, s, nil)
 	before := len(auditRows(t, store, "attendance_submitted"))
-	rec := postAttendance(s, "/attendance", validGabriel(csrf.Value), session, csrf)
+	rec := postForm(s, "/attendance", validGabriel(csrf.Value), session, csrf)
 	if rec.Code != 400 || !strings.Contains(rec.Body.String(), msgDuplicate) {
 		t.Fatalf("race duplicate = %d %.300q, want 400 duplicate", rec.Code, rec.Body.String())
 	}
@@ -79,7 +79,7 @@ func TestAttendanceConcurrentSameStudent(t *testing.T) {
 		go func(a attempt) {
 			defer wg.Done()
 			<-start
-			rec := postAttendance(s, "/attendance", validGabriel(a.csrf.Value), a.session, a.csrf)
+			rec := postForm(s, "/attendance", validGabriel(a.csrf.Value), a.session, a.csrf)
 			results <- result{rec.Code, rec.Body.String()}
 		}(a)
 	}
@@ -126,7 +126,7 @@ func TestAttendanceOverrideAllowsExactlyOneMoreAttempt(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Override consumed by one successful submission from that device.
-	rec := postAttendance(s, "/attendance", validGabriel("seed-csrf-token"), cookie, csrfCookie)
+	rec := postForm(s, "/attendance", validGabriel("seed-csrf-token"), cookie, csrfCookie)
 	if rec.Code != 200 || !strings.Contains(rec.Body.String(), "Attendance recorded") {
 		t.Fatalf("override submit = %d %.300q", rec.Code, rec.Body.String())
 	}
@@ -149,7 +149,7 @@ func TestAttendanceOverrideAllowsExactlyOneMoreAttempt(t *testing.T) {
 		"first_name": {"Ben"}, "last_name": {"Torres"}, "section": {"1-2"},
 		"csrf": {"seed-csrf-token"}, "attendance_pin": {testBenPIN}, "event_code": {testEventCode},
 	}
-	rec = postAttendance(s, "/attendance", values, cookie, csrfCookie)
+	rec = postForm(s, "/attendance", values, cookie, csrfCookie)
 	if rec.Code != 400 || !strings.Contains(rec.Body.String(), msgDeviceSubmitted) {
 		t.Fatalf("post-override attempt = %d %.300q, want device locked", rec.Code, rec.Body.String())
 	}
@@ -172,7 +172,7 @@ func TestAttendanceOverrideDoesNotBypassChecks(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Pinned to the closed event (an unpinned POST resolves no event).
-	rec := postAttendance(s, fmt.Sprintf("/attendance?e=%d", ev.ID),
+	rec := postForm(s, fmt.Sprintf("/attendance?e=%d", ev.ID),
 		validGabriel("seed-csrf-token"), cookie, csrfCookie)
 	if rec.Code != 400 || !strings.Contains(rec.Body.String(), msgClosed) {
 		t.Fatalf("override + closed = %d %.300q, want closed refusal", rec.Code, rec.Body.String())
@@ -191,7 +191,7 @@ func TestAttendanceOverrideDoesNotBypassChecks(t *testing.T) {
 	}
 	values := validGabriel("seed-csrf-token")
 	values.Set("attendance_pin", "999999")
-	rec = postAttendance(s, "/attendance", values, cookie, csrfCookie)
+	rec = postForm(s, "/attendance", values, cookie, csrfCookie)
 	if rec.Code != 400 || !strings.Contains(htmlUnescape(rec.Body.String()), msgPinCodeInvalid) {
 		t.Fatalf("override + wrong pin = %d %.300q, want generic refusal", rec.Code, rec.Body.String())
 	}
@@ -214,7 +214,7 @@ func TestAttendanceRateLimitBoundaryAndWindowSlide(t *testing.T) {
 	values.Set("first_name", "Nobody")
 	values.Set("last_name", "Here")
 	at := func() int {
-		return postAttendance(s, "/attendance", values, session, csrf).Code
+		return postForm(s, "/attendance", values, session, csrf).Code
 	}
 	for i := 1; i <= 4; i++ {
 		if code := at(); code != 400 {
@@ -249,11 +249,11 @@ func TestAttendanceRateLimitBoundaryAndWindowSlide(t *testing.T) {
 	values2.Set("first_name", "Nobody")
 	values2.Set("last_name", "Here")
 	for i := 1; i <= 5; i++ {
-		if code := postAttendance(s, "/attendance", values2, session2, csrf2).Code; code != 400 {
+		if code := postForm(s, "/attendance", values2, session2, csrf2).Code; code != 400 {
 			t.Fatalf("second-window attempt %d = %d, want 400", i, code)
 		}
 	}
-	if code := postAttendance(s, "/attendance", values2, session2, csrf2).Code; code != 429 {
+	if code := postForm(s, "/attendance", values2, session2, csrf2).Code; code != 429 {
 		t.Fatalf("second-window 6th = %d, want 429", code)
 	}
 	if n := countAttendance(t, store, ev.ID); n != 0 {
@@ -271,7 +271,7 @@ func TestAttendanceRateLimitSharedByIP(t *testing.T) {
 	values.Set("first_name", "Nobody")
 	values.Set("last_name", "Here")
 	for i := 0; i < 5; i++ {
-		postAttendance(s, "/attendance", values, session, csrf)
+		postForm(s, "/attendance", values, session, csrf)
 	}
 	// Different person, different device session, same IP (httptest default).
 	session2, csrf2 := publicFlow(t, s, nil)
@@ -279,7 +279,7 @@ func TestAttendanceRateLimitSharedByIP(t *testing.T) {
 		"first_name": {"Ghost"}, "last_name": {"Person"}, "section": {"9-9"},
 		"csrf": {csrf2.Value}, "attendance_pin": {"111111"}, "event_code": {testEventCode},
 	}
-	if rec := postAttendance(s, "/attendance", other, session2, csrf2); rec.Code != 429 {
+	if rec := postForm(s, "/attendance", other, session2, csrf2); rec.Code != 429 {
 		t.Fatalf("same-IP other identity = %d, want 429", rec.Code)
 	}
 }

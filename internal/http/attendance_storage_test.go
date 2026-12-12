@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -153,7 +154,7 @@ func TestPythonStoredPINAndCodeVerifyAfterMigration(t *testing.T) {
 
 	// 3. The whole public flow works end to end on the migrated Python DB.
 	rec := getPublic(s, "/")
-	if rec.Code != 200 || !contains(rec.Body.String(), "Seed Event") {
+	if rec.Code != 200 || !strings.Contains(rec.Body.String(), "Seed Event") {
 		t.Fatalf("GET / on fixture = %d %.300q", rec.Code, rec.Body.String())
 	}
 	session, csrf := publicCookies(t, rec)
@@ -162,16 +163,14 @@ func TestPythonStoredPINAndCodeVerifyAfterMigration(t *testing.T) {
 		"csrf": {csrf.Value}, "attendance_pin": {fixtureGabrielPIN},
 		"event_code": {fixtureEventCode},
 	}
-	post := postAttendance(s, "/attendance", values, session, csrf)
-	if post.Code != 200 || !contains(post.Body.String(), "Attendance recorded") {
+	post := postForm(s, "/attendance", values, session, csrf)
+	if post.Code != 200 || !strings.Contains(post.Body.String(), "Attendance recorded") {
 		t.Fatalf("POST on fixture = %d %.300q", post.Code, post.Body.String())
 	}
 	if _, err := store.GetAttendance(ctx, ev.ID, gabriel.ID); err != nil {
 		t.Fatalf("attendance not recorded on migrated Python DB: %v", err)
 	}
 }
-
-func contains(s, sub string) bool { return bytes.Contains([]byte(s), []byte(sub)) }
 
 // TestDisabledPythonCodeNoLongerVerifies: rotation invalidation is a data
 // behavior (disabled row), proven at the handler against a migrated DB.
