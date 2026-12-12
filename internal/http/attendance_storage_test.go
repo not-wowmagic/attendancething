@@ -89,7 +89,7 @@ func fixtureServer(t *testing.T, sqldb *sql.DB, store *repo.Store) *Server {
 		t.Fatal(err)
 	}
 	s := New(config.Config{Location: loc}, web.StaticFS(), tmpl, loginTmpl, attTmpl, resultTmpl,
-		slog.New(slog.NewTextHandler(&bytes.Buffer{}, nil)), store)
+		testAdminTemplates(t), slog.New(slog.NewTextHandler(&bytes.Buffer{}, nil)), store)
 	s.now = time.Now // the fixture's window is relative to real "now"
 	return s
 }

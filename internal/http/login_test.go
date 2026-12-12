@@ -455,7 +455,7 @@ func serverForDB(t *testing.T, sqldb *sql.DB) (*Server, *repo.Store) {
 	}
 	store := repo.New(sqldb)
 	s := New(config.Config{Location: time.UTC}, web.StaticFS(), tmpl, loginTmpl, attTmpl, resultTmpl,
-		slog.New(slog.NewTextHandler(&bytes.Buffer{}, nil)), store)
+		testAdminTemplates(t), slog.New(slog.NewTextHandler(&bytes.Buffer{}, nil)), store)
 	s.now = func() time.Time { return authTestNow }
 	return s, store
 }
