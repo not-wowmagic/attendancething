@@ -142,6 +142,65 @@ func TestFailingMigrationRollsBack(t *testing.T) {
 	}
 }
 
+func TestPendingBeforeAndAfterApply(t *testing.T) {
+	sqldb, _ := openTemp(t)
+	migs, err := migrate.DefaultMigrations()
+	if err != nil {
+		t.Fatal(err)
+	}
+	pending, err := migrate.Pending(sqldb, migs)
+	if err != nil || len(pending) != 1 {
+		t.Fatalf("pending before = %v, %v, want 1", pending, err)
+	}
+	if err := migrate.Apply(sqldb); err != nil {
+		t.Fatal(err)
+	}
+	pending, err = migrate.Pending(sqldb, migs)
+	if err != nil || len(pending) != 0 {
+		t.Fatalf("pending after = %v, %v, want 0", pending, err)
+	}
+}
+
+func TestApplyMigrationsValidation(t *testing.T) {
+	sqldb, _ := openTemp(t)
+	if err := migrate.ApplyMigrations(sqldb, nil); err == nil {
+		t.Fatal("empty migration list should error")
+	}
+	bad := []migrate.Migration{{Version: 2, Name: "skip", SQL: "SELECT 1"}}
+	if err := migrate.ApplyMigrations(sqldb, bad); err == nil {
+		t.Fatal("non-contiguous versions should error")
+	}
+}
+
+func TestApplySecondGoodMigration(t *testing.T) {
+	sqldb, _ := openTemp(t)
+	migs, err := migrate.DefaultMigrations()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := migrate.ApplyMigrations(sqldb, migs); err != nil {
+		t.Fatal(err)
+	}
+	v2 := migrate.Migration{Version: 2, Name: "extra", SQL: "CREATE TABLE extra (id INTEGER PRIMARY KEY);"}
+	if err := migrate.ApplyMigrations(sqldb, append(migs, v2)); err != nil {
+		t.Fatal(err)
+	}
+	v, found, err := migrate.Version(sqldb)
+	if err != nil || !found || v != 2 {
+		t.Fatalf("Version = %d found=%v err=%v, want 2,true,nil", v, found, err)
+	}
+}
+
+func TestEmptySchemaVersionTableIsNotFound(t *testing.T) {
+	sqldb, _ := openTemp(t)
+	if _, err := sqldb.Exec("CREATE TABLE schema_version (version INTEGER PRIMARY KEY, name TEXT NOT NULL, applied_at TEXT NOT NULL)"); err != nil {
+		t.Fatal(err)
+	}
+	if _, found, err := migrate.Version(sqldb); err != nil || found {
+		t.Fatalf("empty schema_version: found=%v err=%v, want false,nil", found, err)
+	}
+}
+
 func TestPartialBaselineRefused(t *testing.T) {
 	sqldb, _ := openTemp(t)
 	if _, err := sqldb.Exec("CREATE TABLE students (id INTEGER PRIMARY KEY)"); err != nil {

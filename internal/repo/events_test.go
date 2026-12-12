@@ -63,6 +63,45 @@ func TestEventCRUDCurrentAndWindows(t *testing.T) {
 	}
 }
 
+func TestEventCreatedByRoundTrip(t *testing.T) {
+	s, _ := newStore(t)
+	ctx := context.Background()
+	adminID, err := s.CreateAdminUser(ctx, repo.AdminUser{
+		Username: "admin", PasswordHash: "h", FullName: "A", Role: "super_admin",
+		Active: true, CreatedAt: testNow,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ev := sampleEvent("WithCreator", time.Date(2026, 12, 13, 0, 0, 0, 0, time.UTC))
+	ev.CreatedBy = &adminID
+	id, err := s.CreateEvent(ctx, ev)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.GetEventByID(ctx, id)
+	if err != nil || got.CreatedBy == nil || *got.CreatedBy != adminID {
+		t.Fatalf("created_by = %+v, %v", got.CreatedBy, err)
+	}
+}
+
+func TestListEvents(t *testing.T) {
+	s, _ := newStore(t)
+	ctx := context.Background()
+	d1 := time.Date(2026, 12, 13, 0, 0, 0, 0, time.UTC)
+	d2 := time.Date(2026, 12, 14, 0, 0, 0, 0, time.UTC)
+	if _, err := s.CreateEvent(ctx, sampleEvent("Older", d1)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.CreateEvent(ctx, sampleEvent("Newer", d2)); err != nil {
+		t.Fatal(err)
+	}
+	events, err := s.ListEvents(ctx)
+	if err != nil || len(events) != 2 || events[0].Name != "Newer" {
+		t.Fatalf("events = %+v, %v, want newest-date first", events, err)
+	}
+}
+
 func TestParticipantsAndCodes(t *testing.T) {
 	s, _ := newStore(t)
 	ctx := context.Background()
