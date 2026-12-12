@@ -1,0 +1,65 @@
+name: Go
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: go-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  go-linux:
+    name: Go (Linux)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: Gate (scripts/check.sh)
+        run: ./scripts/check.sh
+      - name: Tests with race detector
+        run: go test -race -coverprofile=coverage.out ./...
+      - name: Coverage report
+        run: |
+          go tool cover -func=coverage.out | tee coverage.txt
+          {
+            echo "### Go coverage"
+            echo '```'
+            cat coverage.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Binary size report
+        run: |
+          mkdir -p dist-ci
+          CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -o dist-ci/attendancething.exe .
+          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -o dist-ci/attendancething .
+          ls -l dist-ci
+          {
+            echo "### Binary sizes"
+            echo '```'
+            ls -l dist-ci
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  go-windows:
+    name: Go (Windows)
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: Gate (scripts/check.ps1)
+        shell: pwsh
+        run: ./scripts/check.ps1
