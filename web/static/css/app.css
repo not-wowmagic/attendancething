@@ -1,0 +1,69 @@
+/* Design tokens only (values reused from the Python app.css). Page redesign
+   lands later; this file carries the token custom properties and the minimal
+   layout the skeleton error pages need. No external fonts or requests. */
+:root {
+  --color-ink: #10212d;
+  --color-muted: #566773;
+  --color-primary: #123b5d;
+  --color-primary-hover: #0b2d48;
+  --color-accent: #dcae35;
+  --color-surface: #ffffff;
+  --color-canvas: #edf3f6;
+  --color-border: #c9d5dc;
+  --color-success: #17643a;
+  --color-success-bg: #e5f5eb;
+  --color-danger: #9e2f2f;
+  --color-danger-bg: #fff0f0;
+  --color-notice: #654d0d;
+  --color-notice-bg: #fff8df;
+  --color-focus: #1575b8;
+
+  --font-sans: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-size-base: 1rem;
+  --line-height: 1.5;
+
+  --space-1: 0.5rem;
+  --space-2: 1rem;
+  --space-3: 1.5rem;
+  --space-4: 2rem;
+
+  --radius-sm: 8px;
+  --radius: 12px;
+  --shadow: 0 12px 30px rgb(16 33 45 / 10%);
+
+  font-family: var(--font-sans);
+}
+
+* { box-sizing: border-box; }
+
+html {
+  color: var(--color-ink);
+  background: var(--color-canvas);
+  font-size: var(--font-size-base);
+  line-height: var(--line-height);
+}
+
+body { margin: 0; min-height: 100dvh; }
+
+a { color: var(--color-primary); }
+:focus-visible { outline: 3px solid var(--color-focus); outline-offset: 2px; }
+
+.skip-link {
+  position: fixed; left: 8px; top: -60px; z-index: 1000;
+  background: var(--color-surface); padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-sm);
+}
+.skip-link:focus { top: 8px; }
+
+.public-main {
+  display: grid; place-items: center; min-height: 100dvh;
+  padding: var(--space-4) var(--space-2);
+}
+
+.error-card {
+  width: min(100%, 480px); background: var(--color-surface);
+  padding: var(--space-4); border-top: 5px solid var(--color-accent);
+  border-radius: var(--radius); box-shadow: var(--shadow);
+  text-align: center;
+}
+.error-card h1 { margin-top: 0; }

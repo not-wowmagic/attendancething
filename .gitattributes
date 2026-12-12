@@ -1,0 +1,4 @@
+# Go sources and the POSIX gate script must stay LF: gofmt -l flags CRLF
+# files and bash cannot run CRLF scripts. Applies on every platform.
+*.go text eol=lf
+*.sh text eol=lf

@@ -7,3 +7,15 @@ data/demo_pins.csv
 backups/
 output/
 tmp/
+
+# Go build output and databases
+/attendancething
+/attendancething.exe
+/dist/
+coverage.out
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
