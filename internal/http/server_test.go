@@ -1,0 +1,150 @@
+package http
+
+import (
+	"bytes"
+	"encoding/json"
+	"log/slog"
+	stdhttp "net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+
+	"attendancething/internal/config"
+	"attendancething/web"
+)
+
+func testServer(t *testing.T) (*Server, *bytes.Buffer) {
+	t.Helper()
+	tmpl, err := web.Templates()
+	if err != nil {
+		t.Fatalf("Templates: %v", err)
+	}
+	var buf bytes.Buffer
+	logger := slog.New(slog.NewTextHandler(&buf, nil))
+	cfg := config.Config{Location: time.UTC}
+	return New(cfg, web.StaticFS(), tmpl, logger), &buf
+}
+
+func get(t *testing.T, s *Server, path string) *httptest.ResponseRecorder {
+	t.Helper()
+	req := httptest.NewRequest(stdhttp.MethodGet, path, nil)
+	rec := httptest.NewRecorder()
+	s.Handler().ServeHTTP(rec, req)
+	return rec
+}
+
+func TestHealth(t *testing.T) {
+	s, _ := testServer(t)
+	rec := get(t, s, "/health")
+	if rec.Code != 200 {
+		t.Fatalf("health status = %d, body %q", rec.Code, rec.Body.String())
+	}
+	if ct := rec.Header().Get("Content-Type"); !strings.HasPrefix(ct, "application/json") {
+		t.Fatalf("Content-Type = %q", ct)
+	}
+	var body healthResponse
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	if body.Status != "ok" || !body.Offline {
+		t.Fatalf("body = %+v", body)
+	}
+	if _, err := time.Parse(time.RFC3339, body.Time); err != nil {
+		t.Fatalf("time %q: %v", body.Time, err)
+	}
+}
+
+func TestProbesRedirectToRoot(t *testing.T) {
+	s, _ := testServer(t)
+	for _, p := range probePaths {
+		rec := get(t, s, p)
+		if rec.Code != 302 || rec.Header().Get("Location") != "/" {
+			t.Errorf("%s = %d Location %q, want 302 /", p, rec.Code, rec.Header().Get("Location"))
+		}
+	}
+}
+
+func TestSecurityHeaders(t *testing.T) {
+	s, _ := testServer(t)
+	rec := get(t, s, "/health")
+	h := rec.Header()
+	if h.Get("X-Content-Type-Options") != "nosniff" {
+		t.Errorf("nosniff = %q", h.Get("X-Content-Type-Options"))
+	}
+	if h.Get("X-Frame-Options") != "DENY" {
+		t.Errorf("X-Frame-Options = %q", h.Get("X-Frame-Options"))
+	}
+	if h.Get("Referrer-Policy") == "" {
+		t.Error("Referrer-Policy missing")
+	}
+	csp := h.Get("Content-Security-Policy")
+	if !strings.Contains(csp, "default-src 'self'") || !strings.Contains(csp, "frame-ancestors 'none'") {
+		t.Errorf("CSP = %q", csp)
+	}
+}
+
+func TestStaticFromEmbed(t *testing.T) {
+	s, _ := testServer(t)
+	rec := get(t, s, "/static/css/app.css")
+	if rec.Code != 200 {
+		t.Fatalf("static status = %d", rec.Code)
+	}
+	body := rec.Body.String()
+	if !strings.Contains(body, ":root") || !strings.Contains(body, "--color-primary") {
+		t.Fatalf("static body missing tokens: %.200q", body)
+	}
+}
+
+func TestUnknownPath404Page(t *testing.T) {
+	s, _ := testServer(t)
+	rec := get(t, s, "/bogus")
+	if rec.Code != 404 {
+		t.Fatalf("status = %d", rec.Code)
+	}
+	body := rec.Body.String()
+	if !strings.Contains(body, "<!doctype html>") || !strings.Contains(body, "404") {
+		t.Fatalf("404 body = %.300q", body)
+	}
+}
+
+func TestErrorPage500(t *testing.T) {
+	s, _ := testServer(t)
+	rec := httptest.NewRecorder()
+	s.writeError(rec, 500, "Internal error", "Something went wrong.")
+	if rec.Code != 500 || !strings.Contains(rec.Body.String(), "500") {
+		t.Fatalf("status = %d body %.200q", rec.Code, rec.Body.String())
+	}
+}
+
+func TestPanicRecovery500(t *testing.T) {
+	s, _ := testServer(t)
+	h := recoverPanic(s.logger, stdhttp.HandlerFunc(func(w stdhttp.ResponseWriter, r *stdhttp.Request) {
+		panic("boom")
+	}))
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(stdhttp.MethodGet, "/health", nil))
+	if rec.Code != 500 {
+		t.Fatalf("panic status = %d, want 500", rec.Code)
+	}
+}
+
+func TestWriteErrorWithoutTemplates(t *testing.T) {
+	s := New(config.Config{Location: time.UTC}, web.StaticFS(), nil, slog.New(slog.NewTextHandler(&bytes.Buffer{}, nil)))
+	rec := httptest.NewRecorder()
+	s.writeError(rec, 404, "Not found", "nope")
+	if rec.Code != 404 {
+		t.Fatalf("status = %d, want 404", rec.Code)
+	}
+}
+
+func TestRequestLogStructured(t *testing.T) {
+	s, buf := testServer(t)
+	get(t, s, "/health")
+	out := buf.String()
+	for _, want := range []string{"msg=request", "method=GET", "path=/health", "status=200", "level=INFO", "time="} {
+		if !strings.Contains(out, want) {
+			t.Errorf("log %q missing %q", out, want)
+		}
+	}
+}
