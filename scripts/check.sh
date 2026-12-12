@@ -15,7 +15,7 @@ step() {
   echo "PASS: $name"
 }
 
-bad=$(gofmt -l .)
+bad=$(gofmt -l . 2>&1) || { echo "$bad"; fail "gofmt -l clean"; }
 if [ -n "$bad" ]; then
   echo "unformatted:"; echo "$bad"
   fail "gofmt -l clean"

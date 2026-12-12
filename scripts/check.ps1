@@ -20,9 +20,10 @@ function Step([string]$Name, [scriptblock]$Body) {
 }
 
 Step "gofmt -l clean" {
-    $bad = @(gofmt -l .)
-    if ($bad.Count -gt 0) {
-        $bad | ForEach-Object { Write-Host "unformatted: $_" }
+    $bad = @(gofmt -l . 2>&1)
+    $code = $LASTEXITCODE
+    if ($code -ne 0 -or $bad.Count -gt 0) {
+        $bad | ForEach-Object { Write-Host "gofmt: $_" }
         $global:LASTEXITCODE = 1
     } else {
         $global:LASTEXITCODE = 0
