@@ -24,11 +24,18 @@ const (
 
 // Public-form messages, verbatim from Python.
 const (
-	msgNoEventToday     = "No attendance event is scheduled today."                             // app/main.py:99
-	msgNotOpen          = "Attendance is not open yet."                                         // app/main.py:114 / attendance_service.py:100
-	msgClosed           = "Attendance is already closed."                                       // app/main.py:114 / attendance_service.py:102
-	msgDeviceAlready    = "This device has already been used for this event."                   // app/main.py:111
-	msgOverrideApproved = "A staff member approved one additional submission from this device." // app/main.py:114
+	msgNoEventToday     = "No attendance event is scheduled today."                              // app/main.py:99
+	msgNotOpen          = "Attendance is not open yet."                                          // app/main.py:114 / attendance_service.py:100
+	msgClosed           = "Attendance is already closed."                                        // app/main.py:114 / attendance_service.py:102
+	msgDeviceAlready    = "This device has already been used for this event."                    // app/main.py:111
+	msgOverrideApproved = "A staff member approved one additional submission from this device."  // app/main.py:114
+	msgFormExpired      = "This form expired. Refresh the page and try again."                   // attendance_service.py:98
+	msgRateLimited      = "Too many incorrect attempts. Wait 10 minutes and try again."          // attendance_service.py:81
+	msgDeviceSubmitted  = "Attendance was already submitted from this device for this event."    // attendance_service.py:111
+	msgStudentNotFound  = "We couldn't find a matching student. Check the spelling and section." // attendance_service.py:121
+	msgAmbiguous        = "More than one student matches. Please ask attendance staff for help." // attendance_service.py:124
+	msgNotEligible      = "This student is not eligible for this event."                         // attendance_service.py:133
+	msgDuplicate        = "Attendance is already recorded for this student."                     // attendance_service.py:142
 )
 
 type attendancePageData struct {
@@ -97,10 +104,7 @@ func (s *Server) publicForm(w stdhttp.ResponseWriter, r *stdhttp.Request) {
 		return
 	}
 	s.setPublicCookies(w, rawToken, rawCSRF)
-	formAction := "/attendance"
-	if pin := strings.TrimSpace(r.URL.Query().Get("e")); pin != "" {
-		formAction += "?e=" + url.QueryEscape(pin)
-	}
+	formAction := formActionFor(r)
 	data := attendancePageData{
 		Event:         event,
 		EventDateText: event.EventDate.In(loc).Format("January 02, 2006"),
@@ -295,4 +299,232 @@ func resolveCurrentEvent(events []repo.Event, pin string, now time.Time) *repo.E
 		return open
 	}
 	return upcoming
+}
+
+// formActionFor preserves a ?e pin on the POST target so a pinned event
+// stays pinned across the submit (the pin never bypasses server checks).
+func formActionFor(r *stdhttp.Request) string {
+	if pin := strings.TrimSpace(r.URL.Query().Get("e")); pin != "" {
+		return "/attendance?e=" + url.QueryEscape(pin)
+	}
+	return "/attendance"
+}
+
+// identityKey mirrors Python's rate-limit identity (attendance_service.py:103):
+// the trimmed, casefolded first|last|section triple. Go's ToLower is the
+// casefold here; the one known divergence is ß (Python casefold ß→ss, Go
+// leaves ß), which only affects collisions between differently-spelled
+// attempts, never legitimate matches (identity matching uses EqualFold).
+func identityKey(first, last, section string) string {
+	parts := []string{first, last, section}
+	for i, p := range parts {
+		parts[i] = strings.ToLower(strings.TrimSpace(p))
+	}
+	return strings.Join(parts, "|")
+}
+
+// auditAttendance appends an attendance audit row (event/student/session
+// ids set as Python's audit() calls do); failures are logged, never surfaced.
+func (s *Server) auditAttendance(ctx context.Context, action, result string, eventID int64, studentID, sessionID *int64, ip, metadata string) {
+	if _, err := s.store.AppendAudit(ctx, repo.AuditLog{
+		Timestamp: s.now(), StudentID: studentID, EventID: &eventID, SessionID: sessionID,
+		IPAddress: ip, Action: action, Result: result, MetadataJSON: metadata,
+	}); err != nil {
+		s.logger.Error("append attendance audit", "action", action, "error", err)
+	}
+}
+
+// recordFailure mirrors record_failure (attendance_service.py:84-91): one
+// failed_attempts row plus an attendance_invalid_attempt/rejected audit.
+func (s *Server) recordFailure(ctx context.Context, event *repo.Event, session repo.AttendanceSession, identity, ip string, now time.Time, reason string) {
+	if err := s.store.RecordFailedAttempt(ctx, repo.FailedAttempt{
+		EventID: event.ID, StudentNumber: identity, SessionHash: session.SessionTokenHash,
+		IPAddress: ip, AttemptedAt: now,
+	}); err != nil {
+		s.logger.Error("record failed attempt", "error", err)
+	}
+	s.auditAttendance(ctx, "attendance_invalid_attempt", "rejected", event.ID, nil, &session.ID, ip,
+		metadataJSON(map[string]string{"reason": reason}))
+}
+
+// attendanceSubmit handles POST /attendance (app/main.py:121-152 +
+// submit_attendance, app/attendance_service.py:94-166). Check order is
+// Python's for the existing checks: CSRF -> window -> rate limit -> device
+// lock -> identity -> eligibility -> duplicate -> insert (unique race ->
+// duplicate). PIN and event-code verification (§4 items 43-44, new over
+// Python) run between identity and eligibility in follow-up commits.
+// Every response re-sets the public cookie pair except the no-event 409
+// (Python sets cookies only after an event resolves).
+func (s *Server) attendanceSubmit(w stdhttp.ResponseWriter, r *stdhttp.Request) {
+	if s.store == nil {
+		s.internalError(w)
+		return
+	}
+	now := s.now()
+	ctx := r.Context()
+	ip := clientIP(r)
+	events, err := s.store.ListActiveEventsOnDate(ctx, todayText(now, s.locationOrUTC()))
+	if err != nil {
+		s.logger.Error("list today events", "error", err)
+		s.internalError(w)
+		return
+	}
+	event := resolveCurrentEvent(events, r.URL.Query().Get("e"), now)
+	if event == nil {
+		s.renderAttendance(w, stdhttp.StatusConflict, attendancePageData{Message: msgNoEventToday})
+		return
+	}
+	session, rawToken, rawCSRF, err := s.getOrCreatePublicSession(ctx, event, r, now)
+	if err != nil {
+		s.logger.Error("public session", "error", err)
+		s.internalError(w)
+		return
+	}
+	s.setPublicCookies(w, rawToken, rawCSRF)
+
+	first := r.PostFormValue("first_name")
+	last := r.PostFormValue("last_name")
+	section := r.PostFormValue("section")
+	// renderError re-renders the form preserving the non-secret inputs
+	// (PIN/event code are never echoed), mirroring app/main.py:143-149:
+	// 429 only for rate_limited, Retry-After when set, locked only for
+	// device_used/duplicate/closed.
+	renderError := func(status int, message string, locked bool, retryAfter int) {
+		sections, err := s.store.DistinctActiveSections(ctx)
+		if err != nil {
+			s.logger.Error("distinct sections", "error", err)
+			s.internalError(w)
+			return
+		}
+		if retryAfter > 0 {
+			w.Header().Set("Retry-After", strconv.Itoa(retryAfter))
+		}
+		s.renderAttendance(w, status, attendancePageData{
+			Event: event, EventDateText: event.EventDate.In(s.locationOrUTC()).Format("January 02, 2006"),
+			Message: message, Error: true, Locked: locked, CSRF: rawCSRF,
+			FirstName: first, LastName: last, Section: section, Sections: sections,
+			FormAction: formActionFor(r),
+		})
+	}
+
+	// 1. CSRF (attendance_service.py:97-98). No audit/failure record.
+	if !auth.MatchesDigest(session.CSRFTokenHash, r.PostFormValue("csrf")) {
+		renderError(stdhttp.StatusBadRequest, msgFormExpired, false, 0)
+		return
+	}
+	// 2. Window (attendance_service.py:99-102). No audit/failure record.
+	if now.Before(event.AttendanceOpen) {
+		renderError(stdhttp.StatusBadRequest, msgNotOpen, false, 0)
+		return
+	}
+	if now.After(event.AttendanceClose) {
+		renderError(stdhttp.StatusBadRequest, msgClosed, true, 0)
+		return
+	}
+	identity := identityKey(first, last, section)
+	// 3. Rate limit (attendance_service.py:67-81): 5 failures in the
+	// trailing 10 minutes across identity OR session OR IP.
+	limited, err := s.store.RateLimited(ctx, event.ID, identity, session.SessionTokenHash, ip, now)
+	if err != nil {
+		s.logger.Error("rate limit check", "error", err)
+		s.internalError(w)
+		return
+	}
+	if limited {
+		s.auditAttendance(ctx, "rate_limit_triggered", "rejected", event.ID, nil, nil, ip,
+			metadataJSON(map[string]string{"scope": "attendance", "identity_hash": auth.Digest(identity)}))
+		renderError(stdhttp.StatusTooManyRequests, msgRateLimited, false, 600)
+		return
+	}
+	// 4. Device lock (attendance_service.py:106-111).
+	if session.Used && !session.OverrideAllowed {
+		s.auditAttendance(ctx, "device_reuse_attempt", "rejected", event.ID, session.StudentID, &session.ID, ip, "{}")
+		renderError(stdhttp.StatusBadRequest, msgDeviceSubmitted, true, 0)
+		return
+	}
+	// 5. Identity: unique active student matching all three fields
+	// case-insensitively (attendance_service.py:113-125; Go EqualFold
+	// replaces SQL ILIKE — see ledger).
+	students, err := s.store.ListActiveStudents(ctx)
+	if err != nil {
+		s.logger.Error("list active students", "error", err)
+		s.internalError(w)
+		return
+	}
+	var matched []repo.Student
+	for _, st := range students {
+		if strings.EqualFold(strings.TrimSpace(first), strings.TrimSpace(st.FirstName)) &&
+			strings.EqualFold(strings.TrimSpace(last), strings.TrimSpace(st.LastName)) &&
+			strings.EqualFold(strings.TrimSpace(section), strings.TrimSpace(st.Section)) {
+			matched = append(matched, st)
+		}
+	}
+	if len(matched) == 0 {
+		s.recordFailure(ctx, event, session, identity, ip, now, "student_not_found")
+		renderError(stdhttp.StatusBadRequest, msgStudentNotFound, false, 0)
+		return
+	}
+	if len(matched) > 1 {
+		s.recordFailure(ctx, event, session, identity, ip, now, "ambiguous_student")
+		renderError(stdhttp.StatusBadRequest, msgAmbiguous, false, 0)
+		return
+	}
+	student := matched[0]
+
+	// 6. Eligibility (attendance_service.py:127-133).
+	eligible, err := s.store.IsParticipant(ctx, event.ID, student.ID)
+	if err != nil {
+		s.logger.Error("is participant", "error", err)
+		s.internalError(w)
+		return
+	}
+	if !eligible {
+		s.auditAttendance(ctx, "attendance_submission", "not_eligible", event.ID, &student.ID, &session.ID, ip, "{}")
+		renderError(stdhttp.StatusBadRequest, msgNotEligible, false, 0)
+		return
+	}
+	// 7. Duplicate pre-check (attendance_service.py:135-142).
+	if _, err := s.store.GetAttendance(ctx, event.ID, student.ID); err == nil {
+		s.auditAttendance(ctx, "duplicate_attendance_attempt", "rejected", event.ID, &student.ID, &session.ID, ip, "{}")
+		renderError(stdhttp.StatusBadRequest, msgDuplicate, true, 0)
+		return
+	} else if !errors.Is(err, sql.ErrNoRows) {
+		s.logger.Error("get attendance", "error", err)
+		s.internalError(w)
+		return
+	}
+	// 8. Insert (attendance_service.py:144-166): late strictly after
+	// late_after; a unique-violation race maps to the duplicate response
+	// with no success audit and the session left unused (rollback parity).
+	status := "present"
+	if now.After(event.LateAfter) {
+		status = "late"
+	}
+	if _, err := s.store.CreateAttendance(ctx, repo.Attendance{
+		EventID: event.ID, StudentID: student.ID, TimeIn: now,
+		Status: status, Method: "automatic", SessionID: &session.ID,
+		CreatedAt: now, UpdatedAt: now,
+	}); err != nil {
+		if errors.Is(err, repo.ErrUniqueViolation) {
+			renderError(stdhttp.StatusBadRequest, msgDuplicate, true, 0)
+			return
+		}
+		s.logger.Error("create attendance", "error", err)
+		s.internalError(w)
+		return
+	}
+	if err := s.store.MarkSessionUsed(ctx, session.ID, student.ID, now); err != nil {
+		s.logger.Error("mark session used", "error", err)
+		s.internalError(w)
+		return
+	}
+	s.auditAttendance(ctx, "attendance_submitted", "success", event.ID, &student.ID, &session.ID, ip,
+		metadataJSON(map[string]string{"status": status}))
+	att, err := s.store.GetAttendance(ctx, event.ID, student.ID)
+	if err != nil {
+		s.logger.Error("reload attendance", "error", err)
+		s.internalError(w)
+		return
+	}
+	s.renderResult(ctx, w, stdhttp.StatusOK, event, att)
 }
