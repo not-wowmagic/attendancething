@@ -24,4 +24,7 @@ jobs:
           python-version: "3.11"
           cache: pip
       - run: pip install -r requirements.txt
+      # Phase 0 (PR-01): this suite includes the Python characterization
+      # tests (tests/test_characterization_*.py, goldens, seed_copy) and is
+      # the merge gate until the Go gate arrives in PR-02.
       - run: python -m pytest

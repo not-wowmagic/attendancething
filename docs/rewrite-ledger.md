@@ -7,7 +7,28 @@ Baseline numbers: [docs/baseline-metrics.md](baseline-metrics.md).
 
 | PR | Phase | Commits in PR | Running total |
 | --- | --- | --- | --- |
-| PR-01 | Phase 0 — Freeze Python baseline | 0 so far (branch `phase-01-freeze-python-baseline`) | 0 |
+| PR-01 | Phase 0 — Freeze Python baseline | 12 | 12 |
+
+PR-01 commits (branch `phase-01-freeze-python-baseline`):
+
+1. `docs: [P1] record Python baseline metrics and rewrite ledger`
+2. `test: [P1] add production-shaped seed_copy fixture generator and HTTP client fixtures`
+3. `test: [P1] characterize health endpoint and captive probes`
+4. `test: [P1] characterize public form states on GET /`
+5. `test: [P1] characterize POST /attendance matrix over HTTP`
+6. `test: [P1] characterize admin login/logout/expiry and role matrix`
+7. `test: [P1] characterize events create/assign-all/rotate/close and validation`
+8. `test: [P1] characterize students search/import errors/regenerate-pin/manual-attendance`
+9. `test: [P1] characterize CSV/PDF reports, audit rows, sessions/users/backup routes`
+10. `test: [P1] add golden HTML snapshots for all pages`
+11. `chore: [P1] add Playwright screenshot harness and baseline before/ PNG set`
+12. `chore: [P1] label CI characterization run and finalize PR-01 ledger`
+
+Test count: 9 before PR-01 (`9 passed, 93 warnings in 2.58s`, pre-change tree)
+→ 151 after PR-01 (`151 passed` full suite; see PR body for the exact final
+run). Existing tests were not modified or weakened; `tests/conftest.py` only
+gained additions (HTTP fixtures), and `tests/__init__.py` was added so
+`tests.seed_copy` imports as a package.
 
 ## Invocation log
 
@@ -25,6 +46,10 @@ Baseline numbers: [docs/baseline-metrics.md](baseline-metrics.md).
 | 1 | Characterization areas are integrated sequentially by the sole integrator instead of fanned out to parallel subagents | All HTTP characterization tests share one seam (`tests/conftest.py` client fixtures + the seed generator), so file sets are not disjoint. Spec allows parallel subagents only when file sets are provably disjoint. |
 | 2 | `seed_copy` generator (spec item 10) is implemented before the characterization commits that consume it, and CI wiring (also item 10) lands last | The generator is a shared test seam; writing five test files against a fixture that does not exist yet would force rewrites. Item 10 is split across two commits; both halves land in PR-01. |
 | 3 | Heavy-job helper stall worked around by running pip/pytest in foreground shells (see invocation log) | Ticket remained "running" after its command exited; queued tickets never became claimable. |
+| 4 | Screenshot harness boots a fresh server + fresh seed DB per viewport | On a shared DB, viewport 2's public submit is a duplicate and never reaches the result page (observed: Playwright timeout waiting for "Attendance recorded" on the 768 pass; fixed by per-viewport DBs). |
+| 5 | Playwright is dev-only for `scripts/screenshot_before.py`; not added to `requirements.txt` | Runtime stays Python-only per spec §1; harness prints install instructions when the import fails (exit 2). |
+| 6 | Golden set has 10 pages (the 9 spec pages plus `pin_result`) | `pin_result.html` is a real HTTP response page (POST regenerate-pin); including it costs one golden and guards the one-time PIN display. Screenshot "before" set covers the 9 spec pages × 3 widths = 27 PNGs. |
+| 7 | CI workflow needed no structural change for PR-01 | Existing `.github/workflows/ci.yml` already runs full `python -m pytest` on PRs, which discovers the characterization suite. PR-01 only labels that step; the Go gate arrives in PR-02 as specified. |
 
 ## Known divergences found (Python actual vs spec inventory)
 
@@ -50,3 +75,5 @@ not fixed in Python.
 | Blocker | Resolution |
 | --- | --- |
 | OpenChamber heavy-job helper slot stuck "running" (see invocation log) | Ran the install/test commands in foreground shells; logged here. No effect on recorded numbers. |
+| Screenshot harness: 768px pass timed out waiting for "Attendance recorded" | Root cause (systematic-debugging): second viewport re-submitted the same student against the shared DB → duplicate response, no result page. Fixed by fresh DB/server per viewport (§9 default 4); re-ran harness → 27 PNGs. |
+| Characterization test bugs found by running tests (not app bugs) | `Gabriel M Wong` full-name assertion (middle name included); Jinja-escaped apostrophe in student-not-found message (assert via `html.unescape`); `verify_password(stored, supplied)` argument order in two student tests; seed DB's own historical `admin_login` audit row and `backups` row in audit/backup assertions. Each fixed test-side with the app behavior unchanged. |
