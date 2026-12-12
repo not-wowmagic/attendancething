@@ -109,7 +109,8 @@ PR-05 commits (branch `phase-05-public-checkin`; running total from `git log` af
 15. `6c7ba0a refactor: [P5] drop ambiguous GetAttendanceBySession and cover used session without student (sol-loop R2 S1/S3)`
 16. `6beb2db docs: [P5] record sol-loop R2 dispositions and refresh final sizes and coverage`
 17. code-review fix commit: delete dead `repo.CurrentEvent` (window predicate becomes `Event.IsOpenAt`), dedupe cookie-pair setter, drop the result-page re-read, test-helper dedupe, screenshot harness server wrapper plus the used-device shot, Unicode identity test, ledger counts
-18. this ledger commit (code-review dispositions, §9-48..51, counts)
+18. this commit (count correction: the code-review commit carries its own ledger
+    dispositions, so the PR is 18 commits, not 17+1 as first listed)
 
 Running total after PR-05 merges: 75 + 18 = 93 commits (the table above).
 
