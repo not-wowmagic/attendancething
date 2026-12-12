@@ -676,3 +676,95 @@ func TestEventEditRoleAndCSRFGate(t *testing.T) {
 		t.Fatalf("bad csrf edit = %d, want 403", rec.Code)
 	}
 }
+
+// TestEventsRouteMatrixRealRouter mirrors PR-01 #5's diagonal over the real
+// router: each events route's minimum role, allowed above it and redirected
+// to login below it (Python's admin_context). New routes read the same rule.
+func TestEventsRouteMatrixRealRouter(t *testing.T) {
+	routes := []struct {
+		method, path, minimum, redirect string
+		form                            func(repo.Event) url.Values
+	}{
+		{"GET", "/admin/events", auth.RoleEventAdmin, "", nil},
+		{"GET", "/admin/events/1", auth.RoleEventAdmin, "", nil},
+		{"GET", "/admin/events/1/edit", auth.RoleEventAdmin, "", nil},
+		{"POST", "/admin/events", auth.RoleEventAdmin, "/admin/events",
+			func(repo.Event) url.Values { return baseEventForm() }},
+		{"POST", "/admin/events/1/edit", auth.RoleEventAdmin, "/admin/events/1",
+			func(ev repo.Event) url.Values { return editFormFor(ev) }},
+		{"POST", "/admin/events/1/assign-all", auth.RoleEventAdmin, "/admin/events",
+			func(repo.Event) url.Values { return url.Values{} }},
+		{"POST", "/admin/events/1/rotate-code", auth.RoleEventAdmin, "/admin/events",
+			func(repo.Event) url.Values { return url.Values{"event_code": {"654321"}} }},
+		{"POST", "/admin/events/1/close", auth.RoleEventAdmin, "/admin/events",
+			func(repo.Event) url.Values { return url.Values{} }},
+	}
+	roles := []struct{ name, role string }{
+		{"viewer", auth.RoleViewer},
+		{"staff", auth.RoleStaff},
+		{"eventadmin", auth.RoleEventAdmin},
+		{"admin", auth.RoleSuperAdmin},
+	}
+	for _, rt := range routes {
+		for _, r := range roles {
+			s, store := newAuthServer(t)
+			ev, _ := seedPublicFixture(t, store, -30*time.Minute, time.Hour)
+			token := "token-matrix-" + r.name
+			cookie := seedAdminToken(t, store, r.name, r.role, token)
+			values := url.Values{}
+			if rt.form != nil {
+				values = rt.form(ev)
+			}
+			var rec *httptest.ResponseRecorder
+			if rt.method == "GET" {
+				rec = adminGet(s, rt.path, cookie)
+			} else {
+				rec = adminPost(s, rt.path, cookie, values)
+			}
+			allowed := auth.RoleLevel(r.role) >= auth.RoleLevel(rt.minimum)
+			if !allowed {
+				if rec.Code != 303 || rec.Header().Get("Location") != "/admin/login" {
+					t.Errorf("%s %s as %s = %d Location %q, want 303 login", rt.method, rt.path, r.role, rec.Code, rec.Header().Get("Location"))
+				}
+				continue
+			}
+			if rt.method == "GET" {
+				if rec.Code != 200 {
+					t.Errorf("%s %s as %s = %d, want 200 (body %.160q)", rt.method, rt.path, r.role, rec.Code, rec.Body.String())
+				}
+			} else if rec.Code != 303 || rec.Header().Get("Location") != rt.redirect {
+				t.Errorf("%s %s as %s = %d Location %q, want 303 %s", rt.method, rt.path, r.role, rec.Code, rec.Header().Get("Location"), rt.redirect)
+			}
+		}
+		// Anonymous is never allowed.
+		s, store := newAuthServer(t)
+		seedPublicFixture(t, store, -30*time.Minute, time.Hour)
+		var rec *httptest.ResponseRecorder
+		if rt.method == "GET" {
+			rec = adminGet(s, rt.path, nil)
+		} else {
+			rec = adminPost(s, rt.path, nil, url.Values{})
+		}
+		if rec.Code != 303 || rec.Header().Get("Location") != "/admin/login" {
+			t.Errorf("anonymous %s %s = %d Location %q, want 303 login", rt.method, rt.path, rec.Code, rec.Header().Get("Location"))
+		}
+	}
+}
+
+func TestEventsTemplateFailureIsTemplated500(t *testing.T) {
+	s, store := newAuthServer(t)
+	seedNamedEvent(t, store, "Seed Event", -30*time.Minute, time.Hour)
+	cookie := seedAdminToken(t, store, "eventadmin", auth.RoleEventAdmin, eventAdminToken)
+	s.admin.Events = nil
+	rec := adminGet(s, "/admin/events", cookie)
+	if rec.Code != 500 {
+		t.Fatalf("nil events template = %d, want 500", rec.Code)
+	}
+	body := rec.Body.String()
+	if !strings.Contains(body, "500") || !strings.Contains(body, "Internal error") {
+		t.Fatalf("500 body = %.300q", body)
+	}
+	if strings.Contains(body, "goroutine") || strings.Contains(body, "panic") {
+		t.Fatal("500 page must not leak a stack")
+	}
+}
