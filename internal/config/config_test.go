@@ -123,7 +123,6 @@ func TestLoadFailures(t *testing.T) {
 		{"bad bool", map[string]string{"ATTENDANCE_SECURE_COOKIES": "maybe"}, Overrides{DatabasePath: goodDB}, "ATTENDANCE_SECURE_COOKIES"},
 		{"bad retention", map[string]string{"ATTENDANCE_SESSION_RETENTION_DAYS": "abc"}, Overrides{DatabasePath: goodDB}, "ATTENDANCE_SESSION_RETENTION_DAYS"},
 		{"negative retention", map[string]string{"ATTENDANCE_SESSION_RETENTION_DAYS": "-1"}, Overrides{DatabasePath: goodDB}, "ATTENDANCE_SESSION_RETENTION_DAYS"},
-		{"missing db dir", nil, Overrides{DatabasePath: filepath.Join(dir, "nope", "x.db")}, "does not exist"},
 		{"db path is dir", nil, Overrides{DatabasePath: dir}, "is a directory"},
 		{"bad db url", map[string]string{"ATTENDANCE_DATABASE_URL": "postgres://x/db"}, Overrides{}, "ATTENDANCE_DATABASE_URL"},
 	}
@@ -142,6 +141,19 @@ func TestLoadFailures(t *testing.T) {
 	}
 	if _, err := Load(envFrom(nil), noopWarn, Overrides{DatabasePath: filepath.Join(file, "x.db")}); err == nil {
 		t.Fatal("Load with file as dir component: want error")
+	}
+}
+
+func TestLoadMissingDBDirAllowed(t *testing.T) {
+	// Missing parent directories are created at DB open (db.Open MkdirAll
+	// during serve wiring), so Load must not reject them.
+	dir := filepath.Join(t.TempDir(), "nope", "deep")
+	cfg, err := Load(envFrom(nil), noopWarn, Overrides{DatabasePath: filepath.Join(dir, "x.db")})
+	if err != nil {
+		t.Fatalf("Load with missing db dir: %v", err)
+	}
+	if cfg.DatabasePath != filepath.Join(dir, "x.db") {
+		t.Fatalf("db = %q", cfg.DatabasePath)
 	}
 }
 

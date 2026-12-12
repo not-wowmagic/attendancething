@@ -7,6 +7,7 @@ import (
 	"database/sql"
 	"fmt"
 	"net/url"
+	"os"
 	"path/filepath"
 
 	_ "modernc.org/sqlite" // pure-Go SQLite driver (no CGO)
@@ -16,8 +17,15 @@ import (
 const DriverName = "sqlite"
 
 // Open opens (creating if needed) the database at path with the parity
-// pragmas applied to every pooled connection via the DSN.
+// pragmas applied to every pooled connection via the DSN. The parent
+// directory is created (MkdirAll) so a first run against a fresh
+// data/ directory works without manual setup.
 func Open(path string) (*sql.DB, error) {
+	if dir := filepath.Dir(path); dir != "" {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			return nil, fmt.Errorf("create database directory %q: %w", dir, err)
+		}
+	}
 	q := url.Values{}
 	q.Add("_pragma", "busy_timeout(15000)")
 	q.Add("_pragma", "journal_mode(WAL)")

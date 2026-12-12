@@ -47,8 +47,9 @@ type Overrides struct {
 
 // Load builds a Config from getenv (usually os.Getenv), reporting the
 // ignored-secret deprecation through warn (may be nil). It validates the
-// timezone and that the database directory exists and is writable, without
-// creating or migrating the database itself.
+// timezone and, when the database directory already exists, that it is
+// writable. A missing directory is allowed: serve wiring creates it on
+// open (internal/db.Open MkdirAll), so a first run needs no manual setup.
 func Load(getenv func(string) string, warn func(msg string), ov Overrides) (Config, error) {
 	cfg := Config{
 		Host:                 defaultHost,
@@ -149,9 +150,10 @@ func parseDatabaseURL(raw string) (string, error) {
 	}
 }
 
-// validateDBPath fails fast when the database directory is missing or not
-// writable. It probes with a temp file and removes it; it never creates or
-// touches the database file itself.
+// validateDBPath fails fast when the database path is a directory, when
+// an existing parent component is not a directory, or when an existing
+// database directory is not writable (probed with a temp file, removed
+// after). A missing parent directory passes: it is created at DB open.
 func validateDBPath(dbPath string) error {
 	if info, err := os.Stat(dbPath); err == nil && info.IsDir() {
 		return fmt.Errorf("database path %q is a directory", dbPath)
@@ -160,7 +162,7 @@ func validateDBPath(dbPath string) error {
 	info, err := os.Stat(dir)
 	if err != nil {
 		if os.IsNotExist(err) {
-			return fmt.Errorf("database directory %q does not exist (create it first)", dir)
+			return nil // created by db.Open (MkdirAll) at serve wiring
 		}
 		return fmt.Errorf("database directory %q: %w", dir, err)
 	}

@@ -47,7 +47,7 @@ CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags "-s -w -X main
 ./attendancething version
 ```
 
-Run (create the `data` directory first if it does not exist):
+Run (the data directory and database are created and migrated on first start):
 
 ```powershell
 .\attendancething.exe serve --host 0.0.0.0 --port 8000 --db data/attendance.db

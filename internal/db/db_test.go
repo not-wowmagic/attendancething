@@ -2,6 +2,7 @@ package db_test
 
 import (
 	"database/sql"
+	"os"
 	"path/filepath"
 	"testing"
 
@@ -41,6 +42,21 @@ func TestOpenFreshDBPragmas(t *testing.T) {
 	var n int
 	if err := sqldb.QueryRow("SELECT COUNT(*) FROM t").Scan(&n); err != nil || n != 1 {
 		t.Fatalf("count = %d, err = %v", n, err)
+	}
+}
+
+func TestOpenCreatesMissingParentDir(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "nested", "deep", "t.db")
+	sqldb, err := db.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer sqldb.Close()
+	if _, err := sqldb.Exec("CREATE TABLE t (id INTEGER PRIMARY KEY)"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(path); err != nil {
+		t.Fatalf("db file after open in created dir: %v", err)
 	}
 }
 

@@ -6,8 +6,8 @@ import (
 	"log/slog"
 	"net"
 	stdhttp "net/http"
+	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 	"time"
 
@@ -21,14 +21,46 @@ func TestServeBadFlag(t *testing.T) {
 	}
 }
 
-func TestServeMissingDBDirFailsFast(t *testing.T) {
-	var stdout, stderr bytes.Buffer
-	missing := filepath.Join(t.TempDir(), "nope", "x.db")
-	if code := runServe([]string{"--db", missing}, &stdout, &stderr); code != 1 {
-		t.Fatalf("runServe(missing db) = %d, want 1; stderr %q", code, stderr.String())
+func TestServeMissingDBDirIsCreated(t *testing.T) {
+	// PR-04 wiring: serve creates the missing DB directory (db.Open
+	// MkdirAll), migrates, and serves instead of failing fast.
+	port := freePort(t)
+	dbPath := filepath.Join(t.TempDir(), "nope", "deep", "attendance.db")
+	cfg, err := config.Load(func(string) string { return "" }, func(string) {},
+		config.Overrides{Host: "127.0.0.1", Port: port, DatabasePath: dbPath})
+	if err != nil {
+		t.Fatal(err)
 	}
-	if !strings.Contains(stderr.String(), "does not exist") {
-		t.Fatalf("stderr = %q", stderr.String())
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan int, 1)
+	go func() {
+		done <- serveWithContext(ctx, cfg, slog.New(slog.NewTextHandler(&bytes.Buffer{}, nil)), &bytes.Buffer{})
+	}()
+	client := &stdhttp.Client{Timeout: 300 * time.Millisecond}
+	deadline := time.Now().Add(5 * time.Second)
+	ok := false
+	for time.Now().Before(deadline) {
+		resp, err := client.Get("http://" + cfg.Addr() + "/health")
+		if err == nil {
+			_ = resp.Body.Close()
+			if resp.StatusCode == 200 {
+				ok = true
+				break
+			}
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	cancel()
+	if !ok {
+		t.Fatal("server never answered /health 200 with a created DB dir")
+	}
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("server did not shut down after cancel")
+	}
+	if _, err := os.Stat(dbPath); err != nil {
+		t.Fatalf("db file in created dir: %v", err)
 	}
 }
 
