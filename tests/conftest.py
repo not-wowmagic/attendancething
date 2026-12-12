@@ -6,9 +6,14 @@ import pytest
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
-from app.database import Base
+from fastapi.testclient import TestClient
+from sqlalchemy import create_engine as _create_engine
+
+from app.database import Base, get_db
+from app.main import app
 from app.models import AdminUser, Event, EventCode, EventParticipant, Student
 from app.security import digest, hash_password
+from tests.seed_copy import ADMIN_USERS, build_seed_db
 
 
 @pytest.fixture
@@ -45,3 +50,68 @@ def scenario(db):
     ])
     db.commit()
     return now, event, student, second
+
+
+@pytest.fixture
+def seed_db_path(tmp_path):
+    """Fresh production-shaped fixture DB per test (see tests/seed_copy.py)."""
+    return build_seed_db(tmp_path / "seed.db")
+
+
+def make_client(db_path):
+    """TestClient bound to a seed DB file instead of settings.database_url."""
+    engine = _create_engine(f"sqlite:///{db_path}", connect_args={"check_same_thread": False})
+    factory = sessionmaker(bind=engine, expire_on_commit=False)
+
+    def override_get_db():
+        db = factory()
+        try:
+            yield db
+        finally:
+            db.close()
+
+    app.dependency_overrides[get_db] = override_get_db
+    client = TestClient(app, raise_server_exceptions=False)
+    return client, engine
+
+
+@pytest.fixture
+def http_client(seed_db_path):
+    client, engine = make_client(seed_db_path)
+    yield client
+    app.dependency_overrides.clear()
+    engine.dispose()
+
+
+@pytest.fixture
+def client_factory(tmp_path):
+    """Build a client+DB with seed_copy options: client_factory(event_window='upcoming')."""
+    made = []
+
+    def factory(**kwargs):
+        counter = len(made)
+        db_path = build_seed_db(tmp_path / f"seed{counter}.db", **kwargs)
+        client, engine = make_client(db_path)
+        made.append(engine)
+        return client, db_path
+
+    yield factory
+    app.dependency_overrides.clear()
+    for engine in made:
+        engine.dispose()
+
+
+def login_admin(client, username="admin"):
+    """Log in through the real form; returns the CSRF cookie value."""
+    password = ADMIN_USERS[username][2]
+    response = client.post("/admin/login", data={"username": username, "password": password},
+                           follow_redirects=False)
+    assert response.status_code == 303, response.text
+    return client.cookies.get("admin_csrf")
+
+
+def public_csrf(client):
+    """GET / to establish a public session; returns its CSRF cookie value."""
+    response = client.get("/")
+    assert response.status_code == 200, response.text
+    return client.cookies.get("attendance_csrf")
