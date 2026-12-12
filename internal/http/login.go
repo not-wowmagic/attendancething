@@ -46,14 +46,18 @@ func (s *Server) renderLogin(w stdhttp.ResponseWriter, status int, errMsg string
 // the login rate limiter (Python has none, divergence D11). Python
 // performs no CSRF check on login; the session/CSRF pair minted here
 // rotates on every login, so any pre-login token is stale afterwards.
+// Form fields are read body-only (PostFormValue, Python Form(...)
+// parity — URL-query credentials are ignored); missing fields take the
+// same generic failure path instead of Python's 422, so the response
+// never reveals which field was absent.
 func (s *Server) loginPost(w stdhttp.ResponseWriter, r *stdhttp.Request) {
 	if s.store == nil {
 		s.writeError(w, stdhttp.StatusInternalServerError, "Internal error", "Something went wrong. Please try again later.")
 		return
 	}
 	now := s.now()
-	rawUsername := r.FormValue("username")
-	password := r.FormValue("password")
+	rawUsername := r.PostFormValue("username")
+	password := r.PostFormValue("password")
 	username := strings.TrimSpace(rawUsername) // Python strips before lookup
 	ip := clientIP(r)
 	key := auth.LoginLimiterKey(username, ip)
@@ -123,25 +127,28 @@ func (s *Server) loginPost(w stdhttp.ResponseWriter, r *stdhttp.Request) {
 
 // logoutPost handles POST /admin/logout (app/main.py:176-186): RequireRole
 // (viewer) and SessionAuth run first (anonymous gets the 303 login
-// redirect), then the session-bound CSRF hash check, audit, server-side
-// session deletion, cookie clearing, and a 303 to the login page.
+// redirect), then the session-bound CSRF hash check, server-side session
+// deletion, audit, cookie clearing, and a 303 to the login page. The
+// delete runs before the success audit (Python audits first) so a failed
+// delete never persists a false success row; a delete failure is a 500
+// with the session left intact.
 func (s *Server) logoutPost(w stdhttp.ResponseWriter, r *stdhttp.Request) {
 	user, session, ok := adminFromContext(r)
 	if !ok {
 		stdhttp.Redirect(w, r, "/admin/login", stdhttp.StatusSeeOther)
 		return
 	}
-	if !auth.MatchesDigest(session.CSRFTokenHash, r.FormValue("csrf")) {
+	if !auth.MatchesDigest(session.CSRFTokenHash, r.PostFormValue("csrf")) {
 		s.writeError(w, stdhttp.StatusForbidden, "Forbidden", "Invalid CSRF token")
 		return
 	}
 	ctx := r.Context()
-	s.audit(ctx, "admin_logout", "success", &user.ID, clientIP(r), "{}")
 	if err := s.store.DeleteLoginSession(ctx, session.ID); err != nil && !errors.Is(err, repo.ErrNotFound) {
 		s.logger.Error("delete login session", "error", err)
 		s.writeError(w, stdhttp.StatusInternalServerError, "Internal error", "Something went wrong. Please try again later.")
 		return
 	}
+	s.audit(ctx, "admin_logout", "success", &user.ID, clientIP(r), "{}")
 	s.clearAdminCookies(w)
 	stdhttp.Redirect(w, r, "/admin/login", stdhttp.StatusSeeOther)
 }

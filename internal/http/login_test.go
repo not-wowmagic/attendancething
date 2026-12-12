@@ -395,6 +395,83 @@ func TestLoginConcurrentBurstIsRateLimitedAtomically(t *testing.T) {
 	}
 }
 
+func TestLoginCredentialsInQueryRejected(t *testing.T) {
+	s, store := newAuthServer(t)
+	seedLoginUser(t, store, "admin", auth.RoleSuperAdmin, loginTestPassword, true)
+	// Credentials in the URL query must not authenticate (body-only POST
+	// form parsing, Python Form(...) parity).
+	target := "/admin/login?" + url.Values{"username": {"admin"}, "password": {loginTestPassword}}.Encode()
+	req := httptest.NewRequest(stdhttp.MethodPost, target, strings.NewReader(""))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	rec := httptest.NewRecorder()
+	s.Handler().ServeHTTP(rec, req)
+	if rec.Code != 401 {
+		t.Fatalf("query-credentials login = %d, want generic 401 (body-only form)", rec.Code)
+	}
+	if vals := rec.Header().Values("Set-Cookie"); len(vals) != 0 {
+		t.Fatalf("query-credentials login set cookies %v, want none", vals)
+	}
+}
+
+func TestLogoutCSRFInQueryRejected(t *testing.T) {
+	s, store := newAuthServer(t)
+	seedLoginUser(t, store, "admin", auth.RoleSuperAdmin, loginTestPassword, true)
+	rec := postForm(s, "/admin/login", url.Values{"username": {"admin"}, "password": {loginTestPassword}})
+	session, csrf := loginCookies(t, rec)
+	// Valid CSRF in the query (not the body) must not pass.
+	req := httptest.NewRequest(stdhttp.MethodPost, "/admin/logout?csrf="+url.QueryEscape(csrf.Value), strings.NewReader(""))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.AddCookie(session)
+	req.AddCookie(csrf)
+	rec2 := httptest.NewRecorder()
+	s.Handler().ServeHTTP(rec2, req)
+	if rec2.Code != 403 {
+		t.Fatalf("query-csrf logout = %d, want 403 (body-only form)", rec2.Code)
+	}
+	if rec := serveMatrix(s, "GET", "/admin", session.Value); rec.Code != 200 {
+		t.Fatalf("session must survive query-csrf logout, matrix = %d", rec.Code)
+	}
+}
+
+func TestLogoutDeleteFailureWritesNoSuccessAudit(t *testing.T) {
+	// Build a server retaining the *sql.DB so a trigger can make session
+	// deletion fail while audit appends would succeed.
+	sqldb, err := db.Open(filepath.Join(t.TempDir(), "t.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { sqldb.Close() })
+	if err := migrate.Apply(context.Background(), sqldb); err != nil {
+		t.Fatal(err)
+	}
+	tmpl, err := web.Templates()
+	if err != nil {
+		t.Fatal(err)
+	}
+	loginTmpl, err := web.LoginTemplates()
+	if err != nil {
+		t.Fatal(err)
+	}
+	store := repo.New(sqldb)
+	s := New(config.Config{Location: time.UTC}, web.StaticFS(), tmpl, loginTmpl,
+		slog.New(slog.NewTextHandler(&bytes.Buffer{}, nil)), store)
+	s.now = func() time.Time { return authTestNow }
+	seedLoginUser(t, store, "admin", auth.RoleSuperAdmin, loginTestPassword, true)
+	rec := postForm(s, "/admin/login", url.Values{"username": {"admin"}, "password": {loginTestPassword}})
+	session, csrf := loginCookies(t, rec)
+	if _, err := sqldb.Exec(`CREATE TRIGGER fail_session_delete BEFORE DELETE ON login_sessions
+		BEGIN SELECT RAISE(ABORT, 'delete blocked'); END;`); err != nil {
+		t.Fatal(err)
+	}
+	rec = postForm(s, "/admin/logout", url.Values{"csrf": {csrf.Value}}, session, csrf)
+	if rec.Code != 500 {
+		t.Fatalf("logout with failing delete = %d, want 500", rec.Code)
+	}
+	if rows := auditRows(t, store, "admin_logout"); len(rows) != 0 {
+		t.Fatalf("failed delete must not persist a success audit, got %+v", rows)
+	}
+}
+
 func TestLoginErrorBranches(t *testing.T) {
 	// Nil store: login fails closed with the templated 500.
 	noStore, _ := testServer(t)

@@ -43,6 +43,11 @@ func (s *Server) SessionAuth(next stdhttp.Handler) stdhttp.Handler {
 // app/security.py:60). Mirrors Python admin_context (app/main.py:68-72):
 // anonymous and authenticated-but-insufficient requests alike get a 303
 // redirect to /admin/login, never a bare 403 (PR-01 divergence D11).
+//
+// Composition order matters: SessionAuth MUST wrap RequireRole —
+// SessionAuth(RequireRole(min, handler)) — because RequireRole reads the
+// user SessionAuth loads. Composed the other way round it fails closed
+// (every request redirected), never open.
 func (s *Server) RequireRole(minimum string, next stdhttp.Handler) stdhttp.Handler {
 	return stdhttp.HandlerFunc(func(w stdhttp.ResponseWriter, r *stdhttp.Request) {
 		user, _, ok := adminFromContext(r)
