@@ -158,6 +158,20 @@ def test_deactivated_user_session_stops_working(http_client, seed_db_path):
     assert http_client.get("/admin", follow_redirects=False).status_code == 303
 
 
+def test_dashboard_json_shape_and_counts(client_factory):
+    client, _ = client_factory(with_used_session=True)
+    login_admin(client, "viewer")  # dashboard.json minimum role: viewer
+    body = client.get("/admin/dashboard.json").json()
+    assert body["event"] == "Seed Event"
+    assert body["expected"] == 2
+    assert body["present"] == 1 and body["late"] == 0
+    assert body["remaining"] == 1 and body["rate"] == 50.0
+    assert body["recent"][0]["name"] == "Ana Cruz"
+    assert body["recent"][0]["status"] == "Present"
+    assert body["groups"] == [{"name": "BSIT", "count": 1}]
+    assert body["server_time"]
+
+
 # -- role matrix -----------------------------------------------------------------
 
 @pytest.mark.parametrize("route,minimum", ROUTES)

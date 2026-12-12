@@ -38,6 +38,7 @@ gained additions (HTTP fixtures), and `tests/__init__.py` was added so
 | 2026-12-13 | Baseline test run (pre-change) | `.\.venv\Scripts\python.exe -m pytest -q` → `9 passed, 93 warnings in 2.58s` |
 | 2026-12-13 | Baseline metrics measurement (LOC, deps, cold start, load_check p95, dashboard query count) | Recorded in `docs/baseline-metrics.md` with machine specs and exact commands |
 | 2026-12-13 | OpenChamber heavy-job helper (`heavy.cjs wait` / `claim`) for venv + pip + pytest | Helper queued tickets #1–#3; ticket #1 was consumed by the `python -m venv` claim alone and stayed marked "running" after the command exited, blocking queued tickets. Pip install and pytest were then run directly in foreground shells. Recorded here per spec: the helper was run before the heavy commands; its slot accounting stalled, so waiting on it would have deadlocked the phase. No numbers were affected. |
+| 2026-12-13 | sol-loop round 1 (reviewer subagent, session-default model) on base `416d69c..HEAD` | Verdict CHANGES: S1 [should] global `dependency_overrides` lets a second test client hijack the first client's DB — fixed with per-request rebinding (`BoundClient`) + interleaved regression test `tests/test_client_binding.py`. S3 [nit] `dashboard.json` body never asserted — added shape/count test. S2 [should] ledger said tag was pushed before it was — tag is pushed explicitly with the branch in the same step as this fix landing, verified via `git ls-remote` before merge. |
 
 ## §9 defaults invoked
 

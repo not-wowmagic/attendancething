@@ -70,8 +70,21 @@ def make_client(db_path):
         finally:
             db.close()
 
+    class BoundClient(TestClient):
+        """Re-applies this client's DB override before every request.
+
+        `app.dependency_overrides` is global to the shared app object, so
+        building a second client would silently rebind the first one to
+        the second DB (sol-loop S1). Rebinding on each request keeps
+        interleaved multi-client tests correct.
+        """
+
+        def request(self, method, url, **kwargs):
+            app.dependency_overrides[get_db] = override_get_db
+            return super().request(method, url, **kwargs)
+
     app.dependency_overrides[get_db] = override_get_db
-    client = TestClient(app, raise_server_exceptions=False)
+    client = BoundClient(app, raise_server_exceptions=False)
     return client, engine
 
 
