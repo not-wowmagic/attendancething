@@ -327,3 +327,35 @@ func TestDashboardTemplateFailureIsTemplated500(t *testing.T) {
 		t.Fatal("500 page must not leak a stack")
 	}
 }
+
+func TestDashboardZeroRosterEventRendersPythonIntZeroRate(t *testing.T) {
+	s, store := newAuthServer(t)
+	// An event with no participants: Python's dashboard_data returns rate 0
+	// (int), so the server-rendered page must show "0%" and the JSON the int
+	// 0, never "0.0".
+	if _, err := store.CreateEvent(context.Background(), repo.Event{
+		Name: "Unassigned Event", Venue: "Gym",
+		EventDate:      time.Date(authTestNow.Year(), authTestNow.Month(), authTestNow.Day(), 0, 0, 0, 0, time.UTC),
+		AttendanceOpen: authTestNow.Add(-time.Hour), EventStart: authTestNow.Add(-30 * time.Minute),
+		LateAfter: authTestNow.Add(30 * time.Minute), AttendanceClose: authTestNow.Add(2 * time.Hour),
+		Status: "active", CreatedAt: authTestNow, UpdatedAt: authTestNow,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	cookie := seedDashboardViewer(t, store)
+	rec := adminGet(s, "/admin", cookie)
+	if rec.Code != 200 {
+		t.Fatalf("dashboard = %d", rec.Code)
+	}
+	body := rec.Body.String()
+	if !strings.Contains(body, `id="rate">0</span>%`) {
+		t.Errorf("zero-roster rate must render 0%%, got %.400q", body)
+	}
+	if strings.Contains(body, `id="rate">0.0</span>`) {
+		t.Error("zero-roster rate must not render 0.0")
+	}
+	jsonRec := adminGet(s, "/admin/dashboard.json", cookie)
+	if !strings.Contains(jsonRec.Body.String(), `"rate":0,`) && !strings.Contains(jsonRec.Body.String(), `"rate":0}`) {
+		t.Errorf("zero-roster JSON rate must be the int 0: %.300q", jsonRec.Body.String())
+	}
+}

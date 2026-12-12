@@ -476,8 +476,6 @@ type eventFormPageData struct {
 	EventStart      string
 	LateAfter       string
 	AttendanceClose string
-	CheckoutOpen    string
-	CheckoutClose   string
 }
 
 // localInputValue renders a stored naive-UTC instant as the datetime-local
@@ -520,19 +518,14 @@ func (s *Server) eventEditPage(w stdhttp.ResponseWriter, r *stdhttp.Request) {
 		LateAfter:       localInputValue(ev.LateAfter, loc),
 		AttendanceClose: localInputValue(ev.AttendanceClose, loc),
 	}
-	if ev.CheckoutOpen != nil {
-		data.CheckoutOpen = localInputValue(*ev.CheckoutOpen, loc)
-	}
-	if ev.CheckoutClose != nil {
-		data.CheckoutClose = localInputValue(*ev.CheckoutClose, loc)
-	}
+
 	s.renderAdmin(w, s.adminTemplate(adminEventFormPage), data)
 }
 
 // eventEditPost is POST /admin/events/{id}/edit: the same field validation
-// as create (items 51/53), and event codes are never rotated, disabled or
-// re-windowed — editing a schedule must not lock out the students holding
-// the current code.
+// as create (items 51/53). Edit never rotates, replaces or disables a code;
+// it can only widen an enabled code's validity to the new event window
+// (ExtendEnabledCodeWindow), never shorten it.
 func (s *Server) eventEditPost(w stdhttp.ResponseWriter, r *stdhttp.Request) {
 	user, id, ok := s.beginEventAction(w, r)
 	if !ok {

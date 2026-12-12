@@ -179,7 +179,11 @@ func (s *Server) dashboardData(r *stdhttp.Request) (dashboardPageData, error) {
 		data.Expected, data.Present, data.Late = dash.Expected, dash.Present, dash.Late
 		data.Remaining = dash.Remaining()
 		data.Rate = dash.Rate()
-		data.RateText = formatOneDecimal(data.Rate)
+		if dash.Expected == 0 {
+			data.RateText = "0" // Python's dashboard_data returns the int 0
+		} else {
+			data.RateText = formatOneDecimal(data.Rate)
+		}
 		for _, rec := range dash.Recent {
 			data.Recent = append(data.Recent, recentView{
 				Name: rec.Name, Number: rec.Number,
@@ -192,8 +196,9 @@ func (s *Server) dashboardData(r *stdhttp.Request) (dashboardPageData, error) {
 	return data, nil
 }
 
-// formatOneDecimal renders a rate the way Python's json/HTML does (50.0,
-// 66.7, 0).
+// formatOneDecimal renders a rate the way Python's json/HTML does for a
+// non-empty roster (50.0, 66.7); the zero-roster case is the int 0 and is
+// handled by the caller.
 func formatOneDecimal(v float64) string {
 	return strconv.FormatFloat(v, 'f', 1, 64)
 }
