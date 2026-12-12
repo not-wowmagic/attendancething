@@ -19,6 +19,54 @@ uvicorn app.main:app --host 0.0.0.0 --port 8000
 
 On Linux, activate with `source .venv/bin/activate`. Open `http://localhost:8000/admin` and sign in with the seed credentials printed by the seed command. Change the demo password before real use. The student portal is `/` and asks only for the student’s first name, last name, and section.
 
+## Go server (in progress)
+
+The application is being rewritten in Go. The Python instructions above remain
+the full application until the Go rewrite is complete. The Go build currently
+serves health checks (`GET /health`), captive-portal probe redirects,
+embedded static assets, and error pages; the remaining features land in
+follow-up phases. There is no Makefile — the exact `go build` commands below
+are the build.
+
+Prerequisites: a Go toolchain only (1.27.5 or newer; Go 1.21+ toolchains
+download the version in `go.mod` automatically). No Python, C compiler, or
+network access is needed to build or run the Go binary.
+
+Build for Windows (PowerShell):
+
+```powershell
+$env:CGO_ENABLED = "0"; $env:GOOS = "windows"; $env:GOARCH = "amd64"
+go build -trimpath -ldflags "-s -w -X main.version=0.2.0-dev" -o attendancething.exe .
+.\attendancething.exe version
+```
+
+Build for Linux:
+
+```bash
+CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags "-s -w -X main.version=0.2.0-dev" -o attendancething .
+./attendancething version
+```
+
+Run (create the `data` directory first if it does not exist):
+
+```powershell
+.\attendancething.exe serve --host 0.0.0.0 --port 8000 --db data/attendance.db
+```
+
+`serve` flags override the `ATTENDANCE_DATABASE_URL` (a `sqlite:///path` URL
+or a bare path), `ATTENDANCE_TIMEZONE` (default `Asia/Manila`),
+`ATTENDANCE_SECURE_COOKIES`, and `ATTENDANCE_SESSION_RETENTION_DAYS`
+environment variables. `ATTENDANCE_HOST`/`ATTENDANCE_PORT` set the listen
+address. `ATTENDANCE_SECRET_KEY` is accepted but ignored (tokens are random
+and hashed at rest) and logs a one-time warning.
+
+Check the Go code with the same gate CI runs:
+
+```powershell
+.\scripts\check.ps1   # Windows
+./scripts/check.sh    # Linux/macOS: gofmt, vet, tests, govulncheck, both builds
+```
+
 ## Operations
 
 - Import roster CSV from **Students**. Required columns: `student_number,first_name,last_name,program,year_level,section,pin`; optional `middle_name`.
