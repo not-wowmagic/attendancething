@@ -63,3 +63,16 @@ jobs:
       - name: Gate (scripts/check.ps1)
         shell: pwsh
         run: ./scripts/check.ps1
+      - name: Coverage report
+        shell: pwsh
+        run: |
+          go test -coverprofile=coverage.out ./...
+          go tool cover -func=coverage.out
+      - name: Binary size report
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force dist-ci | Out-Null
+          $env:CGO_ENABLED = "0"; $env:GOARCH = "amd64"
+          $env:GOOS = "windows"; go build -trimpath -o dist-ci/attendancething.exe .
+          $env:GOOS = "linux"; go build -trimpath -o dist-ci/attendancething .
+          Get-ChildItem dist-ci | Select-Object Name, Length
