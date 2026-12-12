@@ -1,0 +1,149 @@
+package config
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func envFrom(m map[string]string) func(string) string {
+	return func(k string) string { return m[k] }
+}
+
+func noopWarn(string) {}
+
+func TestDefaults(t *testing.T) {
+	dir := t.TempDir()
+	cfg, err := Load(envFrom(nil), noopWarn, Overrides{DBPath: filepath.Join(dir, "attendance.db")})
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if cfg.Host != "0.0.0.0" || cfg.Port != 8000 {
+		t.Fatalf("addr = %s:%d, want 0.0.0.0:8000", cfg.Host, cfg.Port)
+	}
+	if cfg.TimezoneName != "Asia/Manila" || cfg.Location == nil {
+		t.Fatalf("tz = %q loc %v", cfg.TimezoneName, cfg.Location)
+	}
+	if cfg.SecureCookies || cfg.SessionRetentionDays != 30 {
+		t.Fatalf("secure=%v retention=%d, want false/30", cfg.SecureCookies, cfg.SessionRetentionDays)
+	}
+	if want := filepath.Join(dir, "attendance.db"); cfg.DatabasePath != want {
+		t.Fatalf("db = %q, want %q", cfg.DatabasePath, want)
+	}
+}
+
+func TestParseDatabaseURLForms(t *testing.T) {
+	cases := []struct{ in, want string }{
+		{"", filepath.Join("data", "attendance.db")},
+		{"sqlite:///data/attendance.db", filepath.Join("data", "attendance.db")},
+		{"sqlite:////tmp/attendance.db", "/tmp/attendance.db"},
+		{"sqlite:///C:/data/attendance.db", "C:/data/attendance.db"},
+		{"data/attendance.db", "data/attendance.db"},
+		{"/var/lib/attendance.db", "/var/lib/attendance.db"},
+		{"sqlite:///data/attendance.db?mode=rwc", filepath.Join("data", "attendance.db")},
+	}
+	for _, c := range cases {
+		got, err := parseDatabaseURL(c.in)
+		if err != nil {
+			t.Errorf("parse(%q): %v", c.in, err)
+			continue
+		}
+		if want := filepath.FromSlash(c.want); got != want {
+			t.Errorf("parse(%q) = %q, want %q", c.in, got, want)
+		}
+	}
+	for _, in := range []string{"postgres://localhost/db", "sqlite://", "sqlite:///"} {
+		if _, err := parseDatabaseURL(in); err == nil {
+			t.Errorf("parse(%q): want error", in)
+		}
+	}
+}
+
+func TestEnvValuesAndOverrides(t *testing.T) {
+	dir := t.TempDir()
+	dbURL := "sqlite:///" + strings.ReplaceAll(filepath.Join(dir, "env.db"), `\`, "/")
+	env := map[string]string{
+		"ATTENDANCE_DATABASE_URL":           dbURL,
+		"ATTENDANCE_TIMEZONE":               "UTC",
+		"ATTENDANCE_SECURE_COOKIES":         "TRUE",
+		"ATTENDANCE_SESSION_RETENTION_DAYS": "7",
+		"ATTENDANCE_HOST":                   "127.0.0.1",
+		"ATTENDANCE_PORT":                   "9001",
+	}
+	cfg, err := Load(envFrom(env), noopWarn, Overrides{})
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if cfg.Addr() != "127.0.0.1:9001" || cfg.TimezoneName != "UTC" || !cfg.SecureCookies || cfg.SessionRetentionDays != 7 {
+		t.Fatalf("cfg = %+v", cfg)
+	}
+	if cfg.DatabasePath != filepath.Join(dir, "env.db") {
+		t.Fatalf("db = %q", cfg.DatabasePath)
+	}
+	// Flags override env.
+	cfg, err = Load(envFrom(env), noopWarn, Overrides{Host: "0.0.0.0", Port: 8000, DBPath: filepath.Join(dir, "flag.db")})
+	if err != nil {
+		t.Fatalf("Load overrides: %v", err)
+	}
+	if cfg.Addr() != "0.0.0.0:8000" || cfg.DatabasePath != filepath.Join(dir, "flag.db") {
+		t.Fatalf("override cfg = %+v", cfg)
+	}
+}
+
+func TestLoadFailures(t *testing.T) {
+	dir := t.TempDir()
+	goodDB := filepath.Join(dir, "attendance.db")
+	cases := []struct {
+		name string
+		env  map[string]string
+		ov   Overrides
+		want string
+	}{
+		{"bad tz", map[string]string{"ATTENDANCE_TIMEZONE": "Not/AZone"}, Overrides{DBPath: goodDB}, "ATTENDANCE_TIMEZONE"},
+		{"bad bool", map[string]string{"ATTENDANCE_SECURE_COOKIES": "maybe"}, Overrides{DBPath: goodDB}, "ATTENDANCE_SECURE_COOKIES"},
+		{"bad retention", map[string]string{"ATTENDANCE_SESSION_RETENTION_DAYS": "abc"}, Overrides{DBPath: goodDB}, "ATTENDANCE_SESSION_RETENTION_DAYS"},
+		{"negative retention", map[string]string{"ATTENDANCE_SESSION_RETENTION_DAYS": "-1"}, Overrides{DBPath: goodDB}, "ATTENDANCE_SESSION_RETENTION_DAYS"},
+		{"bad port", map[string]string{"ATTENDANCE_PORT": "abc"}, Overrides{DBPath: goodDB}, "ATTENDANCE_PORT"},
+		{"port range", map[string]string{"ATTENDANCE_PORT": "70000"}, Overrides{DBPath: goodDB}, "ATTENDANCE_PORT"},
+		{"missing db dir", nil, Overrides{DBPath: filepath.Join(dir, "nope", "x.db")}, "does not exist"},
+		{"db path is dir", nil, Overrides{DBPath: dir}, "is a directory"},
+		{"bad db url", map[string]string{"ATTENDANCE_DATABASE_URL": "postgres://x/db"}, Overrides{}, "ATTENDANCE_DATABASE_URL"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			_, err := Load(envFrom(c.env), noopWarn, c.ov)
+			if err == nil || !strings.Contains(err.Error(), c.want) {
+				t.Fatalf("Load err = %v, want containing %q", err, c.want)
+			}
+		})
+	}
+	// DB dir whose path component is a regular file.
+	file := filepath.Join(dir, "afile")
+	if err := os.WriteFile(file, []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Load(envFrom(nil), noopWarn, Overrides{DBPath: filepath.Join(file, "x.db")}); err == nil {
+		t.Fatal("Load with file as dir component: want error")
+	}
+}
+
+func TestSecretKeyWarnsOncePerLoad(t *testing.T) {
+	dir := t.TempDir()
+	var msgs []string
+	warn := func(m string) { msgs = append(msgs, m) }
+	env := map[string]string{"ATTENDANCE_SECRET_KEY": "whatever"}
+	if _, err := Load(envFrom(env), warn, Overrides{DBPath: filepath.Join(dir, "a.db")}); err != nil {
+		t.Fatal(err)
+	}
+	if len(msgs) != 1 || !strings.Contains(msgs[0], "ATTENDANCE_SECRET_KEY") || !strings.Contains(msgs[0], "ignored") {
+		t.Fatalf("msgs = %v", msgs)
+	}
+	msgs = nil
+	if _, err := Load(envFrom(nil), warn, Overrides{DBPath: filepath.Join(dir, "a.db")}); err != nil {
+		t.Fatal(err)
+	}
+	if len(msgs) != 0 {
+		t.Fatalf("msgs without secret = %v", msgs)
+	}
+}
