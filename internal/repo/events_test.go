@@ -186,6 +186,55 @@ func TestParticipantsAndCodes(t *testing.T) {
 	}
 }
 
+// TestRotateInvalidatesOldCode pins rotation as a data behavior: the rotate
+// flow (Python app/main.py:284-291) disables the old row and clamps its
+// valid_until to now, so only the new code is returned by
+// EnabledCodesInWindow within the event window.
+func TestRotateInvalidatesOldCode(t *testing.T) {
+	s, _ := newStore(t)
+	ctx := context.Background()
+	day := time.Date(2026, 12, 13, 0, 0, 0, 0, time.UTC)
+	evID, err := s.CreateEvent(ctx, sampleEvent("E", day))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.CreateEventCode(ctx, repo.EventCode{
+		EventID: evID, CodeHash: "old-hash",
+		ValidFrom: day.Add(7 * time.Hour), ValidUntil: day.Add(10 * time.Hour),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	now := day.Add(8 * time.Hour)
+	codes, err := s.EnabledCodesInWindow(ctx, evID, now)
+	if err != nil || len(codes) != 1 || codes[0].CodeHash != "old-hash" {
+		t.Fatalf("before rotate = %+v, %v", codes, err)
+	}
+	if _, err := s.DisableEnabledCodes(ctx, evID, now); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.CreateEventCode(ctx, repo.EventCode{
+		EventID: evID, CodeHash: "new-hash",
+		ValidFrom: now, ValidUntil: day.Add(10 * time.Hour),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	codes, err = s.EnabledCodesInWindow(ctx, evID, now)
+	if err != nil || len(codes) != 1 || codes[0].CodeHash != "new-hash" {
+		t.Fatalf("after rotate = %+v, %v, want only the new code (old disabled)", codes, err)
+	}
+	// A code whose window has not started yet is excluded as well.
+	if _, err := s.CreateEventCode(ctx, repo.EventCode{
+		EventID: evID, CodeHash: "future-hash",
+		ValidFrom: day.Add(9 * time.Hour), ValidUntil: day.Add(10 * time.Hour),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	codes, err = s.EnabledCodesInWindow(ctx, evID, now)
+	if err != nil || len(codes) != 1 || codes[0].CodeHash != "new-hash" {
+		t.Fatalf("with future code = %+v, %v, want only new-hash", codes, err)
+	}
+}
+
 func TestListActiveEventsOnDate(t *testing.T) {
 	s, _ := newStore(t)
 	ctx := context.Background()
