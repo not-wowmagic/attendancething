@@ -24,6 +24,14 @@ jobs:
         with:
           go-version-file: go.mod
           cache: true
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+      - name: Generate Python fixture DB for migration tests
+        run: |
+          pip install -r requirements.txt
+          python scripts/make_fixture_db.py "$RUNNER_TEMP/fixture.db"
+          echo "ATTENDANCE_FIXTURE_DB=$RUNNER_TEMP/fixture.db" >> "$GITHUB_ENV"
       - name: Gate (scripts/check.sh)
         run: ./scripts/check.sh
       - name: Tests with race detector
@@ -60,6 +68,17 @@ jobs:
         with:
           go-version-file: go.mod
           cache: true
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+      - name: Generate Python fixture DB for migration tests
+        shell: pwsh
+        run: |
+          pip install -r requirements.txt
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python scripts/make_fixture_db.py "$env:RUNNER_TEMP\fixture.db"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          "ATTENDANCE_FIXTURE_DB=$env:RUNNER_TEMP\fixture.db" >> $env:GITHUB_ENV
       - name: Gate (scripts/check.ps1)
         shell: pwsh
         run: ./scripts/check.ps1

@@ -9,6 +9,84 @@ Baseline numbers: [docs/baseline-metrics.md](baseline-metrics.md).
 | --- | --- | --- | --- |
 | PR-01 | Phase 0 — Freeze Python baseline | 16 | 16 |
 | PR-02 | Phase 1 — Go skeleton, config, HTTP, gates/CI | 23 | 39 |
+| PR-03 | Phase 2 — DB driver, migrations, repos | 18 | 57 |
+
+PR-03 commits (branch `phase-03-db-migrations`):
+
+1. `54568e1 feat: [P3] adopt modernc.org/sqlite driver with Python-parity pragmas (spike)`
+2. `3fa1213 feat: [P3] add 0001 baseline migration with exact Python schema`
+3. `cf87781 feat: [P3] add transactional migration runner with Python-DB stamping`
+4. `b1ad9d2 test: [P3] add Python fixture mechanism, schema-equivalence and in-place compat proofs`
+5. `1914ef5 ci: [P3] generate Python fixture DB in Go jobs for migration tests`
+6. `12499d1 feat: [P3] add tx helper, bounded busy-retry, and naive-UTC time helpers in internal/db`
+7. `a77ad2b feat: [P3] add students repo with Python-parity search and sections`
+8. `076cf01 feat: [P3] add events, participants, and event-codes repos`
+9. `855bd45 feat: [P3] add attendance, device-session, and failed-attempt repos`
+10. `fa4709a feat: [P3] add admin users, login sessions, audit, and backups repos`
+11. `33fb849 test: [P3] raise repo and migrate coverage past 80 percent with branch tests`
+12. `8fa131c docs: [P3] record PR-03 ledger: spike verdict, sizes, semantics, coverage`
+13. `c7d7f74 fix: [P3] address code-review findings: validate migration names, align not-found errors` (code-review Standards S1/S2/S4)
+14. `7ae7ea3 docs: [P3] correct PR-03 commit counts after review fix`
+15. `6d691c0 fix: [P3] address full review findings: Python create defaults, ctx threading, stamp-then-apply, search trim, updated_at bumps` (full Standards/Spec/sol-loop round: S1–S10 + stamp-then-apply + TrimSpace + onupdate)
+16. `4055dc3 docs: [P3] correct counts after full review fix round`
+17. `46c7a81 fix: [P3] wrap list-loop scan errors with operation context (sol-loop R3)`
+18. this ledger commit (count correction; running total from `git log`)
+
+Every PR-03 commit was verified with the full gate (`scripts/check.ps1`
+ALL PASS: gofmt, vet, test -cover, govulncheck over the new deps, both
+`CGO_ENABLED=0` builds) before committing. Python paths (`app/`, `tests/`,
+`pyproject.toml`, `requirements.txt`) are byte-identical to `main` across
+the whole PR (empty diff), and the Python suite was run green on the final
+tree (`153 passed` in 49.94s). `scripts/check.sh` also ALL PASS on the final
+tree (Git Bash, byte-identical build sizes).
+
+modernc spike evidence (item 19): `modernc.org/sqlite v1.64.0` adopted —
+pure Go, no CGO (both-OS `CGO_ENABLED=0` builds green in the gate).
+Fresh-DB open asserts `PRAGMA journal_mode=wal`, `busy_timeout=15000`,
+`foreign_keys=1` via queries; concurrent-read-during-write smoke passes.
+Python pragmas derived from `app/database.py:24-26` only (WAL,
+busy_timeout=15000, foreign_keys=ON); Python sets no `synchronous`, so none
+is forced. Binary sizes: gate binaries unchanged this PR (win 14,390,784 B /
+linux 14,175,286 B — identical to PR-02 because `serve` does not open the DB
+until PR-13 wiring; the driver is linked only via test binaries). Measured
+with `internal/{db,migrate,repo}` linked into `main` (temporary blank
+imports, since removed): win 20,865,024 B / linux 20,733,168 B — **under the
+25 MB final budget** (delta vs PR-02 ≈ +6.47 MB win / +6.56 MB linux).
+Reduction option measured, not needed: `-ldflags "-s -w"` linked builds =
+win 14,185,472 B / linux 14,033,056 B. `zombiezen/go-sqlite3` not needed
+(forbidden CGO fallback untouched); no other driver tried.
+
+Migration semantics (item 20, also in `internal/migrate` doc comment):
+`schema_version(version, name, applied_at)` meta table; each migration +
+its version row in one transaction (all-or-nothing). Fresh DB → apply from
+v1. Python DB (no version table, all 11 baseline tables present) → verify
+baseline tables, stamp v1 WITHOUT re-running CREATEs. Partial baseline →
+clean refusal. DB version > embedded max → `ErrNewerVersion`, no writes.
+Corrupt file → clean wrapped error at open/query, no panic, no writes
+(proven by test; modernc rejects junk at Ping). `Apply`/`ApplyMigrations`/
+`Version`/`Pending` are the CLI-PR-13/serve API; no CLI wiring this PR.
+
+Fixture mechanism (item 22, §9 default 21 below): runtime generation.
+`scripts/make_fixture_db.py` builds a synthetic demo-data DB via
+`tests.seed_copy.build_seed_db`; Go tests read `ATTENDANCE_FIXTURE_DB`,
+skip with a clear message when absent, and always copy to tmp first (never
+mutate). CI Go jobs generate it before the gate. In-place proof on a
+generated fixture: per-table counts before/after `Apply` identical and
+SHA-256 checksums over `ORDER BY id` rows identical — admin_users 4,
+students 3, events 1, event_participants 2, event_codes 1, audit_logs 1,
+backups 1, attendance/attendance_sessions/failed_attempts/login_sessions 0;
+zero rows lost/changed. Schema-equivalence (item 21): Go-migrated fresh DB
+vs Python-created DB `sqlite_master` — 45 objects equal after normalization
+(whitespace collapse, `IF NOT EXISTS` strip, trailing `;` trim; sorted
+comparison; Go-only `schema_version` excluded). Anything beyond that
+normalization would fail the test.
+
+Coverage (`go test -cover ./...` final): `attendancething` (main) 69.5%,
+`internal/config` 95.7%, `internal/db` 68.2%, `internal/http` 95.4%,
+`internal/migrate` 82.5%, `internal/repo` 80.7%, `web` 80.0%
+(`migrations` embed-only, no test files). §6 bar (repo+migrate ≥80%) met;
+`db` below 80 (error branches of retry/tx helpers) reported honestly, no
+padding tests. Config/http unchanged from PR-02 (no regression).
 
 PR-02 commits (branch `phase-02-go-skeleton-build`):
 
@@ -119,6 +197,12 @@ body for the exact final run). Existing tests were not modified or weakened;
 | 2026-12-13 | Built-binary smoke (windows exe) | `serve --host 127.0.0.1 --port 18741 --db <tmp>/attendance.db`: `GET /health` → `{"status":"ok",…,"offline":true}`; `/generate_204` → 302; `/static/css/app.css` → 200; `/bogus` → 404 page. Structured `time=… level=INFO msg=request …` lines on stderr only (stdout log 0 bytes). |
 | 2026-12-13 | sol-loop PR-02 (4 rounds, session-default model Muse Ember 1.1 Free via opencode provider) | R1 CHANGES (S1 gate false-pass missing `go`, S2 env-before-override validation, S3 FileServerFS listings/plain 404, S4 plain-text panic 500; S5–S10 nits) → all fixed commits 10–14. R2 APPROVE. Code-review (parallel Standards+Spec subagents) → accepted fixes commits 15–18, declines logged in §9. R3 CHANGES (S1 `sqlite:` regression [should], S2 pwsh masking [nit], S3 root-proof test [nit]) → fixed commits 19–20. R4 APPROVE. |
 | 2026-12-13 | Branch protection attempt | `gh api -X PUT repos/not-wowmagic/attendancething/branches/main/protection` with contexts `test`, `Go (Linux)`, `Go (Windows)` → success (HTTP 200, protection object returned, exit 0). Enabled before PR creation; see commit-count section for the exact rules. |
+| 2026-12-13 | modernc spike (PR-03 item 19) | `go get modernc.org/sqlite@latest` → v1.64.0 (+ libc/mathutil/memory/x-sys in go.sum). Spike tests: fresh open + pragma assertions + concurrent read-during-write PASS; multi-statement Exec + tx rollback PASS; both-OS `CGO_ENABLED=0` builds PASS; govulncheck over new deps "No vulnerabilities found". Verdict: adopt modernc; zombiezen/glebarez not tried (fallback not needed). |
+| 2026-12-13 | Python schema derivation (PR-03 item 21) | Dumped `sqlite_master` of a `tests.seed_copy`-built DB (11 tables, 31 named indexes, 3 autoindexes) and transcribed verbatim into `migrations/0001_baseline.sql`. Python ORM defaults emit NO DDL DEFAULT, so the baseline has none — Go repo code supplies defaults. Schema-equivalence test proves byte-compat after whitespace normalization. |
+| 2026-12-13 | Fixture generation + proof runs (PR-03 items 21–22) | `python scripts/make_fixture_db.py` → fixture DB; `ATTENDANCE_FIXTURE_DB=... go test -run TestPythonFixtureInPlaceCompat\|TestSchemaEquivalence` PASS (counts/checksums unchanged; 45 schema objects equal). Without the env var both tests SKIP with the generation hint (verified). |
+| 2026-12-13 | Binary-size measurement (PR-03 item 19) | Gate builds (driver not linked into main yet): win 14390784 / linux 14175286 B — unchanged vs PR-02. Driver-linked main (temp blank imports of internal/{db,migrate,repo}, built then removed): win 20865024 / linux 20733168 B; with `-ldflags "-s -w"`: win 14185472 / linux 14033056 B. 25 MB budget: PASS unstripped. |
+| 2026-12-13 | Local gates final tree (PR-03) | `scripts/check.ps1` ALL PASS (win 14390784 / linux 14175286). `scripts/check.sh` under Git Bash ALL PASS with `ATTENDANCE_FIXTURE_DB` set, byte-identical sizes. Python: `.\.venv\Scripts\python.exe -m pytest -q` → `153 passed` in 49.94s. `git diff main -- app/ tests/ pyproject.toml requirements.txt` empty. |
+| 2026-12-13 | sol-loop + code-review PR-03 | Full review round (superseding an earlier truncated summary): sol-loop R1 CHANGES (blockers: CreateAdminUser/CreateEventCode zero-value defaults; shoulds: stamp-then-apply-later, SearchStudents TrimSpace, UpdateStudent/UpdateEvent onupdate) and code-review Standards CHANGES S1–S10 + Spec CHANGES (same defaults, audit offset-only, FormatTime precision doc). All fixed in commit 15 (`6d691c0`): force Python-default active/enabled on create with zero-value tests, ctx threaded through migrate + `db.WithTx` adoption, Python stamp now followed by later migrations, dead `parseTimeField` deleted, scan errors op-wrapped (ErrNoRows preserved), `%w` chain fix, `go mod tidy`, `.gitattributes` `*.sql`/`*.py` LF pins, `Store` field unexported, audit offset-only via `LIMIT -1`, second-precision write contract documented. Declined nits: Tx-bound Store variant (PR-05 handlers will introduce it with their first caller) and speculative-surface deletions (DistinctActiveSections/EnabledCodesInWindow/ListAudit filters are each named by spec items 24/25/27). sol-loop R2 had APPROVED the smaller interim fix (`c7d7f74`); R3 APPROVED commit 15 subject to R3S3 (bare scan-loop error in SearchStudents), fixed in commit 17 across all list loops; R3S1/R3S2 declined with evidence (Update paths verified always-now; declines above). |
 
 ## §9 defaults invoked
 
@@ -142,6 +226,13 @@ body for the exact final run). Existing tests were not modified or weakened;
 | 16 | `setup-pre-commit`/Husky not adopted; the script pair is the gate | Item 14: only if cheaper than the script pair. The scripts already mirror CI step-for-step and run on Windows PowerShell + POSIX bash with zero extra tooling; adding Node/Husky to a Go repo had no justification to log. |
 | 17 | Code-review declines (Standards+Spec axes): config fields `SecureCookies`/`SessionRetentionDays` stay parsed-but-unread; unused CSS tokens stay; CSP carries extra directives; panic recovery + graceful shutdown + `ReadHeaderTimeout` landed early | Each is spec-mandated this phase: item 12 requires the loader/tests for those env vars (readers land PR-05+); item 17 requires the preliminary token palette (success/danger/notice reused from Python `app.css`); item 13 says headers "at least" the listed set; item 17 requires a rendered 500 page, which needs recovery, and `serve` smoke needs shutdown. Audit-on-500 remains PR-14. |
 | 18 | Heavy-job helper stall worked around with foreground shells (second time) | The PR-01 ticket `phase0-1-022-preflight (#2)` still occupied the queue head; the winget-install claim succeeded, later waits stalled behind it. Foreground runs produced all recorded numbers; nothing was waited on indefinitely. |
+| 19 | Driver adopted after ONE spike: `modernc.org/sqlite v1.64.0` (item 19 §1 spike rule) | Spike proved fresh open, pragma parity (WAL/15000/FK from `app/database.py:24-26`, no `synchronous` set by Python so none forced), concurrent read-during-write, both-OS CGO-free builds, clean govulncheck. `zombiezen/go-sqlite3` forbidden-CGO fallback untouched; `glebarez/sqlite` not tried (no need). Only new go.mod dep is modernc (+ its transitive deps in go.sum); every other package is stdlib. |
+| 20 | Heavy-job helper stall worked around with foreground shells (third time) | PR-01/PR-02 precedent: helper slot accounting stalled in both prior phases. All PR-03 gate/test/build runs were foreground shells; nothing waited indefinitely. |
+| 21 | Fixture mechanism = runtime generation, not a committed DB (item 22) | `scripts/make_fixture_db.py` (demo data only, via `tests.seed_copy.build_seed_db`) + `ATTENDANCE_FIXTURE_DB` env; Go tests copy to tmp before use and skip with the generation hint when absent. CI Go jobs generate it before the gate (commit 5). Reused by PR-14. A committed binary fixture was rejected: timestamps/hashes make it non-reproducible and review-hostile. |
+| 22 | Python-DB stamping verifies table presence only (item 20) | `Apply` stamps v1 when all 11 baseline tables exist and no `schema_version` does; full DDL equality is enforced separately by the schema-equivalence test, not re-checked on every startup. Partial baseline → refusal (no guessing). `Pending` reports embedded max pending for a Python DB (documented divergence: Apply would stamp, not re-run). |
+| 23 | Baseline DDL carries no column DEFAULTs (item 21) | SQLAlchemy `create_all` emits no DDL defaults (Python-side `default=` only), verified in `sqlite_master`. Go repo code supplies the same defaults on insert (status="active", role="viewer", metadata "{}" …). Adding DDL defaults would fail schema-equivalence beyond normalization. |
+| 24 | `internal/db` coverage 68.2% left below 80, honestly reported | §6 bar names repo+migrate (both ≥80% achieved: 80.2/80.3). db's uncovered lines are error branches of the retry/tx helpers unreachable without fault injection; no padding tests added (PR-02 precedent for main 69.5%). |
+| 25 | Repos return `sql.ErrNoRows` unwrapped for single-row lookups, `ErrUniqueViolation` wrapped for constraint errors | Handlers (PR-05+) map with `errors.Is`; unique authority stays in the DB constraints (participants/attendance), never pre-checked in Go. |
 
 ## Known divergences found (Python actual vs spec inventory)
 
@@ -161,6 +252,9 @@ not fixed in Python.
 | D9 | Backup service hardcodes `ROOT/data/attendance.db`, ignoring `ATTENDANCE_DATABASE_URL` — proven over HTTP: with a valid configured DB but no file at the hardcoded path, `POST /admin/backup` returns 500. | `app/backup_service.py:14`; characterization test `test_backup_ignores_database_url_and_500s_without_hardcoded_file` |
 | D10 | `GET /admin/events/{id}/report.csv` never checks the event exists (unknown id → 200 header-only CSV), while `report.pdf` 404s for unknown ids. | `app/main.py` csv_report vs pdf_report; characterization tests in `test_characterization_reports.py` |
 | D11 | Role denial on every admin route is a 303 redirect to `/admin/login`, never 403 (even for an authenticated low-role user). Login has no rate limiting. | `admin_context` in `app/main.py`; `test_characterization_admin_auth.py` role matrix |
+| D12 | Python column defaults are ORM-side only: `sqlite_master` DDL has no `DEFAULT` clauses, so raw-SQL writers get no defaults. Go baseline mirrors this exactly; repo code supplies defaults. | `sqlite_master` dump of a Python-created DB (PR-03 derivation run); `app/models.py` `default=` args |
+| D13 | modernc returns DATETIME/DATE-declared column values formatted RFC3339 (`2026-12-13T08:00:00Z`) when scanned as text, while Python stores naive `YYYY-MM-DD HH:MM:SS`. `db.ParseTime` accepts both; `event_date` reads truncate to the date part. | PR-03 students test failure → root-cause fix in `internal/db.ParseTime` (systematic-debugging) |
+| D14 | A corrupt/non-SQLite file is rejected by modernc at `Ping` (open), before any migration query runs — clean error either way, but the rejection point is open, not migrate. | `TestCorruptFileCleanError` (PR-03) |
 
 ## Blockers and resolutions
 
@@ -178,3 +272,5 @@ not fixed in Python.
 | PR-02: Windows CI pwsh steps could mask native failures (sol-loop R3 S2) | pwsh continues past failing native commands; `$PSNativeCommandUseErrorActionPreference=$true` was tried and verified ineffective in this pwsh (block continued, exit 0). Fixed (`b02b1d6`) with explicit `$LASTEXITCODE` checks after every native command; verified exit 3 propagation locally. |
 | PR-02: heavy-job helper queue still headed by stale PR-01 ticket | Subsequent `wait` calls queued behind `phase0-1-022-preflight (#2)`; the slot for ticket `0ca7d50a…` arrived only after foreground work had superseded it. Same workaround as PR-01 (foreground shells); numbers unaffected. |
 | PR-02: first CI run red on both Go jobs (Python `test` + CodeQL green) | Root causes (systematic-debugging from job logs, both reproduced locally): (1) Linux — `scripts/check.sh` committed mode 100644, `./scripts/check.sh` → Permission denied (126). (2) Windows coverage step — pwsh native arg passing mangles `-coverprofile=coverage.out` into a `.out` package argument (`FAIL .out [setup failed]`); the space form `-coverprofile coverage.out` works (verified locally, exit 0). Fix commit 22: `git update-index --chmod=+x scripts/check.sh` + space-form flag; commit 23 also space-forms the sibling `-func=coverage.out` (sol-loop R5 S1, verified locally exit 2 → 0). Windows gate step itself had passed in CI; Linux gate never ran. Fix round 1 of max 3 (two commits, one round). |
+| PR-03: spike program outside the module cannot import `internal/db` | `use of internal package attendancething/internal/db not allowed` when building the spike `main` from the temp dir. Root cause is Go's internal-package rule, not the driver. Worked around by building the spike from a throwaway in-module dir (deleted after); sizes recorded in the invocation log. |
+| PR-03: students test failed parsing `2026-12-13T08:00:00Z` | Root cause (systematic-debugging): modernc formats DATETIME-declared columns RFC3339 on text scan (ledger D13). Fixed at the source — `db.ParseTime` accepts RFC3339 — not in the test. |
