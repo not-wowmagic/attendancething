@@ -7,7 +7,7 @@ Baseline numbers: [docs/baseline-metrics.md](baseline-metrics.md).
 
 | PR | Phase | Commits in PR | Running total |
 | --- | --- | --- | --- |
-| PR-01 | Phase 0 — Freeze Python baseline | 15 | 15 |
+| PR-01 | Phase 0 — Freeze Python baseline | 16 | 16 |
 
 PR-01 commits (branch `phase-01-freeze-python-baseline`):
 
@@ -25,7 +25,8 @@ PR-01 commits (branch `phase-01-freeze-python-baseline`):
 12. `chore: [P1] label CI characterization run and finalize PR-01 ledger` (its `ci.yml` hunk reverted in 15)
 13. `fix: [P1] bind each test client to its own DB and assert dashboard.json shape` (sol-loop round-1 fixes S1/S3)
 14. `docs: [P1] correct ledger counts after sol-loop fixes` (sol-loop round-2 nit S4)
-15. `fix: [P1] revert ci.yml label blocked by token workflow scope` (this commit, see blockers)
+15. `fix: [P1] revert ci.yml label blocked by token workflow scope` (see blockers)
+16. `fix: [P1] normalize absolute testserver URLs out of golden snapshots` (this commit; CodeQL threads on PR #6, see blockers)
 
 Test count: 9 before PR-01 (`9 passed, 93 warnings in 2.58s`, pre-change tree)
 → 153 after PR-01 (`153 passed` full suite on the final code tree; see PR
@@ -80,5 +81,6 @@ not fixed in Python.
 | --- | --- |
 | OpenChamber heavy-job helper slot stuck "running" (see invocation log) | Ran the install/test commands in foreground shells; logged here. No effect on recorded numbers. |
 | Screenshot harness: 768px pass timed out waiting for "Attendance recorded" | Root cause (systematic-debugging): second viewport re-submitted the same student against the shared DB → duplicate response, no result page. Fixed by fresh DB/server per viewport (§9 default 4); re-ran harness → 27 PNGs. |
+| CodeQL threads on PR #6: "Inclusion of functionality from an untrusted source" on `tests/goldens/{dashboard,login,public}.html` script tags | Verified: goldens contained TestClient-rendered absolute `http://testserver/static/js/...` script srcs (fixtures, not served pages; all 5 CI checks including CodeQL passed). Fixed at the source (commit 16): golden normalization rewrites absolute testserver src/href to relative paths, goldens regenerated, zero `testserver` URLs remain. |
 | Branch push rejected: `refusing to allow an OAuth App to create or update workflow .github/workflows/ci.yml without workflow scope` (token scopes: gist, read:org, read:user, repo, user:email) | Root cause is the token scope, not the change: the `ci.yml` edit was a comment-only label and the existing workflow already runs the characterization suite. Reverted the `ci.yml` hunk (commit 15) and pushed; `ci.yml` is now byte-identical to `main`. Tag push was unaffected and verified: `git ls-remote origin 'refs/tags/v0.1.0-python-final*'` → tag object `feabe3d…`, peeled commit `416d69c…`. |
 | Characterization test bugs found by running tests (not app bugs) | `Gabriel M Wong` full-name assertion (middle name included); Jinja-escaped apostrophe in student-not-found message (assert via `html.unescape`); `verify_password(stored, supplied)` argument order in two student tests; seed DB's own historical `admin_login` audit row and `backups` row in audit/backup assertions. Each fixed test-side with the app behavior unchanged. |

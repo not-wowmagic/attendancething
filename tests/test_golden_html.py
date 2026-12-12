@@ -24,6 +24,10 @@ PAGES = ["public", "result", "login", "dashboard", "events",
 
 
 def normalize(html: str) -> str:
+    # Canonicalize TestClient's absolute base URL to a relative path, so
+    # goldens carry no http://testserver script/link URLs (CodeQL flags
+    # those in committed HTML; they are fixture-rendered, not served).
+    html = re.sub(r'(src|href)="http://testserver/', r'\1="/', html)
     html = re.sub(r'name="csrf" value="[^"]*"', 'name="csrf" value="CSRF"', html)
     html = re.sub(r'(<div class="pin-value"[^>]*>)\d{6}(</div>)', r"\1PIN\2", html)
     html = re.sub(r"\d{2}:\d{2}:\d{2} [AP]M", "TIME", html)
