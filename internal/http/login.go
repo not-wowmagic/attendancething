@@ -176,18 +176,7 @@ func (s *Server) logoutPost(w stdhttp.ResponseWriter, r *stdhttp.Request) {
 // (app/main.py:171-172): HttpOnly, SameSite=Strict, Path=/, Secure from
 // ATTENDANCE_SECURE_COOKIES, Max-Age matching the 12h session lifetime.
 func (s *Server) setAdminCookies(w stdhttp.ResponseWriter, token, csrf string) {
-	maxAge := int(auth.SessionLifetime / time.Second)
-	for _, c := range []stdhttp.Cookie{
-		{Name: sessionCookieName, Value: token},
-		{Name: csrfCookieName, Value: csrf},
-	} {
-		c.Path = "/"
-		c.MaxAge = maxAge
-		c.HttpOnly = true
-		c.SameSite = stdhttp.SameSiteStrictMode
-		c.Secure = s.cfg.SecureCookies
-		stdhttp.SetCookie(w, &c)
-	}
+	s.setCookiePair(w, sessionCookieName, token, csrfCookieName, csrf, int(auth.SessionLifetime/time.Second))
 }
 
 func (s *Server) clearAdminCookies(w stdhttp.ResponseWriter) {

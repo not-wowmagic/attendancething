@@ -185,13 +185,31 @@ func (s *Store) ListEvents(ctx context.Context) ([]Event, error) {
 	return out, rows.Err()
 }
 
-// CurrentEvent mirrors app/main.py current_event: today's active event,
-// latest attendance_open first. dateText is YYYY-MM-DD (local date).
-// Returns sql.ErrNoRows when none.
-func (s *Store) CurrentEvent(ctx context.Context, dateText string) (Event, error) {
-	row := s.sqldb.QueryRowContext(ctx, `SELECT `+eventCols+` FROM events
-		WHERE status = 'active' AND event_date = ? ORDER BY attendance_open DESC LIMIT 1`, dateText)
-	return scanEvent(row)
+// IsOpenAt reports whether now lies inside [AttendanceOpen, AttendanceClose]
+// (inclusive), the window predicate the public form and submit path share.
+func (e Event) IsOpenAt(now time.Time) bool {
+	return !now.Before(e.AttendanceOpen) && !now.After(e.AttendanceClose)
+}
+
+// ListActiveEventsOnDate returns today's active events ordered by
+// attendance_open then id (data access for the PR-05 current-event
+// resolution in internal/http, which picks by window/pin).
+func (s *Store) ListActiveEventsOnDate(ctx context.Context, dateText string) ([]Event, error) {
+	rows, err := s.sqldb.QueryContext(ctx, `SELECT `+eventCols+` FROM events
+		WHERE status = 'active' AND event_date = ? ORDER BY attendance_open, id`, dateText)
+	if err != nil {
+		return nil, fmt.Errorf("list active events on date: %w", err)
+	}
+	defer rows.Close()
+	var out []Event
+	for rows.Next() {
+		ev, err := scanEvent(rows)
+		if err != nil {
+			return nil, opErr("list active events on date", err)
+		}
+		out = append(out, ev)
+	}
+	return out, rows.Err()
 }
 
 // --- Participants -----------------------------------------------------------

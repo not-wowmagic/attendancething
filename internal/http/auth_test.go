@@ -75,7 +75,15 @@ func newAuthServer(t *testing.T) (*Server, *repo.Store) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := New(config.Config{Location: time.UTC}, web.StaticFS(), tmpl, loginTmpl,
+	attTmpl, err := web.AttendanceTemplates()
+	if err != nil {
+		t.Fatal(err)
+	}
+	resultTmpl, err := web.ResultTemplates()
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := New(config.Config{Location: time.UTC}, web.StaticFS(), tmpl, loginTmpl, attTmpl, resultTmpl,
 		slog.New(slog.NewTextHandler(&bytes.Buffer{}, nil)), store)
 	s.now = func() time.Time { return authTestNow }
 	return s, store

@@ -74,15 +74,40 @@ func TestStudentCRUDAndSearch(t *testing.T) {
 		t.Fatalf("pin hash = %q", again.AttendancePINHash)
 	}
 
+	// Active students with a blank section are excluded: the public select
+	// uses this list and "" collides with its placeholder option.
+	blank := sampleStudent("2026000009", "Blank", "Section", "BSIT", "")
+	mustStudent(t, s, blank)
 	secs, err := s.DistinctActiveSections(ctx)
 	if err != nil || len(secs) != 2 {
-		t.Fatalf("sections = %v, %v", secs, err)
+		t.Fatalf("sections = %v, %v, want 2 non-blank", secs, err)
+	}
+	for _, sec := range secs {
+		if sec == "" {
+			t.Fatalf("blank section leaked into %v", secs)
+		}
 	}
 	if err := s.DeleteStudent(ctx, id1); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := s.GetStudentByID(ctx, id1); !errors.Is(err, sql.ErrNoRows) {
 		t.Fatalf("after delete err = %v", err)
+	}
+}
+
+func TestListActiveStudents(t *testing.T) {
+	s, _ := newStore(t)
+	ctx := context.Background()
+	mustStudent(t, s, sampleStudent("2026000001", "Gabriel", "Wong", "BSIT", "1-1"))
+	inactive := sampleStudent("2026000002", "Ana", "Cruz", "BSIT", "1-1")
+	inactive.Status = "inactive"
+	mustStudent(t, s, inactive)
+	got, err := s.ListActiveStudents(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 || got[0].StudentNumber != "2026000001" || got[0].FirstName != "Gabriel" {
+		t.Fatalf("active students = %+v, want only Gabriel", got)
 	}
 }
 

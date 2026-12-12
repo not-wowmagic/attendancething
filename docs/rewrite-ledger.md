@@ -11,6 +11,7 @@ Baseline numbers: [docs/baseline-metrics.md](baseline-metrics.md).
 | PR-02 | Phase 1 — Go skeleton, config, HTTP, gates/CI | 23 | 39 |
 | PR-03 | Phase 2 — DB driver, migrations, repos | 18 | 57 |
 | PR-04 | Phase 3 — Auth and security | 18 | 75 |
+| PR-05 | Phase 4 — Public check-in | 18 | 93 |
 
 PR-03 commits (branch `phase-03-db-migrations`):
 
@@ -88,6 +89,168 @@ Coverage (`go test -cover ./...` final): `attendancething` (main) 69.5%,
 (`migrations` embed-only, no test files). §6 bar (repo+migrate ≥80%) met;
 `db` below 80 (error branches of retry/tx helpers) reported honestly, no
 padding tests. Config/http unchanged from PR-02 (no regression).
+
+PR-05 commits (branch `phase-05-public-checkin`; running total from `git log` after the merge commit):
+
+1. `14f75dd feat: [P5] add today-active-events and active-students repo queries`
+2. `5e60d75 feat: [P5] add current-event resolution with pinned selection`
+3. `b9659f0 feat: [P5] add public check-in and result templates with form JS`
+4. `a5c1b58 feat: [P5] wire GET / public form states with hashed device sessions`
+5. `59e593d feat: [P5] implement POST /attendance pipeline parity: csrf, window, rate limit, lock, identity, eligibility, duplicate, insert`
+6. `72f965c feat: [P5] enforce student PIN and event code with one generic failure (behavior change over Python)`
+7. `09a49a6 test: [P5] pin duplicate race, override consumption, and rate-limit window boundaries`
+8. `26e0ba5 test: [P5] prove Python-stored PIN hashes and code digests verify after migration`
+9. `1978511 feat: [P5] capture Go check-in, result and locked screenshots at 360/768/1280`
+10. `306152c test: [P5] add the §6 public check-in security regression matrix`
+11. `df10619 docs: [P5] record PR-05 ledger: pipeline order, storage evidence, §9 defaults, divergences`
+12. `b28dacc fix: [P5] key used-result on student and event, format date-only values, drop blank sections (sol-loop R1 S1/S2/S3/S4/S5)`
+13. `a616668 test: [P5] pin date-only event rendering in a west-of-UTC zone (sol-loop R1 S2)`
+14. `f058ba1 docs: [P5] record sol-loop R1 dispositions and D19 used-result divergence`
+15. `6c7ba0a refactor: [P5] drop ambiguous GetAttendanceBySession and cover used session without student (sol-loop R2 S1/S3)`
+16. `6beb2db docs: [P5] record sol-loop R2 dispositions and refresh final sizes and coverage`
+17. code-review fix commit: delete dead `repo.CurrentEvent` (window predicate becomes `Event.IsOpenAt`), dedupe cookie-pair setter, drop the result-page re-read, test-helper dedupe, screenshot harness server wrapper plus the used-device shot, Unicode identity test, ledger counts
+18. this commit (count correction: the code-review commit carries its own ledger
+    dispositions, so the PR is 18 commits, not 17+1 as first listed)
+
+Running total after PR-05 merges: 75 + 18 = 93 commits (the table above).
+
+PR-05 behaviour (spec §4 items 38–48). Python sources: `app/main.py:95-152` (routes),
+`app/attendance_service.py` (service), `app/models.py` (columns), `app/security.py` (digests).
+
+**POST /attendance pipeline order** (Go, `internal/http/attendance.go` `attendanceSubmit`),
+with where each step sits in Python:
+
+| # | Check | Python ref | On failure |
+| --- | --- | --- | --- |
+| 0 | event resolution (§4-38, new) | — (Python `current_event`, `main.py:63-65`) | 409 `No attendance event is scheduled today.`, no cookies |
+| 1 | CSRF (`hmac` on stored hash) | `attendance_service.py:97-98` | 400 `This form expired…`, no audit/failure |
+| 2 | window open then close | `attendance_service.py:99-102` | 400 `Attendance is not open yet.` / `…closed.` (closed locks the form) |
+| 3 | rate limit (5/10min, identity OR session OR IP) | `attendance_service.py:67-81` | 429 + `Retry-After: 600`, audit `rate_limit_triggered/rejected` |
+| 4 | device lock (`used && !override_allowed`) | `attendance_service.py:106-111` | 400 device-used (locked), audit `device_reuse_attempt/rejected` |
+| 5 | identity (trim + case-insensitive first/last/section) | `attendance_service.py:113-125` | 400 not-found / ambiguous + `failed_attempts` row + `attendance_invalid_attempt/rejected` |
+| 6 | **PIN** (6 digits + argon2 PHC) — **new** | — (D1: Python never verified) | generic 400 + failure + audit reason `pin_format_invalid`/`pin_invalid` |
+| 7 | **event code** (enabled rows in window, SHA-256 compare) — **new** | — (D2: Python never verified) | generic 400 + failure + audit reason `event_code_invalid` |
+| 8 | eligibility (`event_participants` row) | `attendance_service.py:127-133` | 400 not-eligible, audit `attendance_submission/not_eligible` |
+| 9 | duplicate pre-check | `attendance_service.py:135-142` | 400 already-recorded (locked), audit `duplicate_attendance_attempt/rejected` |
+| 10 | insert (`late` strictly after `late_after`), mark session used | `attendance_service.py:144-154` | — |
+| 11 | unique-violation race → duplicate | `attendance_service.py:155-164` | 400 already-recorded, no success audit, session untouched |
+
+Steps 6–7 sit exactly where §4 puts them (after identity, before eligibility); steps 0 is
+§4-38's replacement for Python's `current_event`. Precedence for overlapping failures is
+therefore Python's for existing checks (window before rate limit before device lock, and
+`used` before identity) and spec-ordered for the new ones. Pinned by the §6 matrix plus the
+per-layer tests: `attendance_security_matrix_test.go` asserts each layer's status, message,
+never-500, and attendance-row count.
+
+**GET / states** (`publicForm`, `app/main.py:95-118`): none → `No attendance event is
+scheduled today.` with no session/cookies (Python returns before minting); upcoming →
+locked `Attendance is not open yet.`; open → form; used + attendance row → prior result
+page; used without attendance → `This device has already been used for this event.`;
+override → `A staff member approved one additional submission from this device.` with the
+form unlocked. The prior-result lookup keys on the session's student + event (§4-40), not on
+`session_id` as Python did (D19); after a consumed override the session has pointed at two
+students, and Go shows the current one. Cookies (both states) `HttpOnly; SameSite=Strict; Path=/; Max-Age=86400`,
+`Secure` from `ATTENDANCE_SECURE_COOKIES` (`app/main.py:116-117`). Sessions are stored as
+SHA-256 digests of the raw token/CSRF (`attendance_service.py:56-64`); raw values only ever
+appear in `Set-Cookie`.
+
+**Current-event resolution (§4-38).** `resolveCurrentEvent` takes today's active events
+(today = injected clock in the configured zone), then: `?e=<id>` selects among those only
+(no silent switching; a pin naming another day or nothing → none state), otherwise an event
+whose `[attendance_open, attendance_close]` contains now (latest opener wins, matching
+Python's `ORDER BY attendance_open DESC`), else the earliest upcoming event, else none.
+Deliberate divergence from Python: Python returns today's latest opener even when its
+window is over, so a past-only day shows the closed-locked page and there is no notion of a
+pinned or upcoming event. Go's table is pinned in `attendance_resolver_test.go` (open,
+upcoming, past+future, none, pin open/closed/unknown/other-day, inclusive bounds).
+
+**PIN storage evidence (§4-43).** `students.attendance_pin_hash` is an argon2id PHC string
+written by Python's `PasswordHasher(time_cost=2, memory_cost=19456, parallelism=1)`
+(`app/main.py:340` → `app/security.py:16-22`). `internal/auth.VerifyPassword` parses the
+parameters from the stored string, so hashes created by Python verify unchanged; proven
+against a Python-built fixture DB copied, migrated, and driven end to end
+(`TestPythonStoredPINAndCodeVerifyAfterMigration`: Go verifies the fixture's Gabriel PIN
+`582193`, rejects a wrong one, and completes a real POST on the migrated DB).
+
+**Event-code storage evidence (§4-44).** `event_codes.code_hash` is
+`sha256(code_trimmed).hexdigest()` (`app/main.py:242-255` → `app/security.py:30-31`), i.e.
+SHA-256 hex, *not* argon2 and *not* plaintext. Go verifies by digesting the submitted code
+and comparing with `hmac.Equal` (`auth.MatchesDigest`) against each enabled row whose
+`[valid_from, valid_until]` contains now. Evidence: the fixture's stored hash is asserted
+equal to `auth.Digest("741926")`, Go accepts it, rejects a wrong code, and rejects it again
+once the row is disabled (`TestDisabledPythonCodeNoLongerVerifies`). Rotation invalidation is
+a data behavior (disabled row + clamped `valid_until`, `app/main.py:284-291`) pinned at repo
+level by `TestRotateInvalidatesOldCode`; the rotate endpoint itself is PR-06. Because Python
+already stores hashes, no re-hash migration is needed.
+
+**Generic errors (§4-43/44).** One message —
+`We couldn't verify your PIN or event code. Check both and try again.` — covers wrong PIN,
+malformed PIN, wrong code, expired code window, disabled/rotated code, and empty code: 400,
+same unlock state, no field oracle. PINs and codes are never written to audit metadata,
+`failed_attempts` has no column for them, never appear in URLs (the form posts them in the
+body; GET only carries `csrf` in the hidden field), and are never echoed back on error
+(`TestAttendancePINNeverWrittenToAuditOrFailureRows`,
+`TestAttendanceWrongPINAndWrongCodeShareOneResponse`). New audit reasons are defined once
+here: `pin_format_invalid`, `pin_invalid`, `event_code_invalid`, all on the Python action
+`attendance_invalid_attempt` with result `rejected` (`attendance_service.py:89-90`).
+
+**Rate limiter (§4-47)** mirrors `check_rate_limit` exactly: `event_id` match,
+`attempted_at >= now-10m` (inclusive), and `student_number = identity OR session_hash =
+session OR ip_address = ip`, trip at `count >= 5`; the triggering attempt audits
+`rate_limit_triggered/rejected` with `{"scope":"attendance","identity_hash":…}` and records
+no new failure, so denials do not extend the window; a success does not clear history
+(Python keeps the rows). Boundaries pinned with the injected clock in
+`TestAttendanceRateLimitBoundaryAndWindowSlide` (5th is a normal 400, 6th is the 429, one
+second inside the window still 429, past it the window slides) and
+`TestAttendanceRateLimitSharedByIP`.
+
+**Identity (§4-42).** Trimmed, case-insensitive comparison of first/last/section against
+`status = 'active'` students, done in Go with `strings.EqualFold` over
+`ListActiveStudents`. Python used SQL `ILIKE`, whose folding on SQLite is ASCII only;
+`EqualFold` is Unicode-correct, and since students are still stored exactly as Python stored
+them there are no normalized columns this PR. The difference is pinned by
+`TestAttendanceUnicodeIdentity`: a stored `JOSÉ ÑUBLE` is matched by typed `josé ñuble` in
+Go (Python would not match) while `jose` (plain e) stays not-found, so the wider folding is
+bounded rather than sloppy (D20). Documented limitation: no index usage for the scan (roster
+sizes are a local school's; the upgrade is a normalized column or an index, PR-06+ if it
+ever measures slow). Not-found and ambiguous both record failures and never say which field
+differed.
+
+**Device lock / override (§4-45).** Consume semantics follow Python exactly: a successful
+submission marks the session `used=1, override_allowed=0, student_id, submitted_at`
+(`attendance_service.py:149-152`), so an override permits exactly one more completed
+check-in and the next attempt is locked again (`TestAttendanceOverrideAllowsExactlyOneMoreAttempt`).
+An attempt that fails on any later check does not consume the override (Python only clears it
+on success) and the override never bypasses window, PIN, code, eligibility or rate limit
+(`TestAttendanceOverrideDoesNotBypassChecks`). The admin endpoint that sets the flag is PR-08;
+tests set it through the repo.
+
+**Duplicate** (§4-46): sequential duplicates take the pre-check path with the device session
+lock (used-session) or a fresh session (already-recorded), and the insert-time race maps
+`repo.ErrUniqueViolation` to the same friendly 400 with no success audit and the session left
+unused (`TestAttendanceDuplicateRaceUniqueViolation` forces the constraint with a trigger;
+`TestAttendanceConcurrentSameStudent` proves 1 success + 5 duplicates over real parallel
+submissions).
+
+**Form UX (§4-48).** `data-submit-form` + `web/static/js/form.js` (Python's pattern,
+`app/static/js/form.js`) disables the button on submit; the form is fully usable without JS.
+Errors re-render with names/section preserved and PIN/code empty; the CSRF hidden field
+carries the cookie value; sections come from `DistinctActiveSections` with a free-text
+fallback when the roster is empty (never Python's hardcoded `1-1…1-15`). No external
+requests: one embedded stylesheet and one embedded script (CSP `default-src 'self'`).
+
+**Screenshots.** `scripts/screenshot_after.py` (extended, same pattern) now captures 15
+PNGs: `login/public/result/public-locked/public-used` × 360/768/1280. The `public` and
+`result` shots pair with the PR-01 before set of the same names; `public-locked` is the
+upcoming "not open yet" state; `public-used` is the prior-result page reached with the
+seed's synthetic used-device cookies on a `with_used_session` DB. Each capture boots a
+fresh seed DB per viewport; the public run also proves a full PIN + event-code check-in
+round trip and the revisit-shows-result state through the built binary.
+
+**§6 security regression suite** (`attendance_security_matrix_test.go`) covers wrong PIN,
+wrong event code, expired code/window, rotated (disabled) code, bad CSRF, duplicate race,
+device lock after use, rate-limited 429, and expired public session, each asserting status,
+message, never-500 and no unintended write.
 
 PR-04 commits (branch `phase-04-auth-security`):
 
@@ -245,7 +408,16 @@ Auth semantics derived from Python (items 29–37):
   login round-trips to /admin with both cookies. Before set unchanged in
   `docs/screenshots/before/login-{360,768,1280}.png`.
 
-Coverage (`go test -cover ./...` final):
+PR-05 coverage (final gate run on the head commit): `internal/http` 82.8% (new handlers:
+`publicForm`, `attendanceSubmit`, the PIN/code verifiers, session helpers),
+`internal/repo` 80.7%, `web` 87.5%, `internal/auth` 97.4% unchanged, `internal/migrate`
+82.5%, `internal/db` 68.1%, `attendancething` (main) 57.0%. Per-package numbers are the
+final gate run; the http package dropped from 89.4% to 82.8% as the new handler surface
+(mostly DB-fault and template-fault branches) grew faster
+than tests; the new handlers themselves are covered by the state, pipeline, storage and §6
+matrix tests. No padding tests added.
+
+Coverage (`go test -cover ./...` final) [PR-04]:
 `attendancething` (main) 57.7%, `internal/auth` 97.4%, `internal/config`
 95.7%, `internal/db` 68.1%, `internal/http` 89.4%, `internal/migrate`
 82.5%, `internal/repo` 80.7%, `web` 83.3% (`migrations` embed-only). §6:
@@ -390,6 +562,12 @@ body for the exact final run). Existing tests were not modified or weakened;
 | 2026-12-13 | CodeQL alert on PR #15 (first CI round) | `github-advanced-security` flagged `uint8(p.parallelism)` in `VerifyPassword` as an unchecked narrowing conversion from `ParseUint` (the ≤16 bound in `parsePHC` is not visible to CodeQL's dataflow). Fixed at the conversion site with an explicit `> 255` fail-closed guard (behavior-identical: parse already caps at 16) in this commit; required checks were already 3/3 green, CodeQL was the sole failing check. CI fix round 1 of max 3. |
 | 2026-12-13 | code-review PR-04 (parallel Standards + Spec subagents, session-default model) | Standards: no hard violations (no documented standards exist to cite); judgement-call smells only. Accepted (commit 14): `dummyVerify` + `internalError` helper extraction, `clientIP` reusing `truncateRunes`, `serverForDB` test helper replacing three repeated constructions, `failNTimes`→`reserveNTimes` rename. Declined with reasons (§9 default 35): Deps-struct bundle for `New`, session-context triple type, string-typing changes, sweep-frequency micro-opt. Spec: accepted the one load-bearing point — post-admission internal errors consumed limiter budget — fixed via `Limiter.Withdraw` on the lookup/mint/create-session 500 paths (commit 14). All other Spec points declined with spec evidence (§9 default 35): password-validator handler is PR-08 by item 37's own text; dummy-handler matrix is item 33's prescribed shape (re-tested per handler PR); in-memory limiter is §9-28; MkdirAll/migrate wiring is item 31 verbatim; PHC caps are §9-31; dummy-verify extensions are §9-26 + sol-loop S2; missing-field generic responses are the documented anti-enumeration choice (Python 422 would leak field presence); unchecked login POST + non-revoked prior sessions are Python parity (§9-27). |
 | 2026-12-13 | sol-loop PR-04 rounds 2–3 (same reviewer, session-default model) | R2 APPROVED (S1–S6 resolved; new S7 nit on sweep frequency + comment wording — comment corrected, sweep micro-opt declined §9-35). R3 APPROVED the code-review fix diff (Withdraw + dedup helpers; S8 nit: stale reservation comment in `loginPost` contradicted the Withdraw paths — comment corrected in the ledger commit). Total: 3 rounds, verdict approved. |
+| 2026-12-13 | Heavy-job helper (PR-05) | `heavy.cjs wait "pr05-gate"` and `status` both returned empty output (no ticket, no slot list) — same stall family as PR-01–04 (§9-47). All gate, test and screenshot runs used foreground shells with the Go toolchain path prepended. |
+| 2026-12-13 | Local gates + Python suite (PR-05, every commit) | `scripts/check.ps1` ALL PASS on every commit (head `6c7ba0a`: win 21217792 B / linux 21090009 B; the earlier documents' 21220352/21090943 were the pre-review head, superseded here — sol-loop R2 S2). Python: `.\.venv\Scripts\python.exe -m pytest -q` → `153 passed, 2746 warnings in 53.13s`. `git diff main -- app/ tests/ pyproject.toml requirements.txt` empty. Fixture DB generated with `python scripts/make_fixture_db.py` for the storage-evidence tests (they skip with the generation hint when `ATTENDANCE_FIXTURE_DB` is unset). |
+| 2026-12-13 | sol-loop PR-05 round 1 (reviewer subagent, session-default model) | Verdict CHANGES. S1 [blocker] accepted: the used-result page looked up attendance by `session_id`, so after a consumed override it re-rendered the older student; now keyed on the session's student+event, with the revisit assertion added (commit 12). S2 [nit] accepted: `event_date` was converted into the display zone and would render a day early west of UTC; now formatted as a date, with a west-zone regression test (commit 13). S3 [nit] accepted: stale "follow-up commits" comment and duplicate step numbers corrected. S4 [nit] accepted: the timing test's "wrong code" sample actually sent the correct code with a wrong PIN; it now sends a wrong code with the correct PIN. S5 [nit] accepted: `DistinctActiveSections` now excludes blank sections so the select cannot render a second empty option. Nothing declined. |
+| 2026-12-13 | sol-loop PR-05 round 2 (reviewer subagent, session-default model) | Verdict APPROVE; S1–S5 all confirmed resolved. Three nits, all taken in commit 15/16: S1 the now-unused `GetAttendanceBySession` was deleted (it is the ambiguous query shape behind the round-1 blocker; nothing in the spec needs it), S3 the `session.StudentID == nil` guard gained a test that seeds a used session without a student and asserts the locked already-used state, S2 the ledger's "final" binary sizes and coverage were refreshed to the head-commit measurements. |
+| 2026-12-13 | code-review PR-05 (parallel Standards + Spec subagents, session-default model) | Standards: no hard violations; judgement calls taken as cheap fixes (dead `CurrentEvent` deleted for `Event.IsOpenAt`, cookie-pair setter deduped with login, result page no longer re-reads the row, test helpers deduped, screenshot harness server block extracted) and declines logged (§9-51, plus the Deps-struct decline below). Spec: accepted the two real gaps — a Unicode identity test (D20) and the ledger running total — plus the used-device screenshot state and explicit §9 entries for the two Python-parity choices the spec's prose reads narrower on (§9-48 POST not-open unlocked, §9-49 CSRF/window denials not recorded) and the 7+-digit-import PIN edge (§9-41). Declined: grouping `New`'s template args into a Deps struct — a second dependency set is what makes that pay, and it would touch the same five call sites a later admin-templates PR must touch anyway. |
+| 2026-12-13 | Go screenshots (PR-05) | `python -m scripts.screenshot_after` → 15 PNGs (login/public/result/public-locked/public-used × 360/768/1280), each with a fresh seed DB per viewport; harness printed the admin login round trip, the full PIN+event-code check-in round trip, and the revisit-shows-result check for every width. |
 | 2026-12-13 | sol-loop PR-04 round 1 (reviewer subagent, session-default model) | Verdict CHANGES: S1 [should] check-then-record limiter race let a concurrent burst exceed the budget (reproduced: 12 verified-failure audits in a 12-burst) — fixed by atomic `BeginAttempt` reserve-before-verify + concurrent-burst test (commit 11). S2 [nit] limited path had no dummy verify (timing oracle) — dummy verify added. S3 [nit] `FormValue` accepted URL-query credentials/CSRF — switched to body-only `PostFormValue` + query rejection tests (commit 12). S4 [nit] unbounded limiter keys — keys are now username digests + expired-key sweep past 1024 entries. S5 [nit] logout success audit preceded the session delete — delete now runs first (trigger-based delete-failure test pins no false audit). S6 [nit] RequireRole composition order undocumented — documented fail-closed ordering. All six fixed; none declined. |
 | 2026-12-13 | sol-loop + code-review PR-03 | Full review round (superseding an earlier truncated summary): sol-loop R1 CHANGES (blockers: CreateAdminUser/CreateEventCode zero-value defaults; shoulds: stamp-then-apply-later, SearchStudents TrimSpace, UpdateStudent/UpdateEvent onupdate) and code-review Standards CHANGES S1–S10 + Spec CHANGES (same defaults, audit offset-only, FormatTime precision doc). All fixed in commit 15 (`6d691c0`): force Python-default active/enabled on create with zero-value tests, ctx threaded through migrate + `db.WithTx` adoption, Python stamp now followed by later migrations, dead `parseTimeField` deleted, scan errors op-wrapped (ErrNoRows preserved), `%w` chain fix, `go mod tidy`, `.gitattributes` `*.sql`/`*.py` LF pins, `Store` field unexported, audit offset-only via `LIMIT -1`, second-precision write contract documented. Declined nits: Tx-bound Store variant (PR-05 handlers will introduce it with their first caller) and speculative-surface deletions (DistinctActiveSections/EnabledCodesInWindow/ListAudit filters are each named by spec items 24/25/27). sol-loop R2 had APPROVED the smaller interim fix (`c7d7f74`); R3 APPROVED commit 15 subject to R3S3 (bare scan-loop error in SearchStudents), fixed in commit 17 across all list loops; R3S1/R3S2 declined with evidence (Update paths verified always-now; declines above). |
 
@@ -431,6 +609,19 @@ body for the exact final run). Existing tests were not modified or weakened;
 | 32 | Login page is a separate template set (`web.LoginTemplates`); minimal form CSS added; no `form.js` | `base.html` executes shared `title`/`content` definitions, which parallel pages cannot both define in one set (error page would break). The login template reuses copy/field names verbatim from `app/templates/login.html`; CSS reuses Python values under Go token names. Python's `data-submit-form` JS progressive enhancement is skipped (full redesign PR-11); the form works without JS. |
 | 33 | Screenshot harness: sibling `scripts/screenshot_after.py`, not an extension inside `screenshot_before.py` | Smallest safe reuse: the before harness boots uvicorn/Python per viewport; the after set boots the Go binary (built to a temp dir, or `--binary`) against a fresh `seed_copy` DB per viewport, mirrors the blank-form login shot, and additionally proves the seeded demo-admin login round-trips. Refactoring the PR-01 harness in place risked the frozen before set for no gain. |
 | 34 | Go `/health` stays dependency-free (no DB query), though DB-open failure now aborts serve startup | PR-02 pinned the static health body/response (`/health` never touched the DB in Go); Python's handler counts events (`app/main.py:82`). PR-04 wiring makes a broken DB fail `serve` before it listens, which covers startup liveness at this layer; a runtime DB-health probe is not in PR-04 items. Logged honestly rather than silently diverging. |
+| 39 | Public session expiry derived as `first_seen + 24h` (no schema change) | Python's `attendance_sessions` table has no expiry column (it relies on the browser dropping the 86400 s cookie), so Go applies the same 24 h lifetime server-side: a presented cookie whose row is older than that is treated as expired and a fresh hashed pair is minted. Stale/expired cookies therefore cannot resurrect a used device, which is strictly safer than Python while matching its visible behavior. Boundary pinned in `TestPublicSessionExpiryBoundary`. |
+| 40 | Form field names: existing fields keep Python's (`first_name`, `last_name`, `section`, `csrf`); the new secret fields are `attendance_pin` and `event_code` | Python's form has no PIN/code inputs (D1/D2), so no name exists to copy. `event_code` matches the name Python's admin event form uses (`app/main.py:237`); `attendance_pin` follows the column name `attendance_pin_hash`. Logged as a §9 default. |
+| 41 | PIN format is exactly six digits (`^[0-9]{6}$`) | §4-43 says "6-digit format check", and the regenerate path always produces exactly six (`f"{…:06d}"`, `app/main.py:355`); the public field is `maxlength="6"`. Known edge, accepted: Python's CSV import accepts `len(pin) >= 6` (`app/main.py:334`), so a migrated student imported with a 7+-digit PIN cannot verify under this rule and stays locked out until staff regenerate the PIN (PR-07), which always yields six digits. The alternative — accepting any length — would contradict the item text, so the spec-literal rule stands with the remedy recorded here. |
+| 42 | PIN verify runs only after a unique identity match; not-found/ambiguous paths do no KDF | §4-43 asks for the decision to be logged. Python has no PIN check at all, so there is no parity to preserve; identity failures already record a failure and are rate-limited after five, so a timing oracle buys nothing an attacker cannot get from the 429. Measured (`TestAttendancePINTimingNote`): not-found ~5 ms vs wrong-PIN ~30 ms (one argon2). |
+| 43 | Event code compared by SHA-256 digest with `hmac.Equal`, no plaintext stored or logged | Python stores `sha256(code)` hex (`app/security.py:30-31`), so verifying the digest is parity-exact and avoids adding a second hashing scheme; constant-time compare matches Python's `hmac.compare_digest`. Hashing newly rotated codes at rest is a PR-06 concern because Python already stores digests. |
+| 44 | Identity matching is an in-process `EqualFold` scan over active students | Python used SQL `ILIKE` (ASCII-only fold, index-free for the same reason: `%term%`-style vs equality, but there is no functional index on lowercased names either). A Go scan keeps Unicode-correct comparison with no schema change this PR; the upgrade path if roster search ever measures slow is a normalized column or expression index (PR-06+). |
+| 45 | Sections are read per form render (`DistinctActiveSections`), not cached | The public form is low-traffic and the roster changes through admin flows; a cache would need invalidation hooks that do not exist yet. One indexed `DISTINCT` query per open/error render is cheaper to own. |
+| 46 | The §6 regression matrix deliberately overlaps the per-layer tests | The spec requires the suite to *include* each named layer; one matrix keeps that checklist auditable in a single file, while the per-layer tests carry the deep assertions. The matrix only asserts status/message/no-500/row-count, so drift between the two shows up as a failure rather than duplicated detail. |
+| 48 | POST re-renders the not-open state with the form still visible; only GET locks it | Python does exactly this (`app/main.py:143-149` passes `locked` only for `device_used`/`duplicate`/`closed`), and §4-38's "form locked" describes the GET selection state. Keeping POST unlocked preserves the inline-error shape §4-48 asks for (names/section preserved, retry obvious) and avoids a divergence nobody asked for. A pinned upcoming event still cannot submit successfully: the window check rejects it before any identity work. |
+| 49 | CSRF and window denials record neither a `failed_attempts` row nor an audit | Python returns before `record_failure` for both (`attendance_service.py:97-102`); CSRF failures carry no trustworthy identity, so counting them would let an unauthenticated client inflate another user's rate-limit window. §4's "every denied attempt recorded" is therefore satisfied from the rate-limit layer down (steps 3-10), which is also every layer Python names an audit action for. Recorded here rather than silently narrowing the rule. |
+| 50 | Public templates keep Python's copy strings and field names but not its markup | The `portal-brand` block/SVG, `checkin-card`/`result-card` wrappers and `privacy-note` placement are Python's visual design; this PR is the minimal functional surface (redesign is PR-11). What is byte-equal: headings ("Event Check-in", "Attendance recorded"), every message string, labels ("First name", "Last name", "Section"), the button text, and the `first_name`/`last_name`/`section`/`csrf` field names. Normalization logged per §4-40 rather than chasing byte-equal goldens. |
+| 51 | The cached `CurrentEvent` repo method was deleted; `Event.IsOpenAt` replaces three hand-written window predicates | Added in PR-03 as a Python-mirror helper, but the §4-38 resolver is the only current-event authority now, so leaving it would ship two competing definitions (the code-review flagged it, and the same round deleted `GetAttendanceBySession` for the same reason). `DistinctActiveSections` gained `AND section <> ''` — required so the public select cannot render a second empty option (sol-loop R1 S5); it is the only caller today. |
+| 47 | Heavy-job helper returned empty output for `wait`/`status`; all gate, test and screenshot runs used foreground shells | Same family as §9-3/18/20 (PR-01–04 precedent). Nothing was waited on indefinitely; every recorded number comes from a foreground run. |
 | 35 | Code-review declines (Standards + Spec axes, commit 14 round) | Standards declines: bundling `New(...)` args into a Deps struct (one prod call site + test helper now shared; a struct is speculative until a second dependency set exists), a session-context triple type (`(AdminUser, LoginSession, bool)` has ≤3 consumers in one package, map-lookup idiom), typed role/audit strings (Python/DB string parity is the design, PR-03 types are strings), and the sweep-frequency micro-opt (sol-loop S7; per-attempt sweep cost is trivial next to the argon2 verify every admitted attempt pays — comment wording corrected instead). Spec declines are itemized in the invocation log: each flagged point is either this phase's prescribed sequencing (PR-08 validator handler, dummy-handler matrix), a verbatim item-31 requirement (MkdirAll wiring), or an already-logged §9 tradeoff (§9-26/27/28/31). The one accepted Spec fix (reservation Withdraw on internal errors) is in the limiter bullet above. |
 
 ## Known divergences found (Python actual vs spec inventory)
@@ -455,6 +646,10 @@ not fixed in Python.
 | D13 | modernc returns DATETIME/DATE-declared column values formatted RFC3339 (`2026-12-13T08:00:00Z`) when scanned as text, while Python stores naive `YYYY-MM-DD HH:MM:SS`. `db.ParseTime` accepts both; `event_date` reads truncate to the date part. | PR-03 students test failure → root-cause fix in `internal/db.ParseTime` (systematic-debugging) |
 | D14 | A corrupt/non-SQLite file is rejected by modernc at `Ping` (open), before any migration query runs — clean error either way, but the rejection point is open, not migrate. | `TestCorruptFileCleanError` (PR-03) |
 | D15 | Go login has a rate limiter (5 failures/10min per username+IP → generic 401); Python login has none | Specified new hardening (spec §4/§5 item 32), not Python parity. Python characterization pins the absence (`test_login_has_no_rate_limit_in_python`). Go behavior + audit shape in §9 default 28. | `app/main.py:160-173` (no limiter); `TestLoginRateLimitAndWindowExpiry` (PR-04) |
+| D17 | Python's `current_event` returns today's latest-opening active event even after its window closed, has no `?e=` pin, and never selects an upcoming event. Go (§4-38) resolves an in-window event first, else the earliest upcoming event, else none, and honours `?e=<id>` among today's events only. | `app/main.py:63-65` vs `internal/http.resolveCurrentEvent`; `attendance_resolver_test.go` table. Consequence: a past-only day shows "No attendance event is scheduled today." in Go where Python shows the locked "already closed" page (Python characterization `test_characterization_public_form.py::test_closed_window_event_is_locked_with_closed_message` still passes against Python; Go behavior logged here). |
+| D20 | Identity matching: Python compared with SQLite `ILIKE` (ASCII-only case folding), so `JOSÉ` never matched `josé`. Go's `strings.EqualFold` folds Unicode, so that pair matches; stored bytes are untouched. | `attendance_service.py:113-118` vs `internal/http.attendanceSubmit`; `TestAttendanceUnicodeIdentity` proves the accepted pair and that `jose` (plain e) still does not match. |
+| D19 | Python's `GET /` prior-result lookup is `Attendance.session_id == session.id` (`app/main.py:106`), so after a consumed override (which re-points `attendance_sessions.student_id` at the second student while the first attendance row keeps the same `session_id`) it re-renders the *older* student's result. Go looks up the session's current student + event (§4-40). | `app/main.py:105-109` vs `internal/http/attendance.go` `publicForm`; regression asserted in `TestAttendanceOverrideAllowsExactlyOneMoreAttempt` (revisit shows Gabriel, never Ana). |
+| D18 | Go enforces the student PIN and the event code on the public form; Python never verified either (D1/D2). Wrong/malformed PIN and wrong/expired/disabled code all return one generic 400 and record an `attendance_invalid_attempt` failure with a new reason (`pin_format_invalid`, `pin_invalid`, `event_code_invalid`). | Deliberate behavior change required by §4-43/44; Python side unchanged (`tests/test_characterization_attendance.py::test_pin_and_event_code_fields_are_ignored_divergence` still pins Python's behavior). |
 | D16 | Go performs a dummy argon2 verify for unknown/inactive logins; Python short-circuits before verifying | Anti-enumeration delta (item 31/§9 default 26). Responses stay byte-identical generic 401s; only the timing path is hardened. | `app/main.py:163` (`or` short-circuit); `TestLoginFailuresGeneric401` + `TestLoginTimingBudget` (PR-04) |
 
 ## Blockers and resolutions

@@ -28,25 +28,28 @@ var probePaths = []string{
 
 // Server holds the dependencies of the HTTP handlers.
 type Server struct {
-	cfg       config.Config
-	static    fs.FS
-	tmpl      *template.Template
-	loginTmpl *template.Template
-	logger    *slog.Logger
-	store     *repo.Store
-	now       func() time.Time
-	limiter   *auth.Limiter
+	cfg        config.Config
+	static     fs.FS
+	tmpl       *template.Template
+	loginTmpl  *template.Template
+	attTmpl    *template.Template
+	resultTmpl *template.Template
+	logger     *slog.Logger
+	store      *repo.Store
+	now        func() time.Time
+	limiter    *auth.Limiter
 }
 
 // New builds a Server. logger may be nil (defaults to stderr text
 // logging); store may be nil (handlers then have no database and auth
 // routes fail closed).
-func New(cfg config.Config, static fs.FS, tmpl, loginTmpl *template.Template, logger *slog.Logger, store *repo.Store) *Server {
+func New(cfg config.Config, static fs.FS, tmpl, loginTmpl, attTmpl, resultTmpl *template.Template, logger *slog.Logger, store *repo.Store) *Server {
 	if logger == nil {
 		logger = slog.New(slog.NewTextHandler(os.Stderr, nil))
 	}
 	return &Server{
-		cfg: cfg, static: static, tmpl: tmpl, loginTmpl: loginTmpl, logger: logger,
+		cfg: cfg, static: static, tmpl: tmpl, loginTmpl: loginTmpl,
+		attTmpl: attTmpl, resultTmpl: resultTmpl, logger: logger,
 		store: store, now: time.Now, limiter: auth.NewLimiter(),
 	}
 }
@@ -64,6 +67,8 @@ func (s *Server) registerRoutes(mux *stdhttp.ServeMux) {
 		mux.HandleFunc("GET "+p, probe)
 	}
 	mux.Handle("GET /static/", stdhttp.StripPrefix("/static/", s.serveStatic()))
+	mux.HandleFunc("GET /{$}", s.publicForm)
+	mux.HandleFunc("POST /attendance", s.attendanceSubmit)
 	mux.HandleFunc("GET /admin/login", s.loginPage)
 	mux.HandleFunc("POST /admin/login", s.loginPost)
 	mux.Handle("POST /admin/logout",

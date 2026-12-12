@@ -12,8 +12,14 @@ import (
 
 // SessionLifetime is the admin login-session lifetime: Python sets
 // expires_at = utcnow() + 12h (app/security.py:46) and cookie max_age=43200
-// (app/main.py:171-172). The public attendance pair (24h) is PR-05.
+// (app/main.py:171-172).
 const SessionLifetime = 12 * time.Hour
+
+// PublicSessionLifetime is the public attendance session/CSRF cookie
+// lifetime: Python max_age=86400 on both cookies (app/main.py:116-117).
+// AttendanceSession rows carry no expiry column, so Go derives expiry
+// from first_seen + this lifetime (see internal/http public sessions).
+const PublicSessionLifetime = 24 * time.Hour
 
 // TokenBytes is the entropy of a session/CSRF token: Python uses
 // secrets.token_urlsafe(32) (app/security.py:39).

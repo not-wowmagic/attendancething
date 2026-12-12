@@ -2,7 +2,6 @@ package repo_test
 
 import (
 	"context"
-	"database/sql"
 	"errors"
 	"testing"
 	"time"
@@ -44,19 +43,12 @@ func TestEventCRUDCurrentAndWindows(t *testing.T) {
 	if got.EventDate.Format(db.DateLayout) != "2026-12-13" {
 		t.Fatalf("event_date = %v", got.EventDate)
 	}
-	cur, err := s.CurrentEvent(ctx, "2026-12-13")
-	if err != nil || cur.ID != id {
-		t.Fatalf("current = %+v, %v", cur, err)
+	// IsOpenAt is the shared window predicate (inclusive both ends).
+	if !got.IsOpenAt(day.Add(8 * time.Hour)) {
+		t.Fatal("IsOpenAt must be true inside the window")
 	}
-	if _, err := s.CurrentEvent(ctx, "2026-12-14"); !errors.Is(err, sql.ErrNoRows) {
-		t.Fatalf("other-day err = %v, want ErrNoRows", err)
-	}
-	got.Status = "closed"
-	if err := s.UpdateEvent(ctx, got); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := s.CurrentEvent(ctx, "2026-12-13"); !errors.Is(err, sql.ErrNoRows) {
-		t.Fatalf("closed current err = %v", err)
+	if got.IsOpenAt(day.Add(6*time.Hour+59*time.Minute)) || got.IsOpenAt(day.Add(10*time.Hour+time.Second)) {
+		t.Fatal("IsOpenAt must be false outside the window")
 	}
 	if err := s.DeleteEvent(ctx, id); err != nil {
 		t.Fatal(err)
@@ -183,5 +175,83 @@ func TestParticipantsAndCodes(t *testing.T) {
 	}
 	if !found {
 		t.Fatal("zero-value code not listed")
+	}
+}
+
+// TestRotateInvalidatesOldCode pins rotation as a data behavior: the rotate
+// flow (Python app/main.py:284-291) disables the old row and clamps its
+// valid_until to now, so only the new code is returned by
+// EnabledCodesInWindow within the event window.
+func TestRotateInvalidatesOldCode(t *testing.T) {
+	s, _ := newStore(t)
+	ctx := context.Background()
+	day := time.Date(2026, 12, 13, 0, 0, 0, 0, time.UTC)
+	evID, err := s.CreateEvent(ctx, sampleEvent("E", day))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.CreateEventCode(ctx, repo.EventCode{
+		EventID: evID, CodeHash: "old-hash",
+		ValidFrom: day.Add(7 * time.Hour), ValidUntil: day.Add(10 * time.Hour),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	now := day.Add(8 * time.Hour)
+	codes, err := s.EnabledCodesInWindow(ctx, evID, now)
+	if err != nil || len(codes) != 1 || codes[0].CodeHash != "old-hash" {
+		t.Fatalf("before rotate = %+v, %v", codes, err)
+	}
+	if _, err := s.DisableEnabledCodes(ctx, evID, now); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.CreateEventCode(ctx, repo.EventCode{
+		EventID: evID, CodeHash: "new-hash",
+		ValidFrom: now, ValidUntil: day.Add(10 * time.Hour),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	codes, err = s.EnabledCodesInWindow(ctx, evID, now)
+	if err != nil || len(codes) != 1 || codes[0].CodeHash != "new-hash" {
+		t.Fatalf("after rotate = %+v, %v, want only the new code (old disabled)", codes, err)
+	}
+	// A code whose window has not started yet is excluded as well.
+	if _, err := s.CreateEventCode(ctx, repo.EventCode{
+		EventID: evID, CodeHash: "future-hash",
+		ValidFrom: day.Add(9 * time.Hour), ValidUntil: day.Add(10 * time.Hour),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	codes, err = s.EnabledCodesInWindow(ctx, evID, now)
+	if err != nil || len(codes) != 1 || codes[0].CodeHash != "new-hash" {
+		t.Fatalf("with future code = %+v, %v, want only new-hash", codes, err)
+	}
+}
+
+func TestListActiveEventsOnDate(t *testing.T) {
+	s, _ := newStore(t)
+	ctx := context.Background()
+	day := time.Date(2026, 12, 13, 0, 0, 0, 0, time.UTC)
+	late := sampleEvent("LateOpen", day)
+	late.AttendanceOpen = day.Add(9 * time.Hour)
+	early := sampleEvent("EarlyOpen", day)
+	early.AttendanceOpen = day.Add(7 * time.Hour)
+	closed := sampleEvent("ClosedDay", day)
+	closed.Status = "closed"
+	otherDay := sampleEvent("OtherDay", day.AddDate(0, 0, 1))
+	for _, ev := range []repo.Event{late, early, closed, otherDay} {
+		if _, err := s.CreateEvent(ctx, ev); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, err := s.ListActiveEventsOnDate(ctx, "2026-12-13")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 2 || got[0].Name != "EarlyOpen" || got[1].Name != "LateOpen" {
+		t.Fatalf("today active = %+v, want [EarlyOpen LateOpen]", got)
+	}
+	got, err = s.ListActiveEventsOnDate(ctx, "2026-12-25")
+	if err != nil || len(got) != 0 {
+		t.Fatalf("empty day = %+v, %v", got, err)
 	}
 }

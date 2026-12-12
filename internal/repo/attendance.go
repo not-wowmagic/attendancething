@@ -85,13 +85,6 @@ func (s *Store) GetAttendance(ctx context.Context, eventID, studentID int64) (At
 	return scanAttendance(row)
 }
 
-// GetAttendanceBySession returns the row recorded via a device session.
-func (s *Store) GetAttendanceBySession(ctx context.Context, sessionID int64) (Attendance, error) {
-	row := s.sqldb.QueryRowContext(ctx, "SELECT "+attendanceCols+
-		" FROM attendance WHERE session_id = ?", sessionID)
-	return scanAttendance(row)
-}
-
 // ListRecentAttendance returns the latest rows for an event (dashboard order).
 func (s *Store) ListRecentAttendance(ctx context.Context, eventID int64, limit int) ([]Attendance, error) {
 	if limit <= 0 {
