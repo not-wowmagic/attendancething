@@ -1,0 +1,16 @@
+{{define "title"}}Admin sign in{{end}}
+{{define "content"}}
+<section class="login-card">
+  <div class="school-kicker">AUTHORIZED STAFF ONLY</div>
+  <h1>Admin sign in</h1>
+  <p>Use your local attendance administrator account.</p>
+  {{if .Error}}<div class="alert error" role="alert">{{.Error}}</div>{{end}}
+  <form method="post" action="/admin/login" class="stack">
+    <label for="username">Username</label>
+    <input id="username" name="username" autocomplete="username" required autofocus>
+    <label for="password">Password</label>
+    <input id="password" name="password" type="password" autocomplete="current-password" required>
+    <button class="button primary" type="submit">Sign in</button>
+  </form>
+</section>
+{{end}}
