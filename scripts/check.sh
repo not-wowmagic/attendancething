@@ -5,6 +5,9 @@ set -u
 
 fail() { echo "FAIL: $1"; exit 1; }
 
+command -v go >/dev/null 2>&1 || fail "go on PATH"
+command -v gofmt >/dev/null 2>&1 || fail "gofmt on PATH"
+
 step() {
   local name="$1"; shift
   echo "==> $name"
@@ -34,7 +37,7 @@ tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 step "build windows/amd64" env CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -o "$tmp/attendancething.exe" .
 step "build linux/amd64" env CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -o "$tmp/attendancething" .
-echo "binary-size: attendancething.exe $(stat -c%s "$tmp/attendancething.exe") bytes"
-echo "binary-size: attendancething $(stat -c%s "$tmp/attendancething") bytes"
+echo "binary-size: attendancething.exe $(wc -c < "$tmp/attendancething.exe" | tr -d ' ') bytes"
+echo "binary-size: attendancething $(wc -c < "$tmp/attendancething" | tr -d ' ') bytes"
 
 echo "ALL PASS"

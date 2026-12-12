@@ -7,8 +7,13 @@ function Fail([string]$Name) {
     exit 1
 }
 
+foreach ($cmd in "go", "gofmt") {
+    if (!(Get-Command $cmd -ErrorAction SilentlyContinue)) { Fail "$cmd on PATH" }
+}
+
 function Step([string]$Name, [scriptblock]$Body) {
     Write-Host "==> $Name"
+    $global:LASTEXITCODE = 1
     & $Body
     if ($LASTEXITCODE -ne 0) { Fail $Name }
     Write-Host "PASS: $Name"
