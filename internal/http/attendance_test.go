@@ -372,6 +372,30 @@ func seedUsedSession(t *testing.T, store *repo.Store, evID, studentID int64, fir
 	return &stdhttp.Cookie{Name: publicSessionCookieName, Value: "seed-session-token"}
 }
 
+// TestPublicFormUsedSessionWithoutStudent covers the defensive branch for a
+// used row whose student_id is nil (imported or hand-edited data: Go's own
+// MarkSessionUsed always sets it): the page must fall back to the locked
+// already-used state rather than 500 or render no result.
+func TestPublicFormUsedSessionWithoutStudent(t *testing.T) {
+	s, store := newAuthServer(t)
+	ev, _ := seedPublicFixture(t, store, -30*time.Minute, time.Hour)
+	now := authTestNow
+	if _, err := store.CreateSession(context.Background(), repo.AttendanceSession{
+		EventID: ev.ID, SessionTokenHash: auth.Digest("nil-student-token"),
+		CSRFTokenHash: auth.Digest("nil-student-csrf"), IPAddress: "127.0.0.1",
+		UserAgentHash: auth.Digest("SeedAgent"), FirstSeen: now, SubmittedAt: &now, Used: true,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	rec := getPublic(s, "/",
+		&stdhttp.Cookie{Name: publicSessionCookieName, Value: "nil-student-token"},
+		&stdhttp.Cookie{Name: publicCSRFCookieName, Value: "nil-student-csrf"})
+	body := rec.Body.String()
+	if rec.Code != 200 || !strings.Contains(body, msgDeviceAlready) || strings.Contains(body, "<form") {
+		t.Fatalf("used-without-student state = %d %.300q, want locked already-used", rec.Code, body)
+	}
+}
+
 func TestPublicFormUsedOverrideAndLockedStates(t *testing.T) {
 	s, store := newAuthServer(t)
 	ev, students := seedPublicFixture(t, store, -30*time.Minute, time.Hour)

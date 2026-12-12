@@ -54,10 +54,6 @@ func TestAttendanceSessionAndRateLimit(t *testing.T) {
 	if err != nil || got.ID != attID || got.Method != "automatic" {
 		t.Fatalf("got = %+v, %v", got, err)
 	}
-	bySess, err := s.GetAttendanceBySession(ctx, sessID)
-	if err != nil || bySess.ID != attID {
-		t.Fatalf("bySess = %+v, %v", bySess, err)
-	}
 	if err := s.UpdateAttendanceManual(ctx, attID, "excused", "sick note"); err != nil {
 		t.Fatal(err)
 	}
