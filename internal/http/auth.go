@@ -105,9 +105,5 @@ func clientIP(r *stdhttp.Request) string {
 	if h, _, err := net.SplitHostPort(host); err == nil {
 		host = h
 	}
-	runes := []rune(host)
-	if len(runes) > 64 {
-		host = string(runes[:64])
-	}
-	return host
+	return truncateRunes(host, 64)
 }

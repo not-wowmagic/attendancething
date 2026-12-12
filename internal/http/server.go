@@ -201,7 +201,7 @@ func (s *Server) recoverPanic(next stdhttp.Handler) stdhttp.Handler {
 			if v := recover(); v != nil {
 				s.logger.Error("panic", "error", v, "path", r.URL.Path)
 				if !rec.wrote {
-					s.writeError(w, stdhttp.StatusInternalServerError, "Internal error", "Something went wrong. Please try again later.")
+					s.internalError(w)
 				}
 			}
 		}()

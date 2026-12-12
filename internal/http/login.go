@@ -22,6 +22,20 @@ type loginPageData struct {
 	Error string
 }
 
+// internalError renders the templated 500 page (single spelling for every
+// login/logout failure path).
+func (s *Server) internalError(w stdhttp.ResponseWriter) {
+	s.writeError(w, stdhttp.StatusInternalServerError,
+		"Internal error", "Something went wrong. Please try again later.")
+}
+
+// dummyVerify runs one discarded argon2 verification against DummyPHC so
+// failure paths that skip the real verify (unknown/inactive accounts,
+// rate-limited denials) pay the same KDF cost as a wrong password.
+func dummyVerify(password string) {
+	_ = auth.VerifyPassword(auth.DummyPHC, password)
+}
+
 // loginPage renders GET /admin/login (app/main.py:155-157: always the
 // page, authenticated or not).
 func (s *Server) loginPage(w stdhttp.ResponseWriter, r *stdhttp.Request) {
@@ -30,7 +44,7 @@ func (s *Server) loginPage(w stdhttp.ResponseWriter, r *stdhttp.Request) {
 
 func (s *Server) renderLogin(w stdhttp.ResponseWriter, status int, errMsg string) {
 	if s.loginTmpl == nil {
-		s.writeError(w, stdhttp.StatusInternalServerError, "Internal error", "Something went wrong. Please try again later.")
+		s.internalError(w)
 		return
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
@@ -52,7 +66,7 @@ func (s *Server) renderLogin(w stdhttp.ResponseWriter, status int, errMsg string
 // never reveals which field was absent.
 func (s *Server) loginPost(w stdhttp.ResponseWriter, r *stdhttp.Request) {
 	if s.store == nil {
-		s.writeError(w, stdhttp.StatusInternalServerError, "Internal error", "Something went wrong. Please try again later.")
+		s.internalError(w)
 		return
 	}
 	now := s.now()
@@ -69,7 +83,7 @@ func (s *Server) loginPost(w stdhttp.ResponseWriter, r *stdhttp.Request) {
 	if !s.limiter.BeginAttempt(key, now) {
 		// Same discarded dummy verify as the unknown-user path, so a
 		// rate-limited response is not timing-distinguishable.
-		_ = auth.VerifyPassword(auth.DummyPHC, password)
+		dummyVerify(password)
 		s.audit(r.Context(), "rate_limit_triggered", "rejected", nil, ip,
 			metadataJSON(map[string]string{"scope": "admin_login", "identity_hash": auth.Digest(username)}))
 		s.renderLogin(w, stdhttp.StatusUnauthorized, loginErrorMessage)
@@ -79,8 +93,9 @@ func (s *Server) loginPost(w stdhttp.ResponseWriter, r *stdhttp.Request) {
 	ctx := r.Context()
 	user, err := s.store.GetAdminUserByUsername(ctx, username)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		s.limiter.Withdraw(key, now)
 		s.logger.Error("login lookup", "error", err)
-		s.writeError(w, stdhttp.StatusInternalServerError, "Internal error", "Something went wrong. Please try again later.")
+		s.internalError(w)
 		return
 	}
 	authenticated := false
@@ -89,7 +104,7 @@ func (s *Server) loginPost(w stdhttp.ResponseWriter, r *stdhttp.Request) {
 	} else {
 		// Anti-enumeration: unknown or inactive accounts still pay a full
 		// argon2 verify against the dummy PHC; the result is discarded.
-		_ = auth.VerifyPassword(auth.DummyPHC, password)
+		dummyVerify(password)
 	}
 	if !authenticated {
 		// Already counted by BeginAttempt above.
@@ -101,22 +116,25 @@ func (s *Server) loginPost(w stdhttp.ResponseWriter, r *stdhttp.Request) {
 
 	token, err := auth.NewToken()
 	if err != nil {
+		s.limiter.Withdraw(key, now)
 		s.logger.Error("mint session token", "error", err)
-		s.writeError(w, stdhttp.StatusInternalServerError, "Internal error", "Something went wrong. Please try again later.")
+		s.internalError(w)
 		return
 	}
 	csrf, err := auth.NewToken()
 	if err != nil {
+		s.limiter.Withdraw(key, now)
 		s.logger.Error("mint csrf token", "error", err)
-		s.writeError(w, stdhttp.StatusInternalServerError, "Internal error", "Something went wrong. Please try again later.")
+		s.internalError(w)
 		return
 	}
 	if _, err := s.store.CreateLoginSession(ctx, repo.LoginSession{
 		TokenHash: auth.Digest(token), CSRFTokenHash: auth.Digest(csrf),
 		AdminUserID: user.ID, ExpiresAt: now.Add(auth.SessionLifetime), CreatedAt: now,
 	}); err != nil {
+		s.limiter.Withdraw(key, now)
 		s.logger.Error("create login session", "error", err)
-		s.writeError(w, stdhttp.StatusInternalServerError, "Internal error", "Something went wrong. Please try again later.")
+		s.internalError(w)
 		return
 	}
 	s.limiter.Reset(key)
@@ -145,7 +163,7 @@ func (s *Server) logoutPost(w stdhttp.ResponseWriter, r *stdhttp.Request) {
 	ctx := r.Context()
 	if err := s.store.DeleteLoginSession(ctx, session.ID); err != nil && !errors.Is(err, repo.ErrNotFound) {
 		s.logger.Error("delete login session", "error", err)
-		s.writeError(w, stdhttp.StatusInternalServerError, "Internal error", "Something went wrong. Please try again later.")
+		s.internalError(w)
 		return
 	}
 	s.audit(ctx, "admin_logout", "success", &user.ID, clientIP(r), "{}")

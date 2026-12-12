@@ -433,17 +433,10 @@ func TestLogoutCSRFInQueryRejected(t *testing.T) {
 	}
 }
 
-func TestLogoutDeleteFailureWritesNoSuccessAudit(t *testing.T) {
-	// Build a server retaining the *sql.DB so a trigger can make session
-	// deletion fail while audit appends would succeed.
-	sqldb, err := db.Open(filepath.Join(t.TempDir(), "t.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { sqldb.Close() })
-	if err := migrate.Apply(context.Background(), sqldb); err != nil {
-		t.Fatal(err)
-	}
+// serverForDB builds a Server + Store over an already-open, already-
+// migrated DB handle (the caller retains/closes sqldb as the test needs).
+func serverForDB(t *testing.T, sqldb *sql.DB) (*Server, *repo.Store) {
+	t.Helper()
 	tmpl, err := web.Templates()
 	if err != nil {
 		t.Fatal(err)
@@ -456,6 +449,21 @@ func TestLogoutDeleteFailureWritesNoSuccessAudit(t *testing.T) {
 	s := New(config.Config{Location: time.UTC}, web.StaticFS(), tmpl, loginTmpl,
 		slog.New(slog.NewTextHandler(&bytes.Buffer{}, nil)), store)
 	s.now = func() time.Time { return authTestNow }
+	return s, store
+}
+
+func TestLogoutDeleteFailureWritesNoSuccessAudit(t *testing.T) {
+	// Build a server retaining the *sql.DB so a trigger can make session
+	// deletion fail while audit appends would succeed.
+	sqldb, err := db.Open(filepath.Join(t.TempDir(), "t.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { sqldb.Close() })
+	if err := migrate.Apply(context.Background(), sqldb); err != nil {
+		t.Fatal(err)
+	}
+	s, store := serverForDB(t, sqldb)
 	seedLoginUser(t, store, "admin", auth.RoleSuperAdmin, loginTestPassword, true)
 	rec := postForm(s, "/admin/login", url.Values{"username": {"admin"}, "password": {loginTestPassword}})
 	session, csrf := loginCookies(t, rec)
@@ -499,21 +507,16 @@ func TestLoginClosedDB500(t *testing.T) {
 	if err := migrate.Apply(context.Background(), sqldb); err != nil {
 		t.Fatal(err)
 	}
-	tmpl, err := web.Templates()
-	if err != nil {
-		t.Fatal(err)
-	}
-	loginTmpl, err := web.LoginTemplates()
-	if err != nil {
-		t.Fatal(err)
-	}
-	s := New(config.Config{Location: time.UTC}, web.StaticFS(), tmpl, loginTmpl,
-		slog.New(slog.NewTextHandler(&bytes.Buffer{}, nil)), repo.New(sqldb))
-	s.now = func() time.Time { return authTestNow }
+	s, _ := serverForDB(t, sqldb)
 	_ = sqldb.Close() // every lookup now errors (not ErrNoRows)
-	rec := postForm(s, "/admin/login", url.Values{"username": {"admin"}, "password": {loginTestPassword}})
-	if rec.Code != 500 {
-		t.Fatalf("closed-DB login = %d, want templated 500", rec.Code)
+	// Internal errors must not consume limiter budget: every attempt
+	// stays a 500 (never flips to the limited 401), however many times
+	// it is retried.
+	for i := 1; i <= auth.MaxLoginFailures+1; i++ {
+		rec := postForm(s, "/admin/login", url.Values{"username": {"admin"}, "password": {loginTestPassword}})
+		if rec.Code != 500 {
+			t.Fatalf("closed-DB login attempt %d = %d, want templated 500 (reservation must be withdrawn on internal error)", i, rec.Code)
+		}
 	}
 }
 
@@ -579,17 +582,7 @@ func closedDBServer(t *testing.T) *Server {
 	if err := migrate.Apply(context.Background(), sqldb); err != nil {
 		t.Fatal(err)
 	}
-	tmpl, err := web.Templates()
-	if err != nil {
-		t.Fatal(err)
-	}
-	loginTmpl, err := web.LoginTemplates()
-	if err != nil {
-		t.Fatal(err)
-	}
-	s := New(config.Config{Location: time.UTC}, web.StaticFS(), tmpl, loginTmpl,
-		slog.New(slog.NewTextHandler(&bytes.Buffer{}, nil)), repo.New(sqldb))
-	s.now = func() time.Time { return authTestNow }
+	s, _ := serverForDB(t, sqldb)
 	_ = sqldb.Close()
 	return s
 }

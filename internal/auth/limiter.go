@@ -21,8 +21,9 @@ const (
 	MaxLoginFailures   = 5
 	LoginFailureWindow = 10 * time.Minute
 
-	// maxTrackedKeys bounds the in-memory map: past it, expired keys are
-	// swept opportunistically on the next recorded attempt.
+	// maxTrackedKeys is the sweep threshold: past it, expired keys are
+	// swept opportunistically on recorded attempts. Live keys are not
+	// capped (local-app scale; recorded attempts remain the budget).
 	maxTrackedKeys = 1024
 )
 
@@ -83,9 +84,9 @@ func (l *Limiter) sweepLocked(now time.Time) {
 // returns false (deny); otherwise it records this attempt and returns
 // true (admit to verification). Reserving under the lock — before the
 // ~30ms argon2 verify — means a concurrent burst cannot all pass the
-// check and exceed the budget. Callers Reset on successful login; any
-// other outcome (failure or post-admission error) leaves the attempt
-// counted, which fails closed.
+// check and exceed the budget. Callers Reset on successful login and
+// Withdraw on post-admission internal errors; a credential failure
+// leaves the attempt counted.
 func (l *Limiter) BeginAttempt(key string, now time.Time) bool {
 	if l == nil {
 		return true
@@ -98,6 +99,31 @@ func (l *Limiter) BeginAttempt(key string, now time.Time) bool {
 	l.failures[key] = append(l.failures[key], now)
 	l.sweepLocked(now)
 	return true
+}
+
+// Withdraw removes one reservation made by BeginAttempt for key at now.
+// Handlers call it when an admitted attempt ends in an internal error
+// (500) rather than a credential outcome, so server faults never consume
+// a user's failure budget. Withdrawing a timestamp that was never
+// reserved (or already pruned) is a no-op.
+func (l *Limiter) Withdraw(key string, now time.Time) {
+	if l == nil {
+		return
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	ts := l.failures[key]
+	for i, t := range ts {
+		if t.Equal(now) {
+			ts = append(ts[:i], ts[i+1:]...)
+			break
+		}
+	}
+	if len(ts) == 0 {
+		delete(l.failures, key)
+		return
+	}
+	l.failures[key] = ts
 }
 
 // Reset clears key's attempts (successful login).

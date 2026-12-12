@@ -10,7 +10,8 @@ import (
 
 var limiterT0 = time.Date(2026, 12, 13, 8, 0, 0, 0, time.UTC)
 
-func failNTimes(l *Limiter, key string, n int, at time.Time) {
+// reserveNTimes records n admitted attempts (reservations) for key.
+func reserveNTimes(l *Limiter, key string, n int, at time.Time) {
 	for i := 0; i < n; i++ {
 		l.BeginAttempt(key, at)
 	}
@@ -26,7 +27,7 @@ func failuresAt(l *Limiter, key string, now time.Time) int {
 func TestLimiterThreshold(t *testing.T) {
 	l := NewLimiter()
 	key := LoginLimiterKey("alice", "127.0.0.1")
-	failNTimes(l, key, MaxLoginFailures-1, limiterT0)
+	reserveNTimes(l, key, MaxLoginFailures-1, limiterT0)
 	if got := failuresAt(l, key, limiterT0); got != MaxLoginFailures-1 {
 		t.Fatalf("count = %d, want %d", got, MaxLoginFailures-1)
 	}
@@ -42,7 +43,7 @@ func TestLimiterThreshold(t *testing.T) {
 func TestLimiterWindowBoundaryInclusive(t *testing.T) {
 	l := NewLimiter()
 	key := LoginLimiterKey("alice", "127.0.0.1")
-	failNTimes(l, key, MaxLoginFailures, limiterT0)
+	reserveNTimes(l, key, MaxLoginFailures, limiterT0)
 	if got := failuresAt(l, key, limiterT0.Add(LoginFailureWindow)); got != MaxLoginFailures {
 		t.Fatalf("at exactly one window old count = %d, want %d (inclusive >= since)", got, MaxLoginFailures)
 	}
@@ -54,7 +55,7 @@ func TestLimiterWindowBoundaryInclusive(t *testing.T) {
 func TestLimiterSlidingWindow(t *testing.T) {
 	l := NewLimiter()
 	key := LoginLimiterKey("alice", "127.0.0.1")
-	failNTimes(l, key, 4, limiterT0)
+	reserveNTimes(l, key, 4, limiterT0)
 	l.BeginAttempt(key, limiterT0.Add(9*time.Minute))
 	if got := failuresAt(l, key, limiterT0.Add(9*time.Minute)); got != 5 {
 		t.Fatalf("count at +9m = %d, want 5", got)
@@ -64,7 +65,7 @@ func TestLimiterSlidingWindow(t *testing.T) {
 	if got := failuresAt(l, key, later); got != 1 {
 		t.Fatalf("count at +10m1s = %d, want 1 surviving", got)
 	}
-	failNTimes(l, key, 4, later) // 1 surviving + 4 new = 5
+	reserveNTimes(l, key, 4, later) // 1 surviving + 4 new = 5
 	if got := failuresAt(l, key, later); got != 5 {
 		t.Fatalf("count after refill = %d, want 5", got)
 	}
@@ -73,7 +74,7 @@ func TestLimiterSlidingWindow(t *testing.T) {
 func TestLimiterKeySeparationAndReset(t *testing.T) {
 	l := NewLimiter()
 	aliceIP1 := LoginLimiterKey("alice", "127.0.0.1")
-	failNTimes(l, aliceIP1, MaxLoginFailures, limiterT0)
+	reserveNTimes(l, aliceIP1, MaxLoginFailures, limiterT0)
 	if got := failuresAt(l, LoginLimiterKey("alice", "10.0.0.2"), limiterT0); got != 0 {
 		t.Fatalf("same username another IP count = %d, want 0", got)
 	}
@@ -130,6 +131,32 @@ func TestLimiterBeginAttemptReservesAtomically(t *testing.T) {
 	}
 	if got != MaxLoginFailures {
 		t.Fatalf("concurrent BeginAttempt admitted %d, want exactly %d", got, MaxLoginFailures)
+	}
+}
+
+func TestLimiterWithdraw(t *testing.T) {
+	var nilLimiter *Limiter
+	nilLimiter.Withdraw("k", limiterT0) // must not panic
+
+	l := NewLimiter()
+	key := LoginLimiterKey("alice", "127.0.0.1")
+	reserveNTimes(l, key, 3, limiterT0)
+	l.Withdraw(key, limiterT0)
+	if got := failuresAt(l, key, limiterT0); got != 2 {
+		t.Fatalf("after one Withdraw count = %d, want 2", got)
+	}
+	// Withdrawing a timestamp that was never reserved is a no-op.
+	l.Withdraw(key, limiterT0.Add(time.Minute))
+	if got := failuresAt(l, key, limiterT0); got != 2 {
+		t.Fatalf("foreign Withdraw changed count to %d, want 2", got)
+	}
+	l.Withdraw(key, limiterT0)
+	l.Withdraw(key, limiterT0)
+	if l.BeginAttempt(key, limiterT0) != true {
+		t.Fatal("fully withdrawn key must admit again")
+	}
+	if got := failuresAt(l, key, limiterT0); got != 1 {
+		t.Fatalf("count after re-admit = %d, want 1", got)
 	}
 }
 
