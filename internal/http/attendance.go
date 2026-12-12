@@ -7,6 +7,7 @@ import (
 	"fmt"
 	stdhttp "net/http"
 	"net/url"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -36,7 +37,19 @@ const (
 	msgAmbiguous        = "More than one student matches. Please ask attendance staff for help." // attendance_service.py:124
 	msgNotEligible      = "This student is not eligible for this event."                         // attendance_service.py:133
 	msgDuplicate        = "Attendance is already recorded for this student."                     // attendance_service.py:142
+
+	// msgPinCodeInvalid is the single generic message for a wrong or
+	// malformed PIN and a wrong/expired/disabled/not-yet-valid event code
+	// (§4 items 43-44: identical response shape and text, no field
+	// oracle). New over Python (D1/D2); audit action names below are
+	// §9-defined.
+	msgPinCodeInvalid = "We couldn't verify your PIN or event code. Check both and try again."
 )
+
+// pinPattern is the 6-digit PIN format (§4 item 43; Python import/regenerate
+// enforce >= 6 digits — app/main.py:334,355 — and the form field is
+// maxlength 6, so exactly six).
+var pinPattern = regexp.MustCompile(`^[0-9]{6}$`)
 
 type attendancePageData struct {
 	Event         *repo.Event
@@ -334,6 +347,47 @@ func (s *Server) auditAttendance(ctx context.Context, action, result string, eve
 	}
 }
 
+// verifyStudentPIN enforces the 6-digit format and verifies the argon2 PHC
+// hash stored in students.attendance_pin_hash (internal/auth parses the
+// parameters from the stored string). Any failure records one failed
+// attempt plus an attendance_invalid_attempt/rejected audit (§9-defined
+// reasons) and returns the generic message; ok=false means the caller must
+// render msgPinCodeInvalid.
+func (s *Server) verifyStudentPIN(ctx context.Context, event *repo.Event, session repo.AttendanceSession, student repo.Student, identity, ip string, now time.Time, pin string) (string, bool) {
+	if !pinPattern.MatchString(pin) {
+		s.recordFailure(ctx, event, session, identity, ip, now, "pin_format_invalid")
+		return msgPinCodeInvalid, false
+	}
+	if !auth.VerifyPassword(student.AttendancePINHash, pin) {
+		s.recordFailure(ctx, event, session, identity, ip, now, "pin_invalid")
+		return msgPinCodeInvalid, false
+	}
+	return "", true
+}
+
+// verifyEventCode accepts a code matching any enabled event_codes row for
+// the event whose [valid_from, valid_until] window contains now. Python
+// stores code_hash = SHA-256 hex of the trimmed code (app/main.py:242-255,
+// app/security.py:30-31), so Go compares the digest of the submitted code
+// against each stored hash in constant time (auth.MatchesDigest), which
+// keeps Python-seeded codes verifiable after migration.
+func (s *Server) verifyEventCode(ctx context.Context, event *repo.Event, now time.Time, submitted string) (bool, error) {
+	code := strings.TrimSpace(submitted)
+	if code == "" {
+		return false, nil
+	}
+	codes, err := s.store.EnabledCodesInWindow(ctx, event.ID, now)
+	if err != nil {
+		return false, err
+	}
+	for _, c := range codes {
+		if auth.MatchesDigest(c.CodeHash, code) {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
 // recordFailure mirrors record_failure (attendance_service.py:84-91): one
 // failed_attempts row plus an attendance_invalid_attempt/rejected audit.
 func (s *Server) recordFailure(ctx context.Context, event *repo.Event, session repo.AttendanceSession, identity, ip string, now time.Time, reason string) {
@@ -471,7 +525,29 @@ func (s *Server) attendanceSubmit(w stdhttp.ResponseWriter, r *stdhttp.Request) 
 	}
 	student := matched[0]
 
-	// 6. Eligibility (attendance_service.py:127-133).
+	// 6. PIN (item 43, new enforcement over Python). Format first (generic
+	// message, failure recorded, no KDF spend), then argon2 PHC verify
+	// against the stored hash. Only a unique identity match reaches the
+	// verify, so not-found/ambiguous paths never pay the KDF (they record
+	// a failure and are rate-limited anyway; timing note in the ledger).
+	if msg, ok := s.verifyStudentPIN(ctx, event, session, student, identity, ip, now, r.PostFormValue("attendance_pin")); !ok {
+		renderError(stdhttp.StatusBadRequest, msg, false, 0)
+		return
+	}
+	// 7. Event code (item 44, new enforcement over Python).
+	ok, err := s.verifyEventCode(ctx, event, now, r.PostFormValue("event_code"))
+	if err != nil {
+		s.logger.Error("verify event code", "error", err)
+		s.internalError(w)
+		return
+	}
+	if !ok {
+		s.recordFailure(ctx, event, session, identity, ip, now, "event_code_invalid")
+		renderError(stdhttp.StatusBadRequest, msgPinCodeInvalid, false, 0)
+		return
+	}
+
+	// 8. Eligibility (attendance_service.py:127-133).
 	eligible, err := s.store.IsParticipant(ctx, event.ID, student.ID)
 	if err != nil {
 		s.logger.Error("is participant", "error", err)
