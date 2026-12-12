@@ -1,16 +1,24 @@
 package http
 
 import (
+	"bytes"
 	"context"
+	"database/sql"
 	"fmt"
+	"log/slog"
 	stdhttp "net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
 	"attendancething/internal/auth"
+	"attendancething/internal/config"
+	"attendancething/internal/db"
+	"attendancething/internal/migrate"
 	"attendancething/internal/repo"
+	"attendancething/web"
 )
 
 const (
@@ -73,6 +81,41 @@ func seedPublicFixture(t *testing.T, store *repo.Store, openOff, closeOff time.D
 		t.Fatal(err)
 	}
 	return ev, students
+}
+
+// newPublicServerDB is newAuthServer plus the raw handle, for tests that
+// need DDL (e.g. a trigger forcing a constraint failure).
+func newPublicServerDB(t *testing.T) (*Server, *repo.Store, *sql.DB) {
+	t.Helper()
+	sqldb, err := db.Open(filepath.Join(t.TempDir(), "t.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { sqldb.Close() })
+	if err := migrate.Apply(context.Background(), sqldb); err != nil {
+		t.Fatal(err)
+	}
+	store := repo.New(sqldb)
+	tmpl, err := web.Templates()
+	if err != nil {
+		t.Fatal(err)
+	}
+	loginTmpl, err := web.LoginTemplates()
+	if err != nil {
+		t.Fatal(err)
+	}
+	attTmpl, err := web.AttendanceTemplates()
+	if err != nil {
+		t.Fatal(err)
+	}
+	resultTmpl, err := web.ResultTemplates()
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := New(config.Config{Location: time.UTC}, web.StaticFS(), tmpl, loginTmpl, attTmpl, resultTmpl,
+		slog.New(slog.NewTextHandler(&bytes.Buffer{}, nil)), store)
+	s.now = func() time.Time { return authTestNow }
+	return s, store, sqldb
 }
 
 func seedNamedEvent(t *testing.T, store *repo.Store, name string, openOff, closeOff time.Duration) repo.Event {
