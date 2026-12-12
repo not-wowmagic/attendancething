@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	stdhttp "net/http"
 	"os"
+	"strings"
 	"time"
 
 	"attendancething/internal/config"
@@ -46,13 +47,34 @@ func (s *Server) Handler() stdhttp.Handler {
 	for _, p := range probePaths {
 		mux.HandleFunc("GET "+p, probe)
 	}
-	mux.Handle("GET /static/", stdhttp.StripPrefix("/static/", stdhttp.FileServerFS(s.static)))
+	mux.Handle("GET /static/", stdhttp.StripPrefix("/static/", s.serveStatic()))
 	mux.HandleFunc("/", s.notFound)
+	// requestLog is outermost so panics recovered below still emit a
+	// status=500 request line; recovery renders the templated 500 page.
 	var h stdhttp.Handler = mux
-	h = requestLog(s.logger, h)
+	h = s.recoverPanic(h)
 	h = securityHeaders(h)
-	h = recoverPanic(s.logger, h)
+	h = requestLog(s.logger, h)
 	return h
+}
+
+// serveStatic serves embedded files, routing directories and missing files
+// to the templated 404 page instead of a directory listing or plain text.
+func (s *Server) serveStatic() stdhttp.Handler {
+	files := stdhttp.FileServerFS(s.static)
+	return stdhttp.HandlerFunc(func(w stdhttp.ResponseWriter, r *stdhttp.Request) {
+		name := strings.TrimPrefix(r.URL.Path, "/")
+		if name == "" || !fs.ValidPath(name) {
+			s.notFound(w, r)
+			return
+		}
+		info, err := fs.Stat(s.static, name)
+		if err != nil || info.IsDir() {
+			s.notFound(w, r)
+			return
+		}
+		files.ServeHTTP(w, r)
+	})
 }
 
 type healthResponse struct {
@@ -89,12 +111,12 @@ type errorData struct {
 }
 
 func (s *Server) writeError(w stdhttp.ResponseWriter, code int, title, message string) {
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.WriteHeader(code)
 	if s.tmpl == nil {
 		stdhttp.Error(w, httpStatusText(code), code)
 		return
 	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.WriteHeader(code)
 	if err := s.tmpl.ExecuteTemplate(w, "base", errorData{Code: code, Title: title, Message: message}); err != nil {
 		s.logger.Error("render error page", "error", err)
 	}
@@ -142,17 +164,34 @@ func requestLog(logger *slog.Logger, next stdhttp.Handler) stdhttp.Handler {
 	})
 }
 
-func recoverPanic(logger *slog.Logger, next stdhttp.Handler) stdhttp.Handler {
+type writtenRecorder struct {
+	stdhttp.ResponseWriter
+	wrote bool
+}
+
+func (r *writtenRecorder) WriteHeader(code int) {
+	r.wrote = true
+	r.ResponseWriter.WriteHeader(code)
+}
+
+func (r *writtenRecorder) Write(b []byte) (int, error) {
+	r.wrote = true
+	return r.ResponseWriter.Write(b)
+}
+
+// recoverPanic renders the templated 500 page when a handler panics before
+// anything was written.
+func (s *Server) recoverPanic(next stdhttp.Handler) stdhttp.Handler {
 	return stdhttp.HandlerFunc(func(w stdhttp.ResponseWriter, r *stdhttp.Request) {
+		rec := &writtenRecorder{ResponseWriter: w}
 		defer func() {
-			if rec := recover(); rec != nil {
-				logger.Error("panic", "error", rec, "path", r.URL.Path)
-				// Best effort: headers may already be sent.
-				w.Header().Set("Content-Type", "text/html; charset=utf-8")
-				w.WriteHeader(stdhttp.StatusInternalServerError)
-				_, _ = w.Write([]byte("500 internal server error"))
+			if v := recover(); v != nil {
+				s.logger.Error("panic", "error", v, "path", r.URL.Path)
+				if !rec.wrote {
+					s.writeError(w, stdhttp.StatusInternalServerError, "Internal error", "Something went wrong. Please try again later.")
+				}
 			}
 		}()
-		next.ServeHTTP(w, r)
+		next.ServeHTTP(rec, r)
 	})
 }

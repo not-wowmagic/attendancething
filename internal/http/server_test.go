@@ -118,14 +118,31 @@ func TestErrorPage500(t *testing.T) {
 }
 
 func TestPanicRecovery500(t *testing.T) {
-	s, _ := testServer(t)
-	h := recoverPanic(s.logger, stdhttp.HandlerFunc(func(w stdhttp.ResponseWriter, r *stdhttp.Request) {
-		panic("boom")
-	}))
+	s, buf := testServer(t)
+	// Same composition as Handler(): log outermost, then security, then recovery.
+	h := requestLog(s.logger, securityHeaders(s.recoverPanic(stdhttp.HandlerFunc(
+		func(w stdhttp.ResponseWriter, r *stdhttp.Request) { panic("boom") }))))
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, httptest.NewRequest(stdhttp.MethodGet, "/health", nil))
 	if rec.Code != 500 {
 		t.Fatalf("panic status = %d, want 500", rec.Code)
+	}
+	body := rec.Body.String()
+	if !strings.Contains(body, "<!doctype html>") || !strings.Contains(body, "500") {
+		t.Fatalf("panic body = %.200q, want templated 500 page", body)
+	}
+	if !strings.Contains(buf.String(), "status=500") {
+		t.Fatalf("log missing status=500: %q", buf.String())
+	}
+}
+
+func TestStaticDirAndMissing404(t *testing.T) {
+	s, _ := testServer(t)
+	for _, p := range []string{"/static/", "/static/css/", "/static/nope.css"} {
+		rec := get(t, s, p)
+		if rec.Code != 404 || !strings.Contains(rec.Body.String(), "<!doctype html>") {
+			t.Errorf("%s = %d body %.120q, want templated 404", p, rec.Code, rec.Body.String())
+		}
 	}
 }
 
