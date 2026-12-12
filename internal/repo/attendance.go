@@ -107,7 +107,7 @@ func (s *Store) ListRecentAttendance(ctx context.Context, eventID int64, limit i
 	for rows.Next() {
 		a, err := scanAttendance(rows)
 		if err != nil {
-			return nil, err
+			return nil, opErr("list recent attendance", err)
 		}
 		out = append(out, a)
 	}
@@ -270,7 +270,7 @@ func (s *Store) ListUsedSessions(ctx context.Context, limit int) ([]AttendanceSe
 	for rows.Next() {
 		sess, err := scanSession(rows)
 		if err != nil {
-			return nil, err
+			return nil, opErr("list used sessions", err)
 		}
 		out = append(out, sess)
 	}

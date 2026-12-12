@@ -178,7 +178,7 @@ func (s *Store) ListEvents(ctx context.Context) ([]Event, error) {
 	for rows.Next() {
 		ev, err := scanEvent(rows)
 		if err != nil {
-			return nil, err
+			return nil, opErr("list events", err)
 		}
 		out = append(out, ev)
 	}
@@ -230,7 +230,7 @@ func (s *Store) ListParticipantIDs(ctx context.Context, eventID int64) ([]int64,
 	for rows.Next() {
 		var id int64
 		if err := rows.Scan(&id); err != nil {
-			return nil, err
+			return nil, opErr("list participants", err)
 		}
 		out = append(out, id)
 	}
@@ -327,7 +327,7 @@ func (s *Store) ListEventCodes(ctx context.Context, eventID int64) ([]EventCode,
 	for rows.Next() {
 		c, err := scanEventCode(rows)
 		if err != nil {
-			return nil, err
+			return nil, opErr("list event codes", err)
 		}
 		out = append(out, c)
 	}
@@ -349,7 +349,7 @@ func (s *Store) EnabledCodesInWindow(ctx context.Context, eventID int64, now tim
 	for rows.Next() {
 		c, err := scanEventCode(rows)
 		if err != nil {
-			return nil, err
+			return nil, opErr("enabled codes in window", err)
 		}
 		out = append(out, c)
 	}

@@ -116,7 +116,7 @@ func (s *Store) ListAdminUsers(ctx context.Context) ([]AdminUser, error) {
 	for rows.Next() {
 		u, err := scanAdminUser(rows)
 		if err != nil {
-			return nil, err
+			return nil, opErr("list admin users", err)
 		}
 		out = append(out, u)
 	}
@@ -336,7 +336,7 @@ func (s *Store) ListAudit(ctx context.Context, f AuditFilter, limit, offset int)
 	for rows.Next() {
 		a, err := scanAudit(rows)
 		if err != nil {
-			return nil, err
+			return nil, opErr("list audit", err)
 		}
 		out = append(out, a)
 	}
@@ -410,7 +410,7 @@ func (s *Store) ListBackupRecords(ctx context.Context, limit int) ([]BackupRecor
 	for rows.Next() {
 		b, err := scanBackup(rows)
 		if err != nil {
-			return nil, err
+			return nil, opErr("list backup records", err)
 		}
 		out = append(out, b)
 	}

@@ -179,7 +179,7 @@ func (s *Store) SearchStudents(ctx context.Context, term string, limit int) ([]S
 	for rows.Next() {
 		st, err := scanStudent(rows)
 		if err != nil {
-			return nil, err
+			return nil, opErr("search students", err)
 		}
 		out = append(out, st)
 	}
@@ -197,7 +197,7 @@ func (s *Store) ActiveStudentIDs(ctx context.Context) ([]int64, error) {
 	for rows.Next() {
 		var id int64
 		if err := rows.Scan(&id); err != nil {
-			return nil, err
+			return nil, opErr("active student ids", err)
 		}
 		out = append(out, id)
 	}
@@ -216,7 +216,7 @@ func (s *Store) DistinctActiveSections(ctx context.Context) ([]string, error) {
 	for rows.Next() {
 		var sec string
 		if err := rows.Scan(&sec); err != nil {
-			return nil, err
+			return nil, opErr("distinct active sections", err)
 		}
 		out = append(out, sec)
 	}
