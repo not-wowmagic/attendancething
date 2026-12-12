@@ -68,7 +68,7 @@ jobs:
         run: |
           go test -coverprofile coverage.out ./...
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          go tool cover -func=coverage.out
+          go tool cover -func coverage.out
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Binary size report
         shell: pwsh
