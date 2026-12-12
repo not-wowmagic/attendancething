@@ -10,7 +10,7 @@ Baseline numbers: [docs/baseline-metrics.md](baseline-metrics.md).
 | PR-01 | Phase 0 — Freeze Python baseline | 16 | 16 |
 | PR-02 | Phase 1 — Go skeleton, config, HTTP, gates/CI | 23 | 39 |
 | PR-03 | Phase 2 — DB driver, migrations, repos | 18 | 57 |
-| PR-04 | Phase 3 — Auth and security | 16 | 73 |
+| PR-04 | Phase 3 — Auth and security | 17 | 74 |
 
 PR-03 commits (branch `phase-03-db-migrations`):
 
@@ -106,7 +106,8 @@ PR-04 commits (branch `phase-04-auth-security`):
 13. `b5beee8 docs: [P4] correct ledger for sol-loop R1 fixes`
 14. `1d07968 fix: [P4] address code-review findings: withdraw limiter reservations on internal errors, dedup helpers`
 15. `b74d3e9 docs: [P4] correct ledger for code-review fixes and dispositions`
-16. this commit (login reservation comment accuracy per sol-loop R3 S8 + count correction; running total from `git log`)
+16. `16f778e docs: [P4] fix reservation comment accuracy and ledger counts (sol-loop R3 S8)`
+17. this ledger commit (binary-size correction; running total from `git log`)
 
 Every PR-04 commit was verified with the full gate (`scripts/check.ps1`
 ALL PASS: gofmt, vet, test -cover, govulncheck, both `CGO_ENABLED=0`
@@ -254,7 +255,7 @@ error branches (several DB-fault branches covered; KDF-mint and
 insert-fault branches remain uncovered without fault injection). Main
 dropped to 57.7% because serve startup wiring added branches (DB
 open/migrate/template loads); no padding tests added. Binary sizes
-(gate builds): win 21,101,056 B / linux 20,973,872 B — driver+auth now
+(gate builds): win 21,101,056 B / linux 20,973,624 B — driver+auth now
 linked into main, still under the 25 MB budget. New dependency:
 `golang.org/x/crypto v0.61.0` (argon2; also bumps indirect x/sys to
 v0.51.0). govulncheck clean.
