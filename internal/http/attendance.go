@@ -120,12 +120,24 @@ func (s *Server) publicForm(w stdhttp.ResponseWriter, r *stdhttp.Request) {
 	formAction := formActionFor(r)
 	data := attendancePageData{
 		Event:         event,
-		EventDateText: event.EventDate.In(loc).Format("January 02, 2006"),
+		EventDateText: eventDateText(event),
 		CSRF:          rawCSRF,
 		FormAction:    formAction,
 	}
+	// Used device: show the prior result for THIS student and event (spec
+	// §4-40), else the locked already-used state. Keying on the row's
+	// student rather than session_id matters after a consumed override
+	// re-points the session at a second student: the older attendance row
+	// still carries the same session_id, and Python's session_id lookup
+	// would re-render the wrong student (ledger D19).
 	if session.Used && !session.OverrideAllowed {
-		att, err := s.store.GetAttendanceBySession(ctx, session.ID)
+		if session.StudentID == nil {
+			data.Message = msgDeviceAlready
+			data.Locked = true
+			s.renderAttendance(w, stdhttp.StatusOK, data)
+			return
+		}
+		att, err := s.store.GetAttendance(ctx, event.ID, *session.StudentID)
 		switch {
 		case err == nil:
 			s.renderResult(ctx, w, stdhttp.StatusOK, event, att)
@@ -136,7 +148,7 @@ func (s *Server) publicForm(w stdhttp.ResponseWriter, r *stdhttp.Request) {
 			s.renderAttendance(w, stdhttp.StatusOK, data)
 			return
 		default:
-			s.logger.Error("attendance by session", "error", err)
+			s.logger.Error("attendance for used session", "error", err)
 			s.internalError(w)
 			return
 		}
@@ -314,6 +326,13 @@ func resolveCurrentEvent(events []repo.Event, pin string, now time.Time) *repo.E
 	return upcoming
 }
 
+// eventDateText renders the date-only event_date. event_date is built by
+// db.ParseDate as midnight UTC, so it must NOT be converted into the
+// display zone: any zone west of UTC would show the previous day.
+func eventDateText(event *repo.Event) string {
+	return event.EventDate.Format("January 02, 2006")
+}
+
 // formActionFor preserves a ?e pin on the POST target so a pinned event
 // stays pinned across the submit (the pin never bypasses server checks).
 func formActionFor(r *stdhttp.Request) string {
@@ -402,13 +421,16 @@ func (s *Server) recordFailure(ctx context.Context, event *repo.Event, session r
 }
 
 // attendanceSubmit handles POST /attendance (app/main.py:121-152 +
-// submit_attendance, app/attendance_service.py:94-166). Check order is
-// Python's for the existing checks: CSRF -> window -> rate limit -> device
-// lock -> identity -> eligibility -> duplicate -> insert (unique race ->
-// duplicate). PIN and event-code verification (§4 items 43-44, new over
-// Python) run between identity and eligibility in follow-up commits.
-// Every response re-sets the public cookie pair except the no-event 409
-// (Python sets cookies only after an event resolves).
+// submit_attendance, app/attendance_service.py:94-166). Pipeline:
+//
+//	 1 CSRF -> 2 window -> 3 rate limit -> 4 device lock -> 5 identity ->
+//	 6 PIN -> 7 event code -> 8 eligibility -> 9 duplicate pre-check ->
+//	10 insert (unique race -> duplicate response)
+//
+// Steps 1-5 and 8-10 are Python's order; 6-7 are the new §4-43/44 checks,
+// placed after identity and before eligibility as the spec requires. Every
+// response re-sets the public cookie pair except the no-event 409 (Python
+// sets cookies only after an event resolves).
 func (s *Server) attendanceSubmit(w stdhttp.ResponseWriter, r *stdhttp.Request) {
 	if s.store == nil {
 		s.internalError(w)
@@ -454,7 +476,7 @@ func (s *Server) attendanceSubmit(w stdhttp.ResponseWriter, r *stdhttp.Request) 
 			w.Header().Set("Retry-After", strconv.Itoa(retryAfter))
 		}
 		s.renderAttendance(w, status, attendancePageData{
-			Event: event, EventDateText: event.EventDate.In(s.locationOrUTC()).Format("January 02, 2006"),
+			Event: event, EventDateText: eventDateText(event),
 			Message: message, Error: true, Locked: locked, CSRF: rawCSRF,
 			FirstName: first, LastName: last, Section: section, Sections: sections,
 			FormAction: formActionFor(r),
@@ -559,7 +581,7 @@ func (s *Server) attendanceSubmit(w stdhttp.ResponseWriter, r *stdhttp.Request) 
 		renderError(stdhttp.StatusBadRequest, msgNotEligible, false, 0)
 		return
 	}
-	// 7. Duplicate pre-check (attendance_service.py:135-142).
+	// 9. Duplicate pre-check (attendance_service.py:135-142).
 	if _, err := s.store.GetAttendance(ctx, event.ID, student.ID); err == nil {
 		s.auditAttendance(ctx, "duplicate_attendance_attempt", "rejected", event.ID, &student.ID, &session.ID, ip, "{}")
 		renderError(stdhttp.StatusBadRequest, msgDuplicate, true, 0)
@@ -569,7 +591,7 @@ func (s *Server) attendanceSubmit(w stdhttp.ResponseWriter, r *stdhttp.Request) 
 		s.internalError(w)
 		return
 	}
-	// 8. Insert (attendance_service.py:144-166): late strictly after
+	// 10. Insert (attendance_service.py:144-166): late strictly after
 	// late_after; a unique-violation race maps to the duplicate response
 	// with no success audit and the session left unused (rollback parity).
 	status := "present"

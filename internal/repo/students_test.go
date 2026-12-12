@@ -74,9 +74,18 @@ func TestStudentCRUDAndSearch(t *testing.T) {
 		t.Fatalf("pin hash = %q", again.AttendancePINHash)
 	}
 
+	// Active students with a blank section are excluded: the public select
+	// uses this list and "" collides with its placeholder option.
+	blank := sampleStudent("2026000009", "Blank", "Section", "BSIT", "")
+	mustStudent(t, s, blank)
 	secs, err := s.DistinctActiveSections(ctx)
 	if err != nil || len(secs) != 2 {
-		t.Fatalf("sections = %v, %v", secs, err)
+		t.Fatalf("sections = %v, %v, want 2 non-blank", secs, err)
+	}
+	for _, sec := range secs {
+		if sec == "" {
+			t.Fatalf("blank section leaked into %v", secs)
+		}
 	}
 	if err := s.DeleteStudent(ctx, id1); err != nil {
 		t.Fatal(err)

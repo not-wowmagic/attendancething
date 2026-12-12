@@ -137,6 +137,13 @@ func TestAttendanceOverrideAllowsExactlyOneMoreAttempt(t *testing.T) {
 	if !after.Used || after.OverrideAllowed || after.StudentID == nil || *after.StudentID != students["Gabriel"] {
 		t.Fatalf("session after override submit = %+v", after)
 	}
+	// Revisit shows THIS student's result (§4-40 keys on student+event, not
+	// session_id: the old Ana row still carries the same session_id).
+	revisit := getPublic(s, "/", cookie, csrfCookie)
+	body := revisit.Body.String()
+	if !strings.Contains(body, "Gabriel M Wong") || strings.Contains(body, "Ana Cruz") {
+		t.Fatalf("revisit after override = %.300q, want Gabriel's result (not the older session row)", body)
+	}
 	// Locked again: the next attempt from the same device is refused.
 	values := url.Values{
 		"first_name": {"Ben"}, "last_name": {"Torres"}, "section": {"1-2"},

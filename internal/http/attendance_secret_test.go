@@ -206,9 +206,9 @@ func TestAttendancePINNeverWrittenToAuditOrFailureRows(t *testing.T) {
 func TestAttendancePINTimingNote(t *testing.T) {
 	s, store := newAuthServer(t)
 	seedPublicFixture(t, store, -30*time.Minute, time.Hour)
-	measure := func(ident map[string]string, pin string) time.Duration {
+	measure := func(ident map[string]string, pin, code string) time.Duration {
 		session, csrf := publicFlow(t, s, nil)
-		values := url.Values{"csrf": {csrf.Value}, "attendance_pin": {pin}, "event_code": {testEventCode}}
+		values := url.Values{"csrf": {csrf.Value}, "attendance_pin": {pin}, "event_code": {code}}
 		for k, v := range ident {
 			values.Set(k, v)
 		}
@@ -217,9 +217,9 @@ func TestAttendancePINTimingNote(t *testing.T) {
 		return time.Since(start)
 	}
 	// Rate limiter allows only 5 failures per 10 minutes: stay under it.
-	notFound := measure(map[string]string{"first_name": "Nobody", "last_name": "Here", "section": "1-1"}, "123456")
-	wrongPIN := measure(gabrielIdent(), "999999")
-	wrongCode := measure(gabrielIdent(), testEventCode)
+	notFound := measure(map[string]string{"first_name": "Nobody", "last_name": "Here", "section": "1-1"}, "123456", testEventCode)
+	wrongPIN := measure(gabrielIdent(), "999999", testEventCode)
+	wrongCode := measure(gabrielIdent(), testGabrielPIN, "000000")
 	t.Logf("timing: not-found=%v wrong-pin(1 argon2)=%v wrong-code(1 argon2)=%v", notFound, wrongPIN, wrongCode)
 	for _, d := range []time.Duration{notFound, wrongPIN, wrongCode} {
 		if d > 500*time.Millisecond {

@@ -225,9 +225,12 @@ func (s *Store) ListActiveStudents(ctx context.Context) ([]Student, error) {
 }
 
 // DistinctActiveSections returns sorted distinct sections of active students.
+// Blank sections are excluded: the public form uses this list for its
+// select, and an empty value would collide with the "Select your section"
+// placeholder option.
 func (s *Store) DistinctActiveSections(ctx context.Context) ([]string, error) {
 	rows, err := s.sqldb.QueryContext(ctx,
-		"SELECT DISTINCT section FROM students WHERE status = 'active' ORDER BY section")
+		"SELECT DISTINCT section FROM students WHERE status = 'active' AND section <> '' ORDER BY section")
 	if err != nil {
 		return nil, fmt.Errorf("distinct sections: %w", err)
 	}
