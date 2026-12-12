@@ -29,24 +29,26 @@ func scanAdminUser(row interface{ Scan(...any) error }) (AdminUser, error) {
 	var active int
 	var createdS string
 	if err := row.Scan(&u.ID, &u.Username, &u.PasswordHash, &u.FullName, &u.Role, &active, &createdS); err != nil {
-		return AdminUser{}, err
+		return AdminUser{}, opErr("scan admin user", err)
 	}
 	u.Active = active != 0
 	var err error
 	if u.CreatedAt, err = db.ParseTime(createdS); err != nil {
-		return AdminUser{}, err
+		return AdminUser{}, opErr("scan admin user", err)
 	}
 	return u, nil
 }
 
-// CreateAdminUser inserts a user (role defaults "viewer", active true).
+// CreateAdminUser inserts a user. Python parity: role defaults "viewer" and
+// active always starts true (the Python column default; no create path sets
+// it false — deactivation goes through UpdateAdminUser).
 func (s *Store) CreateAdminUser(ctx context.Context, u AdminUser) (int64, error) {
 	if u.Role == "" {
 		u.Role = "viewer"
 	}
 	res, err := s.exec(ctx, `INSERT INTO admin_users (username, password_hash, full_name, role, active, created_at)
 		VALUES (?, ?, ?, ?, ?, ?)`,
-		u.Username, u.PasswordHash, u.FullName, u.Role, boolArg(u.Active), timeArg(u.CreatedAt))
+		u.Username, u.PasswordHash, u.FullName, u.Role, boolArg(true), timeArg(u.CreatedAt))
 	if err != nil {
 		return 0, wrap("create admin user", err)
 	}
@@ -59,13 +61,13 @@ func (s *Store) CreateAdminUser(ctx context.Context, u AdminUser) (int64, error)
 
 // GetAdminUserByID returns sql.ErrNoRows when absent.
 func (s *Store) GetAdminUserByID(ctx context.Context, id int64) (AdminUser, error) {
-	row := s.DB.QueryRowContext(ctx, "SELECT "+adminUserCols+" FROM admin_users WHERE id = ?", id)
+	row := s.sqldb.QueryRowContext(ctx, "SELECT "+adminUserCols+" FROM admin_users WHERE id = ?", id)
 	return scanAdminUser(row)
 }
 
 // GetAdminUserByUsername mirrors the login lookup.
 func (s *Store) GetAdminUserByUsername(ctx context.Context, username string) (AdminUser, error) {
-	row := s.DB.QueryRowContext(ctx, "SELECT "+adminUserCols+" FROM admin_users WHERE username = ?", username)
+	row := s.sqldb.QueryRowContext(ctx, "SELECT "+adminUserCols+" FROM admin_users WHERE username = ?", username)
 	return scanAdminUser(row)
 }
 
@@ -105,7 +107,7 @@ func (s *Store) SetAdminUserPasswordHash(ctx context.Context, id int64, hash str
 
 // ListAdminUsers mirrors GET /admin/users ordering (username).
 func (s *Store) ListAdminUsers(ctx context.Context) ([]AdminUser, error) {
-	rows, err := s.DB.QueryContext(ctx, "SELECT "+adminUserCols+" FROM admin_users ORDER BY username")
+	rows, err := s.sqldb.QueryContext(ctx, "SELECT "+adminUserCols+" FROM admin_users ORDER BY username")
 	if err != nil {
 		return nil, fmt.Errorf("list admin users: %w", err)
 	}
@@ -140,14 +142,14 @@ func scanLoginSession(row interface{ Scan(...any) error }) (LoginSession, error)
 	var ls LoginSession
 	var expS, createdS string
 	if err := row.Scan(&ls.ID, &ls.TokenHash, &ls.CSRFTokenHash, &ls.AdminUserID, &expS, &createdS); err != nil {
-		return LoginSession{}, err
+		return LoginSession{}, opErr("scan login session", err)
 	}
 	var err error
 	if ls.ExpiresAt, err = db.ParseTime(expS); err != nil {
-		return LoginSession{}, err
+		return LoginSession{}, opErr("scan login session", err)
 	}
 	if ls.CreatedAt, err = db.ParseTime(createdS); err != nil {
-		return LoginSession{}, err
+		return LoginSession{}, opErr("scan login session", err)
 	}
 	return ls, nil
 }
@@ -171,7 +173,7 @@ func (s *Store) CreateLoginSession(ctx context.Context, ls LoginSession) (int64,
 // GetLoginSessionByTokenHash mirrors get_admin_session: unexpired only
 // (expires_at > now), with `now` injected for tests.
 func (s *Store) GetLoginSessionByTokenHash(ctx context.Context, tokenHash string, now time.Time) (LoginSession, error) {
-	row := s.DB.QueryRowContext(ctx, "SELECT "+loginSessionCols+
+	row := s.sqldb.QueryRowContext(ctx, "SELECT "+loginSessionCols+
 		" FROM login_sessions WHERE token_hash = ? AND expires_at > ?",
 		tokenHash, db.FormatTime(now))
 	return scanLoginSession(row)
@@ -227,11 +229,11 @@ func scanAudit(row interface{ Scan(...any) error }) (AuditLog, error) {
 	var adminID, studentID, eventID, sessionID sql.NullInt64
 	if err := row.Scan(&a.ID, &tsS, &adminID, &studentID, &eventID, &sessionID,
 		&a.IPAddress, &a.Action, &a.Result, &a.MetadataJSON); err != nil {
-		return AuditLog{}, err
+		return AuditLog{}, opErr("scan audit log", err)
 	}
 	var err error
 	if a.Timestamp, err = db.ParseTime(tsS); err != nil {
-		return AuditLog{}, err
+		return AuditLog{}, opErr("scan audit log", err)
 	}
 	if adminID.Valid {
 		v := adminID.Int64
@@ -282,7 +284,8 @@ type AuditFilter struct {
 }
 
 // ListAudit returns rows newest-first (Python /admin/audit order) with
-// optional exact-match filters and limit/offset pagination.
+// optional exact-match filters and limit/offset pagination. limit<=0 means
+// unlimited (offset still applies via LIMIT -1).
 func (s *Store) ListAudit(ctx context.Context, f AuditFilter, limit, offset int) ([]AuditLog, error) {
 	var conds []string
 	args := []any{}
@@ -311,15 +314,20 @@ func (s *Store) ListAudit(ctx context.Context, f AuditFilter, limit, offset int)
 		query += " WHERE " + strings.Join(conds, " AND ")
 	}
 	query += " ORDER BY timestamp DESC, id DESC"
-	if limit > 0 {
+	switch {
+	case limit > 0:
 		query += " LIMIT ?"
 		args = append(args, limit)
 		if offset > 0 {
 			query += " OFFSET ?"
 			args = append(args, offset)
 		}
+	case offset > 0:
+		// SQLite: LIMIT -1 means unlimited, required for OFFSET alone.
+		query += " LIMIT -1 OFFSET ?"
+		args = append(args, offset)
 	}
-	rows, err := s.DB.QueryContext(ctx, query, args...)
+	rows, err := s.sqldb.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, fmt.Errorf("list audit: %w", err)
 	}
@@ -354,11 +362,11 @@ func scanBackup(row interface{ Scan(...any) error }) (BackupRecord, error) {
 	var createdS string
 	var createdBy sql.NullInt64
 	if err := row.Scan(&b.ID, &b.Filename, &createdS, &createdBy, &b.Reason); err != nil {
-		return BackupRecord{}, err
+		return BackupRecord{}, opErr("scan backup record", err)
 	}
 	var err error
 	if b.CreatedAt, err = db.ParseTime(createdS); err != nil {
-		return BackupRecord{}, err
+		return BackupRecord{}, opErr("scan backup record", err)
 	}
 	if createdBy.Valid {
 		v := createdBy.Int64
@@ -393,7 +401,7 @@ func (s *Store) ListBackupRecords(ctx context.Context, limit int) ([]BackupRecor
 		query += " LIMIT ?"
 		args = append(args, limit)
 	}
-	rows, err := s.DB.QueryContext(ctx, query, args...)
+	rows, err := s.sqldb.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, fmt.Errorf("list backup records: %w", err)
 	}

@@ -24,11 +24,11 @@ var ErrNotFound = errors.New("not found")
 
 // Store wraps the database handle for all repos.
 type Store struct {
-	DB *sql.DB
+	sqldb *sql.DB
 }
 
 // New builds a Store.
-func New(sqldb *sql.DB) *Store { return &Store{DB: sqldb} }
+func New(sqldb *sql.DB) *Store { return &Store{sqldb: sqldb} }
 
 // wrap maps SQLite constraint errors to ErrUniqueViolation.
 func wrap(op string, err error) error {
@@ -36,7 +36,16 @@ func wrap(op string, err error) error {
 		return nil
 	}
 	if strings.Contains(err.Error(), "UNIQUE constraint failed") {
-		return fmt.Errorf("%w: %s: %v", ErrUniqueViolation, op, err)
+		return fmt.Errorf("%w: %s: %w", ErrUniqueViolation, op, err)
+	}
+	return fmt.Errorf("%s: %w", op, err)
+}
+
+// opErr wraps err with the operation name, preserving sql.ErrNoRows
+// pass-through for single-row lookups (see §9 default 25).
+func opErr(op string, err error) error {
+	if err == nil || errors.Is(err, sql.ErrNoRows) {
+		return err
 	}
 	return fmt.Errorf("%s: %w", op, err)
 }
@@ -46,7 +55,7 @@ func (s *Store) exec(ctx context.Context, query string, args ...any) (sql.Result
 	var res sql.Result
 	err := db.WithRetry(ctx, db.RetryConfig{}, func() error {
 		var e error
-		res, e = s.DB.ExecContext(ctx, query, args...)
+		res, e = s.sqldb.ExecContext(ctx, query, args...)
 		return e
 	})
 	return res, err
@@ -64,13 +73,6 @@ func timePtrArg(t *time.Time) any {
 		return nil
 	}
 	return db.FormatTime(*t)
-}
-
-func parseTimeField(s sql.NullString) (time.Time, error) {
-	if !s.Valid || s.String == "" {
-		return time.Time{}, nil
-	}
-	return db.ParseTime(s.String)
 }
 
 func parseTimePtrField(s sql.NullString) (*time.Time, error) {
@@ -92,5 +94,9 @@ func boolArg(b bool) int {
 }
 
 func rowsAffected(res sql.Result) (int64, error) {
-	return res.RowsAffected()
+	n, err := res.RowsAffected()
+	if err != nil {
+		return 0, fmt.Errorf("rows affected: %w", err)
+	}
+	return n, nil
 }

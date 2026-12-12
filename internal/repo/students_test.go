@@ -43,6 +43,15 @@ func TestStudentCRUDAndSearch(t *testing.T) {
 			t.Errorf("search %q = %d rows, want %d", term, len(rows), want)
 		}
 	}
+	// Python strips q (main.py:313): padded term matches, whitespace-only = all.
+	padded, err := s.SearchStudents(ctx, "  gab  ", 0)
+	if err != nil || len(padded) != 1 {
+		t.Fatalf("padded search = %d rows, %v, want 1", len(padded), err)
+	}
+	wsOnly, err := s.SearchStudents(ctx, "   ", 0)
+	if err != nil || len(wsOnly) != 2 {
+		t.Fatalf("whitespace-only search = %d rows, %v, want 2 (unfiltered)", len(wsOnly), err)
+	}
 	// Empty term: all, ordered last_name/first_name (Cruz before Wong).
 	all, err := s.SearchStudents(ctx, "", 0)
 	if err != nil || len(all) != 2 || all[0].LastName != "Cruz" {

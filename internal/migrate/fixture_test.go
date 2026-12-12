@@ -106,10 +106,10 @@ func TestPythonFixtureInPlaceCompat(t *testing.T) {
 	if counts["students"] == 0 || counts["admin_users"] == 0 {
 		t.Fatalf("fixture unexpectedly empty: %v", counts)
 	}
-	if err := migrate.Apply(sqldb); err != nil {
+	if err := migrate.Apply(testCtx, sqldb); err != nil {
 		t.Fatal(err)
 	}
-	v, found, err := migrate.Version(sqldb)
+	v, found, err := migrate.Version(testCtx, sqldb)
 	if err != nil || !found || v != 1 {
 		t.Fatalf("Version = %d found=%v err=%v, want 1,true,nil", v, found, err)
 	}
@@ -168,7 +168,7 @@ func TestSchemaEquivalence(t *testing.T) {
 	}
 
 	goDB, _ := openTemp(t)
-	if err := migrate.Apply(goDB); err != nil {
+	if err := migrate.Apply(testCtx, goDB); err != nil {
 		t.Fatal(err)
 	}
 	goSchema := readSchema(t, goDB)

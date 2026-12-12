@@ -1,6 +1,7 @@
 package migrate_test
 
 import (
+	"context"
 	"database/sql"
 	"errors"
 	"os"
@@ -10,6 +11,8 @@ import (
 	"attendancething/internal/db"
 	"attendancething/internal/migrate"
 )
+
+var testCtx = context.Background()
 
 func openTemp(t *testing.T) (*sql.DB, string) {
 	t.Helper()
@@ -33,13 +36,13 @@ func tableCount(t *testing.T, sqldb *sql.DB) int {
 
 func TestFreshDBAppliesV1(t *testing.T) {
 	sqldb, _ := openTemp(t)
-	if _, found, err := migrate.Version(sqldb); err != nil || found {
+	if _, found, err := migrate.Version(testCtx, sqldb); err != nil || found {
 		t.Fatalf("pre Version = found:%v err:%v, want not found", found, err)
 	}
-	if err := migrate.Apply(sqldb); err != nil {
+	if err := migrate.Apply(testCtx, sqldb); err != nil {
 		t.Fatal(err)
 	}
-	v, found, err := migrate.Version(sqldb)
+	v, found, err := migrate.Version(testCtx, sqldb)
 	if err != nil || !found || v != 1 {
 		t.Fatalf("Version = %d found=%v err=%v, want 1,true,nil", v, found, err)
 	}
@@ -48,7 +51,7 @@ func TestFreshDBAppliesV1(t *testing.T) {
 		t.Fatalf("tables = %d, want 12", got)
 	}
 	// Idempotent: second Apply is a no-op.
-	if err := migrate.Apply(sqldb); err != nil {
+	if err := migrate.Apply(testCtx, sqldb); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -74,10 +77,10 @@ func pythonBaselineDB(t *testing.T) (*sql.DB, string) {
 
 func TestPythonDBStampedWithoutRerun(t *testing.T) {
 	sqldb, _ := pythonBaselineDB(t)
-	if err := migrate.Apply(sqldb); err != nil {
+	if err := migrate.Apply(testCtx, sqldb); err != nil {
 		t.Fatal(err)
 	}
-	v, found, err := migrate.Version(sqldb)
+	v, found, err := migrate.Version(testCtx, sqldb)
 	if err != nil || !found || v != 1 {
 		t.Fatalf("Version = %d found=%v err=%v, want 1,true,nil", v, found, err)
 	}
@@ -87,15 +90,35 @@ func TestPythonDBStampedWithoutRerun(t *testing.T) {
 	}
 }
 
+func TestPythonDBStampThenApplyLater(t *testing.T) {
+	sqldb, _ := pythonBaselineDB(t)
+	migs, err := migrate.DefaultMigrations()
+	if err != nil {
+		t.Fatal(err)
+	}
+	v2 := migrate.Migration{Version: 2, Name: "extra", SQL: "CREATE TABLE extra (id INTEGER PRIMARY KEY);"}
+	if err := migrate.ApplyMigrations(testCtx, sqldb, append(migs, v2)); err != nil {
+		t.Fatal(err)
+	}
+	v, found, err := migrate.Version(testCtx, sqldb)
+	if err != nil || !found || v != 2 {
+		t.Fatalf("Version = %d found=%v err=%v, want 2,true,nil (stamp v1 then apply v2)", v, found, err)
+	}
+	var n int
+	if err := sqldb.QueryRow("SELECT COUNT(*) FROM students").Scan(&n); err != nil || n != 1 {
+		t.Fatalf("students = %d err=%v, want seeded row preserved", n, err)
+	}
+}
+
 func TestNewerVersionRefused(t *testing.T) {
 	sqldb, _ := pythonBaselineDB(t)
-	if err := migrate.Apply(sqldb); err != nil {
+	if err := migrate.Apply(testCtx, sqldb); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := sqldb.Exec("INSERT INTO schema_version (version, name, applied_at) VALUES (99, 'future', '2026-01-01 00:00:00')"); err != nil {
 		t.Fatal(err)
 	}
-	err := migrate.Apply(sqldb)
+	err := migrate.Apply(testCtx, sqldb)
 	if !errors.Is(err, migrate.ErrNewerVersion) {
 		t.Fatalf("err = %v, want ErrNewerVersion", err)
 	}
@@ -111,7 +134,7 @@ func TestCorruptFileCleanError(t *testing.T) {
 		return // clean error at open: acceptable, no panic, no writes
 	}
 	defer sqldb.Close()
-	if err := migrate.Apply(sqldb); err == nil {
+	if err := migrate.Apply(testCtx, sqldb); err == nil {
 		t.Fatal("want clean error for corrupt file, got nil")
 	}
 }
@@ -124,12 +147,12 @@ func TestFailingMigrationRollsBack(t *testing.T) {
 	}
 	bad := migrate.Migration{Version: 2, Name: "bad", SQL: "CREATE TABLE ghost (id INTEGER); THIS IS NOT SQL;"}
 	testMigs := []migrate.Migration{migs[0], bad}
-	err = migrate.ApplyMigrations(sqldb, testMigs)
+	err = migrate.ApplyMigrations(testCtx, sqldb, testMigs)
 	if err == nil {
 		t.Fatal("want error from failing v2")
 	}
 	// v1 applied and recorded; v2 fully rolled back (no ghost table, no v2 row).
-	v, found, err := migrate.Version(sqldb)
+	v, found, err := migrate.Version(testCtx, sqldb)
 	if err != nil || !found || v != 1 {
 		t.Fatalf("Version = %d found=%v err=%v, want 1,true,nil", v, found, err)
 	}
@@ -148,14 +171,14 @@ func TestPendingBeforeAndAfterApply(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	pending, err := migrate.Pending(sqldb, migs)
+	pending, err := migrate.Pending(testCtx, sqldb, migs)
 	if err != nil || len(pending) != 1 {
 		t.Fatalf("pending before = %v, %v, want 1", pending, err)
 	}
-	if err := migrate.Apply(sqldb); err != nil {
+	if err := migrate.Apply(testCtx, sqldb); err != nil {
 		t.Fatal(err)
 	}
-	pending, err = migrate.Pending(sqldb, migs)
+	pending, err = migrate.Pending(testCtx, sqldb, migs)
 	if err != nil || len(pending) != 0 {
 		t.Fatalf("pending after = %v, %v, want 0", pending, err)
 	}
@@ -163,15 +186,15 @@ func TestPendingBeforeAndAfterApply(t *testing.T) {
 
 func TestApplyMigrationsValidation(t *testing.T) {
 	sqldb, _ := openTemp(t)
-	if err := migrate.ApplyMigrations(sqldb, nil); err == nil {
+	if err := migrate.ApplyMigrations(testCtx, sqldb, nil); err == nil {
 		t.Fatal("empty migration list should error")
 	}
 	bad := []migrate.Migration{{Version: 2, Name: "skip", SQL: "SELECT 1"}}
-	if err := migrate.ApplyMigrations(sqldb, bad); err == nil {
+	if err := migrate.ApplyMigrations(testCtx, sqldb, bad); err == nil {
 		t.Fatal("non-contiguous versions should error")
 	}
 	noName := []migrate.Migration{{Version: 1, Name: "", SQL: "SELECT 1"}}
-	if err := migrate.ApplyMigrations(sqldb, noName); err == nil {
+	if err := migrate.ApplyMigrations(testCtx, sqldb, noName); err == nil {
 		t.Fatal("empty migration name should error")
 	}
 }
@@ -182,14 +205,14 @@ func TestApplySecondGoodMigration(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := migrate.ApplyMigrations(sqldb, migs); err != nil {
+	if err := migrate.ApplyMigrations(testCtx, sqldb, migs); err != nil {
 		t.Fatal(err)
 	}
 	v2 := migrate.Migration{Version: 2, Name: "extra", SQL: "CREATE TABLE extra (id INTEGER PRIMARY KEY);"}
-	if err := migrate.ApplyMigrations(sqldb, append(migs, v2)); err != nil {
+	if err := migrate.ApplyMigrations(testCtx, sqldb, append(migs, v2)); err != nil {
 		t.Fatal(err)
 	}
-	v, found, err := migrate.Version(sqldb)
+	v, found, err := migrate.Version(testCtx, sqldb)
 	if err != nil || !found || v != 2 {
 		t.Fatalf("Version = %d found=%v err=%v, want 2,true,nil", v, found, err)
 	}
@@ -200,7 +223,7 @@ func TestEmptySchemaVersionTableIsNotFound(t *testing.T) {
 	if _, err := sqldb.Exec("CREATE TABLE schema_version (version INTEGER PRIMARY KEY, name TEXT NOT NULL, applied_at TEXT NOT NULL)"); err != nil {
 		t.Fatal(err)
 	}
-	if _, found, err := migrate.Version(sqldb); err != nil || found {
+	if _, found, err := migrate.Version(testCtx, sqldb); err != nil || found {
 		t.Fatalf("empty schema_version: found=%v err=%v, want false,nil", found, err)
 	}
 }
@@ -210,7 +233,7 @@ func TestPartialBaselineRefused(t *testing.T) {
 	if _, err := sqldb.Exec("CREATE TABLE students (id INTEGER PRIMARY KEY)"); err != nil {
 		t.Fatal(err)
 	}
-	if err := migrate.Apply(sqldb); err == nil {
+	if err := migrate.Apply(testCtx, sqldb); err == nil {
 		t.Fatal("want refusal for partial schema")
 	}
 }

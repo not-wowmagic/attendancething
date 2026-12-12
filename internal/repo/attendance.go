@@ -34,24 +34,24 @@ func scanAttendance(row interface{ Scan(...any) error }) (Attendance, error) {
 	var sessionID sql.NullInt64
 	if err := row.Scan(&a.ID, &a.EventID, &a.StudentID, &inS, &outS, &a.Status,
 		&a.Method, &sessionID, &a.ManualReason, &createdS, &updatedS); err != nil {
-		return Attendance{}, err
+		return Attendance{}, opErr("scan attendance", err)
 	}
 	var err error
 	if a.TimeIn, err = db.ParseTime(inS); err != nil {
-		return Attendance{}, err
+		return Attendance{}, opErr("scan attendance", err)
 	}
 	if a.TimeOut, err = parseTimePtrField(outS); err != nil {
-		return Attendance{}, err
+		return Attendance{}, opErr("scan attendance", err)
 	}
 	if sessionID.Valid {
 		v := sessionID.Int64
 		a.SessionID = &v
 	}
 	if a.CreatedAt, err = db.ParseTime(createdS); err != nil {
-		return Attendance{}, err
+		return Attendance{}, opErr("scan attendance", err)
 	}
 	if a.UpdatedAt, err = db.ParseTime(updatedS); err != nil {
-		return Attendance{}, err
+		return Attendance{}, opErr("scan attendance", err)
 	}
 	return a, nil
 }
@@ -80,14 +80,14 @@ func (s *Store) CreateAttendance(ctx context.Context, a Attendance) (int64, erro
 
 // GetAttendance returns the row for (event, student); sql.ErrNoRows absent.
 func (s *Store) GetAttendance(ctx context.Context, eventID, studentID int64) (Attendance, error) {
-	row := s.DB.QueryRowContext(ctx, "SELECT "+attendanceCols+
+	row := s.sqldb.QueryRowContext(ctx, "SELECT "+attendanceCols+
 		" FROM attendance WHERE event_id = ? AND student_id = ?", eventID, studentID)
 	return scanAttendance(row)
 }
 
 // GetAttendanceBySession returns the row recorded via a device session.
 func (s *Store) GetAttendanceBySession(ctx context.Context, sessionID int64) (Attendance, error) {
-	row := s.DB.QueryRowContext(ctx, "SELECT "+attendanceCols+
+	row := s.sqldb.QueryRowContext(ctx, "SELECT "+attendanceCols+
 		" FROM attendance WHERE session_id = ?", sessionID)
 	return scanAttendance(row)
 }
@@ -97,7 +97,7 @@ func (s *Store) ListRecentAttendance(ctx context.Context, eventID int64, limit i
 	if limit <= 0 {
 		limit = 10
 	}
-	rows, err := s.DB.QueryContext(ctx, "SELECT "+attendanceCols+
+	rows, err := s.sqldb.QueryContext(ctx, "SELECT "+attendanceCols+
 		" FROM attendance WHERE event_id = ? ORDER BY time_in DESC LIMIT ?", eventID, limit)
 	if err != nil {
 		return nil, fmt.Errorf("list recent attendance: %w", err)
@@ -134,7 +134,7 @@ func (s *Store) UpdateAttendanceManual(ctx context.Context, id int64, status, re
 // CountAttendanceByStatus counts rows for (event, status) — dashboard counts.
 func (s *Store) CountAttendanceByStatus(ctx context.Context, eventID int64, status string) (int, error) {
 	var n int
-	err := s.DB.QueryRowContext(ctx,
+	err := s.sqldb.QueryRowContext(ctx,
 		"SELECT COUNT(*) FROM attendance WHERE event_id = ? AND status = ?", eventID, status).Scan(&n)
 	if err != nil {
 		return 0, fmt.Errorf("count attendance: %w", err)
@@ -171,7 +171,7 @@ func scanSession(row interface{ Scan(...any) error }) (AttendanceSession, error)
 	if err := row.Scan(&sess.ID, &sess.EventID, &sess.SessionTokenHash, &sess.CSRFTokenHash,
 		&studentID, &sess.IPAddress, &sess.UserAgentHash, &firstS, &submittedS,
 		&used, &override); err != nil {
-		return AttendanceSession{}, err
+		return AttendanceSession{}, opErr("scan attendance session", err)
 	}
 	var err error
 	if studentID.Valid {
@@ -179,10 +179,10 @@ func scanSession(row interface{ Scan(...any) error }) (AttendanceSession, error)
 		sess.StudentID = &v
 	}
 	if sess.FirstSeen, err = db.ParseTime(firstS); err != nil {
-		return AttendanceSession{}, err
+		return AttendanceSession{}, opErr("scan attendance session", err)
 	}
 	if sess.SubmittedAt, err = parseTimePtrField(submittedS); err != nil {
-		return AttendanceSession{}, err
+		return AttendanceSession{}, opErr("scan attendance session", err)
 	}
 	sess.Used = used != 0
 	sess.OverrideAllowed = override != 0
@@ -209,14 +209,14 @@ func (s *Store) CreateSession(ctx context.Context, sess AttendanceSession) (int6
 
 // GetSessionByTokenHash mirrors get_or_create_public_session lookup.
 func (s *Store) GetSessionByTokenHash(ctx context.Context, eventID int64, hash string) (AttendanceSession, error) {
-	row := s.DB.QueryRowContext(ctx, "SELECT "+sessionCols+
+	row := s.sqldb.QueryRowContext(ctx, "SELECT "+sessionCols+
 		" FROM attendance_sessions WHERE event_id = ? AND session_token_hash = ?", eventID, hash)
 	return scanSession(row)
 }
 
 // GetSessionByID returns sql.ErrNoRows when absent.
 func (s *Store) GetSessionByID(ctx context.Context, id int64) (AttendanceSession, error) {
-	row := s.DB.QueryRowContext(ctx, "SELECT "+sessionCols+" FROM attendance_sessions WHERE id = ?", id)
+	row := s.sqldb.QueryRowContext(ctx, "SELECT "+sessionCols+" FROM attendance_sessions WHERE id = ?", id)
 	return scanSession(row)
 }
 
@@ -260,7 +260,7 @@ func (s *Store) ListUsedSessions(ctx context.Context, limit int) ([]AttendanceSe
 	if limit <= 0 {
 		limit = 200
 	}
-	rows, err := s.DB.QueryContext(ctx, "SELECT "+sessionCols+
+	rows, err := s.sqldb.QueryContext(ctx, "SELECT "+sessionCols+
 		" FROM attendance_sessions WHERE used = 1 ORDER BY submitted_at DESC LIMIT ?", limit)
 	if err != nil {
 		return nil, fmt.Errorf("list used sessions: %w", err)
@@ -304,7 +304,7 @@ func (s *Store) RecordFailedAttempt(ctx context.Context, fa FailedAttempt) error
 // event match, attempted_at >= since, and (identity OR session OR IP match).
 func (s *Store) CountFailedAttempts(ctx context.Context, eventID int64, identity, sessionHash, ip string, since time.Time) (int, error) {
 	var n int
-	err := s.DB.QueryRowContext(ctx, `SELECT COUNT(*) FROM failed_attempts
+	err := s.sqldb.QueryRowContext(ctx, `SELECT COUNT(*) FROM failed_attempts
 		WHERE event_id = ? AND attempted_at >= ?
 		AND (student_number = ? OR session_hash = ? OR ip_address = ?)`,
 		eventID, db.FormatTime(since), identity, sessionHash, ip).Scan(&n)

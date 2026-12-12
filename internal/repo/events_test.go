@@ -164,4 +164,24 @@ func TestParticipantsAndCodes(t *testing.T) {
 	if err := s.DisableEventCode(ctx, codeID); err != nil {
 		t.Fatal(err)
 	}
+	// Zero-value Enabled create reads back enabled (Python default=True).
+	zeroID, err := s.CreateEventCode(ctx, repo.EventCode{
+		EventID: evID, CodeHash: "zero", ValidFrom: testNow, ValidUntil: testNow.Add(time.Hour),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	allCodes, _ := s.ListEventCodes(ctx, evID)
+	found := false
+	for _, c := range allCodes {
+		if c.ID == zeroID {
+			found = true
+			if !c.Enabled {
+				t.Fatal("zero-value event code stored disabled, want enabled")
+			}
+		}
+	}
+	if !found {
+		t.Fatal("zero-value code not listed")
+	}
 }

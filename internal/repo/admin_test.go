@@ -102,6 +102,23 @@ func TestAdminUsersLoginSessionsAuditBackups(t *testing.T) {
 		t.Fatalf("audit byStudent = %v, want empty", byStudent)
 	}
 
+	// Offset-only pagination (limit<=0 = unlimited, offset still applies).
+	offOnly, err := s.ListAudit(ctx, repo.AuditFilter{}, 0, 2)
+	if err != nil || len(offOnly) != 1 || offOnly[0].Action != "a1" {
+		t.Fatalf("offset-only = %+v, %v, want [a1]", offOnly, err)
+	}
+	// Zero-value Active create reads back active (Python default=True).
+	zeroID, err := s.CreateAdminUser(ctx, repo.AdminUser{
+		Username: "zero", PasswordHash: "h", FullName: "Zero", CreatedAt: testNow,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	zeroUser, err := s.GetAdminUserByID(ctx, zeroID)
+	if err != nil || !zeroUser.Active || zeroUser.Role != "viewer" {
+		t.Fatalf("zero-value admin = %+v, %v, want Active=true Role=viewer", zeroUser, err)
+	}
+
 	// Backups.
 	if _, err := s.CreateBackupRecord(ctx, repo.BackupRecord{
 		Filename: "backups/2026-01-01/000000.db", CreatedBy: &adminID, CreatedAt: testNow,

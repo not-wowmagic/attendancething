@@ -42,7 +42,7 @@ func scanEvent(row interface{ Scan(...any) error }) (Event, error) {
 	if err := row.Scan(&ev.ID, &ev.Name, &ev.Description, &ev.Venue, &dateStr,
 		&openS, &startS, &lateS, &closeS, &coOpen, &coClose, &ev.Status, &createdBy,
 		&createdS, &updatedS); err != nil {
-		return Event{}, err
+		return Event{}, opErr("scan event", err)
 	}
 	var err error
 	if dateStr.Valid && dateStr.String != "" {
@@ -56,36 +56,36 @@ func scanEvent(row interface{ Scan(...any) error }) (Event, error) {
 			ev.EventDate, err = db.ParseDate(s)
 		}
 		if err != nil {
-			return Event{}, err
+			return Event{}, opErr("scan event", err)
 		}
 	}
 	if ev.AttendanceOpen, err = db.ParseTime(openS); err != nil {
-		return Event{}, err
+		return Event{}, opErr("scan event", err)
 	}
 	if ev.EventStart, err = db.ParseTime(startS); err != nil {
-		return Event{}, err
+		return Event{}, opErr("scan event", err)
 	}
 	if ev.LateAfter, err = db.ParseTime(lateS); err != nil {
-		return Event{}, err
+		return Event{}, opErr("scan event", err)
 	}
 	if ev.AttendanceClose, err = db.ParseTime(closeS); err != nil {
-		return Event{}, err
+		return Event{}, opErr("scan event", err)
 	}
 	if ev.CheckoutOpen, err = parseTimePtrField(coOpen); err != nil {
-		return Event{}, err
+		return Event{}, opErr("scan event", err)
 	}
 	if ev.CheckoutClose, err = parseTimePtrField(coClose); err != nil {
-		return Event{}, err
+		return Event{}, opErr("scan event", err)
 	}
 	if createdBy.Valid {
 		v := createdBy.Int64
 		ev.CreatedBy = &v
 	}
 	if ev.CreatedAt, err = db.ParseTime(createdS); err != nil {
-		return Event{}, err
+		return Event{}, opErr("scan event", err)
 	}
 	if ev.UpdatedAt, err = db.ParseTime(updatedS); err != nil {
-		return Event{}, err
+		return Event{}, opErr("scan event", err)
 	}
 	return ev, nil
 }
@@ -123,11 +123,12 @@ func (s *Store) CreateEvent(ctx context.Context, ev Event) (int64, error) {
 
 // GetEventByID returns sql.ErrNoRows when absent.
 func (s *Store) GetEventByID(ctx context.Context, id int64) (Event, error) {
-	row := s.DB.QueryRowContext(ctx, "SELECT "+eventCols+" FROM events WHERE id = ?", id)
+	row := s.sqldb.QueryRowContext(ctx, "SELECT "+eventCols+" FROM events WHERE id = ?", id)
 	return scanEvent(row)
 }
 
-// UpdateEvent writes all mutable fields. ErrNotFound when no row matches.
+// UpdateEvent writes all mutable fields and always bumps updated_at to now
+// (Python onupdate=utcnow). ErrNotFound when no row matches.
 func (s *Store) UpdateEvent(ctx context.Context, ev Event) error {
 	res, err := s.exec(ctx, `UPDATE events SET name=?, description=?, venue=?, event_date=?,
 		attendance_open=?, event_start=?, late_after=?, attendance_close=?, checkout_open=?,
@@ -136,7 +137,7 @@ func (s *Store) UpdateEvent(ctx context.Context, ev Event) error {
 		db.FormatTime(ev.AttendanceOpen), db.FormatTime(ev.EventStart),
 		db.FormatTime(ev.LateAfter), db.FormatTime(ev.AttendanceClose),
 		timePtrArg(ev.CheckoutOpen), timePtrArg(ev.CheckoutClose),
-		ev.Status, idPtrArg(ev.CreatedBy), timeArg(ev.UpdatedAt), ev.ID)
+		ev.Status, idPtrArg(ev.CreatedBy), timeArg(time.Time{}), ev.ID)
 	if err != nil {
 		return wrap("update event", err)
 	}
@@ -168,7 +169,7 @@ func (s *Store) DeleteEvent(ctx context.Context, id int64) error {
 
 // ListEvents mirrors GET /admin/events ordering (event_date DESC).
 func (s *Store) ListEvents(ctx context.Context) ([]Event, error) {
-	rows, err := s.DB.QueryContext(ctx, "SELECT "+eventCols+" FROM events ORDER BY event_date DESC, id DESC")
+	rows, err := s.sqldb.QueryContext(ctx, "SELECT "+eventCols+" FROM events ORDER BY event_date DESC, id DESC")
 	if err != nil {
 		return nil, fmt.Errorf("list events: %w", err)
 	}
@@ -188,7 +189,7 @@ func (s *Store) ListEvents(ctx context.Context) ([]Event, error) {
 // latest attendance_open first. dateText is YYYY-MM-DD (local date).
 // Returns sql.ErrNoRows when none.
 func (s *Store) CurrentEvent(ctx context.Context, dateText string) (Event, error) {
-	row := s.DB.QueryRowContext(ctx, `SELECT `+eventCols+` FROM events
+	row := s.sqldb.QueryRowContext(ctx, `SELECT `+eventCols+` FROM events
 		WHERE status = 'active' AND event_date = ? ORDER BY attendance_open DESC LIMIT 1`, dateText)
 	return scanEvent(row)
 }
@@ -208,7 +209,7 @@ func (s *Store) AddParticipant(ctx context.Context, eventID, studentID int64) er
 // IsParticipant reports whether the pair exists.
 func (s *Store) IsParticipant(ctx context.Context, eventID, studentID int64) (bool, error) {
 	var n int
-	err := s.DB.QueryRowContext(ctx,
+	err := s.sqldb.QueryRowContext(ctx,
 		"SELECT COUNT(*) FROM event_participants WHERE event_id = ? AND student_id = ?",
 		eventID, studentID).Scan(&n)
 	if err != nil {
@@ -219,7 +220,7 @@ func (s *Store) IsParticipant(ctx context.Context, eventID, studentID int64) (bo
 
 // ListParticipantIDs returns student ids enrolled in the event, by id.
 func (s *Store) ListParticipantIDs(ctx context.Context, eventID int64) ([]int64, error) {
-	rows, err := s.DB.QueryContext(ctx,
+	rows, err := s.sqldb.QueryContext(ctx,
 		"SELECT student_id FROM event_participants WHERE event_id = ? ORDER BY student_id", eventID)
 	if err != nil {
 		return nil, fmt.Errorf("list participants: %w", err)
@@ -284,24 +285,26 @@ func scanEventCode(row interface{ Scan(...any) error }) (EventCode, error) {
 	var fromS, untilS string
 	var enabled int
 	if err := row.Scan(&c.ID, &c.EventID, &c.CodeHash, &fromS, &untilS, &enabled); err != nil {
-		return EventCode{}, err
+		return EventCode{}, opErr("scan event code", err)
 	}
 	var err error
 	if c.ValidFrom, err = db.ParseTime(fromS); err != nil {
-		return EventCode{}, err
+		return EventCode{}, opErr("scan event code", err)
 	}
 	if c.ValidUntil, err = db.ParseTime(untilS); err != nil {
-		return EventCode{}, err
+		return EventCode{}, opErr("scan event code", err)
 	}
 	c.Enabled = enabled != 0
 	return c, nil
 }
 
-// CreateEventCode inserts a code row (enabled defaults true).
+// CreateEventCode inserts a code row. Python parity: enabled always starts
+// true (the Python column default; create/rotate routes omit it) — disable
+// afterwards via DisableEventCode(s).
 func (s *Store) CreateEventCode(ctx context.Context, c EventCode) (int64, error) {
 	res, err := s.exec(ctx, `INSERT INTO event_codes (event_id, code_hash, valid_from, valid_until, enabled)
 		VALUES (?, ?, ?, ?, ?)`,
-		c.EventID, c.CodeHash, db.FormatTime(c.ValidFrom), db.FormatTime(c.ValidUntil), boolArg(c.Enabled))
+		c.EventID, c.CodeHash, db.FormatTime(c.ValidFrom), db.FormatTime(c.ValidUntil), boolArg(true))
 	if err != nil {
 		return 0, wrap("create event code", err)
 	}
@@ -314,7 +317,7 @@ func (s *Store) CreateEventCode(ctx context.Context, c EventCode) (int64, error)
 
 // ListEventCodes returns all codes for the event, oldest first.
 func (s *Store) ListEventCodes(ctx context.Context, eventID int64) ([]EventCode, error) {
-	rows, err := s.DB.QueryContext(ctx,
+	rows, err := s.sqldb.QueryContext(ctx,
 		"SELECT "+eventCodeCols+" FROM event_codes WHERE event_id = ? ORDER BY id", eventID)
 	if err != nil {
 		return nil, fmt.Errorf("list event codes: %w", err)
@@ -334,7 +337,7 @@ func (s *Store) ListEventCodes(ctx context.Context, eventID int64) ([]EventCode,
 // EnabledCodesInWindow returns enabled codes whose [valid_from, valid_until]
 // window contains now (data access for PR-05 verification).
 func (s *Store) EnabledCodesInWindow(ctx context.Context, eventID int64, now time.Time) ([]EventCode, error) {
-	rows, err := s.DB.QueryContext(ctx,
+	rows, err := s.sqldb.QueryContext(ctx,
 		"SELECT "+eventCodeCols+` FROM event_codes
 		 WHERE event_id = ? AND enabled = 1 AND valid_from <= ? AND valid_until >= ? ORDER BY id`,
 		eventID, db.FormatTime(now), db.FormatTime(now))

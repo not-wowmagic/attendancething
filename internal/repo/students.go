@@ -3,6 +3,7 @@ package repo
 import (
 	"context"
 	"fmt"
+	"strings"
 	"time"
 
 	"attendancething/internal/db"
@@ -47,13 +48,13 @@ func scanStudent(row interface{ Scan(...any) error }) (Student, error) {
 	err := row.Scan(&s.ID, &s.StudentNumber, &s.FirstName, &s.MiddleName, &s.LastName,
 		&s.Program, &s.YearLevel, &s.Section, &s.AttendancePINHash, &s.Status, &created, &updated)
 	if err != nil {
-		return Student{}, err
+		return Student{}, opErr("scan student", err)
 	}
 	if s.CreatedAt, err = db.ParseTime(created); err != nil {
-		return Student{}, err
+		return Student{}, opErr("scan student", err)
 	}
 	if s.UpdatedAt, err = db.ParseTime(updated); err != nil {
-		return Student{}, err
+		return Student{}, opErr("scan student", err)
 	}
 	return s, nil
 }
@@ -81,29 +82,29 @@ func (s *Store) CreateStudent(ctx context.Context, st Student) (int64, error) {
 
 // GetStudentByID returns sql.ErrNoRows when absent.
 func (s *Store) GetStudentByID(ctx context.Context, id int64) (Student, error) {
-	row := s.DB.QueryRowContext(ctx, "SELECT "+studentCols+" FROM students WHERE id = ?", id)
+	row := s.sqldb.QueryRowContext(ctx, "SELECT "+studentCols+" FROM students WHERE id = ?", id)
 	st, err := scanStudent(row)
 	if err != nil {
-		return Student{}, err
+		return Student{}, opErr("scan student", err)
 	}
 	return st, nil
 }
 
 // GetStudentByNumber returns sql.ErrNoRows when absent.
 func (s *Store) GetStudentByNumber(ctx context.Context, number string) (Student, error) {
-	row := s.DB.QueryRowContext(ctx, "SELECT "+studentCols+" FROM students WHERE student_number = ?", number)
+	row := s.sqldb.QueryRowContext(ctx, "SELECT "+studentCols+" FROM students WHERE student_number = ?", number)
 	return scanStudent(row)
 }
 
-// UpdateStudent writes all mutable fields and bumps updated_at (now when the
-// caller leaves it zero). Returns ErrNotFound when no row matches.
+// UpdateStudent writes all mutable fields and always bumps updated_at to now
+// (Python onupdate=utcnow). Returns ErrNotFound when no row matches.
 func (s *Store) UpdateStudent(ctx context.Context, st Student) error {
 	res, err := s.exec(ctx, `UPDATE students SET student_number=?, first_name=?, middle_name=?,
 		last_name=?, program=?, year_level=?, section=?, attendance_pin_hash=?, status=?, updated_at=?
 		WHERE id=?`,
 		st.StudentNumber, st.FirstName, st.MiddleName, st.LastName, st.Program,
 		st.YearLevel, st.Section, st.AttendancePINHash, st.Status,
-		timeArg(st.UpdatedAt), st.ID)
+		timeArg(time.Time{}), st.ID)
 	if err != nil {
 		return wrap("update student", err)
 	}
@@ -155,6 +156,7 @@ func (s *Store) DeleteStudent(ctx context.Context, id int64) error {
 // student_number/first_name/last_name/program/section, ordered by
 // last_name, first_name, limited (Python uses 100; limit<=0 means 100).
 func (s *Store) SearchStudents(ctx context.Context, term string, limit int) ([]Student, error) {
+	term = strings.TrimSpace(term) // Python: q.strip() before filtering
 	if limit <= 0 {
 		limit = 100
 	}
@@ -168,7 +170,7 @@ func (s *Store) SearchStudents(ctx context.Context, term string, limit int) ([]S
 	}
 	query += " ORDER BY last_name, first_name LIMIT ?"
 	args = append(args, limit)
-	rows, err := s.DB.QueryContext(ctx, query, args...)
+	rows, err := s.sqldb.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, fmt.Errorf("search students: %w", err)
 	}
@@ -186,7 +188,7 @@ func (s *Store) SearchStudents(ctx context.Context, term string, limit int) ([]S
 
 // ActiveStudentIDs returns ids of students with status "active" (assign-all).
 func (s *Store) ActiveStudentIDs(ctx context.Context) ([]int64, error) {
-	rows, err := s.DB.QueryContext(ctx, "SELECT id FROM students WHERE status = 'active' ORDER BY id")
+	rows, err := s.sqldb.QueryContext(ctx, "SELECT id FROM students WHERE status = 'active' ORDER BY id")
 	if err != nil {
 		return nil, fmt.Errorf("active student ids: %w", err)
 	}
@@ -204,7 +206,7 @@ func (s *Store) ActiveStudentIDs(ctx context.Context) ([]int64, error) {
 
 // DistinctActiveSections returns sorted distinct sections of active students.
 func (s *Store) DistinctActiveSections(ctx context.Context) ([]string, error) {
-	rows, err := s.DB.QueryContext(ctx,
+	rows, err := s.sqldb.QueryContext(ctx,
 		"SELECT DISTINCT section FROM students WHERE status = 'active' ORDER BY section")
 	if err != nil {
 		return nil, fmt.Errorf("distinct sections: %w", err)

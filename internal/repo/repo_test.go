@@ -21,7 +21,7 @@ func newStore(t *testing.T) (*repo.Store, *sql.DB) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { sqldb.Close() })
-	if err := migrate.Apply(sqldb); err != nil {
+	if err := migrate.Apply(context.Background(), sqldb); err != nil {
 		t.Fatal(err)
 	}
 	return repo.New(sqldb), sqldb

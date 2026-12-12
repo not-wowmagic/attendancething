@@ -16,7 +16,10 @@ const (
 	DateLayout = "2006-01-02"
 )
 
-// FormatTime renders t as naive UTC text.
+// FormatTime renders t as naive UTC text at SECOND precision: sub-second
+// components are truncated, not rounded. This is the write contract for all
+// Go-written timestamps (Python may read/write fractional text; ParseTime
+// accepts both, and whole-second text ordering matches chronological order).
 func FormatTime(t time.Time) string { return t.UTC().Format(TimeLayout) }
 
 // ParseTime parses naive UTC text. Also accepts fractional seconds and
