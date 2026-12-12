@@ -7,7 +7,7 @@ Baseline numbers: [docs/baseline-metrics.md](baseline-metrics.md).
 
 | PR | Phase | Commits in PR | Running total |
 | --- | --- | --- | --- |
-| PR-01 | Phase 0 — Freeze Python baseline | 14 | 14 |
+| PR-01 | Phase 0 — Freeze Python baseline | 15 | 15 |
 
 PR-01 commits (branch `phase-01-freeze-python-baseline`):
 
@@ -22,9 +22,10 @@ PR-01 commits (branch `phase-01-freeze-python-baseline`):
 9. `test: [P1] characterize CSV/PDF reports, audit rows, sessions/users/backup routes`
 10. `test: [P1] add golden HTML snapshots for all pages`
 11. `chore: [P1] add Playwright screenshot harness and baseline before/ PNG set`
-12. `chore: [P1] label CI characterization run and finalize PR-01 ledger`
+12. `chore: [P1] label CI characterization run and finalize PR-01 ledger` (its `ci.yml` hunk reverted in 15)
 13. `fix: [P1] bind each test client to its own DB and assert dashboard.json shape` (sol-loop round-1 fixes S1/S3)
-14. `docs: [P1] correct ledger counts after sol-loop fixes` (this commit; sol-loop round-2 nit S4)
+14. `docs: [P1] correct ledger counts after sol-loop fixes` (sol-loop round-2 nit S4)
+15. `fix: [P1] revert ci.yml label blocked by token workflow scope` (this commit, see blockers)
 
 Test count: 9 before PR-01 (`9 passed, 93 warnings in 2.58s`, pre-change tree)
 → 153 after PR-01 (`153 passed` full suite on the final code tree; see PR
@@ -52,7 +53,7 @@ body for the exact final run). Existing tests were not modified or weakened;
 | 4 | Screenshot harness boots a fresh server + fresh seed DB per viewport | On a shared DB, viewport 2's public submit is a duplicate and never reaches the result page (observed: Playwright timeout waiting for "Attendance recorded" on the 768 pass; fixed by per-viewport DBs). |
 | 5 | Playwright is dev-only for `scripts/screenshot_before.py`; not added to `requirements.txt` | Runtime stays Python-only per spec §1; harness prints install instructions when the import fails (exit 2). |
 | 6 | Golden set has 10 pages (the 9 spec pages plus `pin_result`) | `pin_result.html` is a real HTTP response page (POST regenerate-pin); including it costs one golden and guards the one-time PIN display. Screenshot "before" set covers the 9 spec pages × 3 widths = 27 PNGs. |
-| 7 | CI workflow needed no structural change for PR-01 | Existing `.github/workflows/ci.yml` already runs full `python -m pytest` on PRs, which discovers the characterization suite. PR-01 only labels that step; the Go gate arrives in PR-02 as specified. |
+| 7 | CI workflow needed no structural change for PR-01 | Existing `.github/workflows/ci.yml` already runs full `python -m pytest` on PRs, which discovers the characterization suite. The Go gate arrives in PR-02 as specified. (A comment-only label edit was attempted in commit 12 and reverted in commit 15 — see blockers.) |
 
 ## Known divergences found (Python actual vs spec inventory)
 
@@ -79,4 +80,5 @@ not fixed in Python.
 | --- | --- |
 | OpenChamber heavy-job helper slot stuck "running" (see invocation log) | Ran the install/test commands in foreground shells; logged here. No effect on recorded numbers. |
 | Screenshot harness: 768px pass timed out waiting for "Attendance recorded" | Root cause (systematic-debugging): second viewport re-submitted the same student against the shared DB → duplicate response, no result page. Fixed by fresh DB/server per viewport (§9 default 4); re-ran harness → 27 PNGs. |
+| Branch push rejected: `refusing to allow an OAuth App to create or update workflow .github/workflows/ci.yml without workflow scope` (token scopes: gist, read:org, read:user, repo, user:email) | Root cause is the token scope, not the change: the `ci.yml` edit was a comment-only label and the existing workflow already runs the characterization suite. Reverted the `ci.yml` hunk (commit 15) and pushed; `ci.yml` is now byte-identical to `main`. Tag push was unaffected and verified: `git ls-remote origin 'refs/tags/v0.1.0-python-final*'` → tag object `feabe3d…`, peeled commit `416d69c…`. |
 | Characterization test bugs found by running tests (not app bugs) | `Gabriel M Wong` full-name assertion (middle name included); Jinja-escaped apostrophe in student-not-found message (assert via `html.unescape`); `verify_password(stored, supplied)` argument order in two student tests; seed DB's own historical `admin_login` audit row and `backups` row in audit/backup assertions. Each fixed test-side with the app behavior unchanged. |
