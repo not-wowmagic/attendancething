@@ -32,3 +32,15 @@ func Templates() (*template.Template, error) {
 func LoginTemplates() (*template.Template, error) {
 	return template.ParseFS(assets, "templates/base.html", "templates/login.html")
 }
+
+// AttendanceTemplates parses the base layout and the public check-in page
+// into their own set (same title/content collision rule as login).
+func AttendanceTemplates() (*template.Template, error) {
+	return template.ParseFS(assets, "templates/base.html", "templates/attendance.html")
+}
+
+// ResultTemplates parses the base layout and the attendance-recorded page
+// into their own set.
+func ResultTemplates() (*template.Template, error) {
+	return template.ParseFS(assets, "templates/base.html", "templates/result.html")
+}

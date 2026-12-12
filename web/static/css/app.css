@@ -75,7 +75,7 @@ a { color: var(--color-primary); }
 .login-card h1 { margin: 4px 0 8px; }
 .stack { display: grid; gap: 8px; margin-top: 24px; }
 .stack label { font-weight: 600; }
-.stack input {
+.stack input, .stack select {
   min-height: 44px; width: 100%; padding: 10px 12px; font: inherit;
   border: 1px solid var(--color-border); border-radius: var(--radius-sm);
   background: var(--color-surface); color: var(--color-ink);
@@ -89,3 +89,19 @@ a { color: var(--color-primary); }
 .button.primary:hover { background: var(--color-primary-hover); }
 .alert { margin: 20px 0; padding: 12px 14px; border-left: 4px solid; border-radius: 6px; text-align: left; }
 .alert.error { color: var(--color-danger); background: var(--color-danger-bg); border-color: var(--color-danger); }
+.alert.notice { color: var(--color-notice); background: var(--color-notice-bg); border-color: var(--color-accent); }
+
+/* Minimal public check-in form + result (values from the Python app.css;
+   full redesign is PR-11). */
+.checkin-card { text-align: left; }
+.checkin-card h1 { margin: 4px 0 8px; }
+.event-meta { color: var(--color-muted); margin: 0 0 4px; }
+.field { display: grid; gap: 8px; }
+.privacy-note { color: var(--color-muted); font-size: .875rem; }
+.success-mark { font-size: 2rem; color: var(--color-success); }
+.student-name { font-weight: 700; font-size: 1.125rem; margin-bottom: 0; }
+.result-grid { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-2); margin: var(--space-3) 0; }
+.result-grid dt { color: var(--color-muted); font-size: .875rem; }
+.result-grid dd { margin: 4px 0 0; font-weight: 600; }
+.status.present { color: var(--color-success); }
+.status.late { color: var(--color-notice); }
