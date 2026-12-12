@@ -9,11 +9,11 @@ import (
 )
 
 //go:embed templates static
-var FS embed.FS
+var assets embed.FS
 
 // StaticFS returns the web/static tree rooted at /.
 func StaticFS() fs.FS {
-	sub, err := fs.Sub(FS, "static")
+	sub, err := fs.Sub(assets, "static")
 	if err != nil {
 		panic(err)
 	}
@@ -23,5 +23,5 @@ func StaticFS() fs.FS {
 // Templates parses the base layout and error page into one template set.
 // Pages render by executing the "base" template.
 func Templates() (*template.Template, error) {
-	return template.ParseFS(FS, "templates/base.html", "templates/error.html")
+	return template.ParseFS(assets, "templates/base.html", "templates/error.html")
 }

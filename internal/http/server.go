@@ -43,16 +43,24 @@ func New(cfg config.Config, static fs.FS, tmpl *template.Template, logger *slog.
 // Handler returns the full middleware chain around the router.
 func (s *Server) Handler() stdhttp.Handler {
 	mux := stdhttp.NewServeMux()
+	s.registerRoutes(mux)
+	return s.wrap(mux)
+}
+
+func (s *Server) registerRoutes(mux *stdhttp.ServeMux) {
 	mux.HandleFunc("GET /health", s.health)
 	for _, p := range probePaths {
 		mux.HandleFunc("GET "+p, probe)
 	}
 	mux.Handle("GET /static/", stdhttp.StripPrefix("/static/", s.serveStatic()))
 	mux.HandleFunc("/", s.notFound)
-	// requestLog is outermost so panics recovered below still emit a
-	// status=500 request line; recovery renders the templated 500 page.
-	var h stdhttp.Handler = mux
-	h = s.recoverPanic(h)
+}
+
+// wrap applies the middleware chain. requestLog is outermost so panics
+// recovered below still emit a status=500 request line; recovery renders
+// the templated 500 page.
+func (s *Server) wrap(next stdhttp.Handler) stdhttp.Handler {
+	h := s.recoverPanic(next)
 	h = securityHeaders(h)
 	h = requestLog(s.logger, h)
 	return h
@@ -84,14 +92,10 @@ type healthResponse struct {
 }
 
 func (s *Server) health(w stdhttp.ResponseWriter, r *stdhttp.Request) {
-	loc := s.cfg.Location
-	if loc == nil {
-		loc = time.UTC
-	}
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(healthResponse{
 		Status:  "ok",
-		Time:    time.Now().In(loc).Format(time.RFC3339),
+		Time:    time.Now().In(s.cfg.Location).Format(time.RFC3339),
 		Offline: true,
 	})
 }
@@ -140,20 +144,29 @@ func securityHeaders(next stdhttp.Handler) stdhttp.Handler {
 	})
 }
 
-type statusRecorder struct {
+// recorder tracks the response status and whether anything was written;
+// requestLog reads status, panic recovery reads wrote.
+type recorder struct {
 	stdhttp.ResponseWriter
 	status int
+	wrote  bool
 }
 
-func (r *statusRecorder) WriteHeader(code int) {
+func (r *recorder) WriteHeader(code int) {
 	r.status = code
+	r.wrote = true
 	r.ResponseWriter.WriteHeader(code)
+}
+
+func (r *recorder) Write(b []byte) (int, error) {
+	r.wrote = true
+	return r.ResponseWriter.Write(b)
 }
 
 func requestLog(logger *slog.Logger, next stdhttp.Handler) stdhttp.Handler {
 	return stdhttp.HandlerFunc(func(w stdhttp.ResponseWriter, r *stdhttp.Request) {
 		start := time.Now()
-		rec := &statusRecorder{ResponseWriter: w, status: 200}
+		rec := &recorder{ResponseWriter: w, status: 200}
 		next.ServeHTTP(rec, r)
 		logger.Info("request",
 			"method", r.Method,
@@ -164,26 +177,11 @@ func requestLog(logger *slog.Logger, next stdhttp.Handler) stdhttp.Handler {
 	})
 }
 
-type writtenRecorder struct {
-	stdhttp.ResponseWriter
-	wrote bool
-}
-
-func (r *writtenRecorder) WriteHeader(code int) {
-	r.wrote = true
-	r.ResponseWriter.WriteHeader(code)
-}
-
-func (r *writtenRecorder) Write(b []byte) (int, error) {
-	r.wrote = true
-	return r.ResponseWriter.Write(b)
-}
-
 // recoverPanic renders the templated 500 page when a handler panics before
 // anything was written.
 func (s *Server) recoverPanic(next stdhttp.Handler) stdhttp.Handler {
 	return stdhttp.HandlerFunc(func(w stdhttp.ResponseWriter, r *stdhttp.Request) {
-		rec := &writtenRecorder{ResponseWriter: w}
+		rec := &recorder{ResponseWriter: w}
 		defer func() {
 			if v := recover(); v != nil {
 				s.logger.Error("panic", "error", v, "path", r.URL.Path)

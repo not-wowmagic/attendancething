@@ -119,11 +119,13 @@ func TestErrorPage500(t *testing.T) {
 
 func TestPanicRecovery500(t *testing.T) {
 	s, buf := testServer(t)
-	// Same composition as Handler(): log outermost, then security, then recovery.
-	h := requestLog(s.logger, securityHeaders(s.recoverPanic(stdhttp.HandlerFunc(
-		func(w stdhttp.ResponseWriter, r *stdhttp.Request) { panic("boom") }))))
+	// Cross the same registerRoutes/wrap seam Handler uses, plus a panicking route.
+	mux := stdhttp.NewServeMux()
+	s.registerRoutes(mux)
+	mux.HandleFunc("GET /panic", func(w stdhttp.ResponseWriter, r *stdhttp.Request) { panic("boom") })
+	h := s.wrap(mux)
 	rec := httptest.NewRecorder()
-	h.ServeHTTP(rec, httptest.NewRequest(stdhttp.MethodGet, "/health", nil))
+	h.ServeHTTP(rec, httptest.NewRequest(stdhttp.MethodGet, "/panic", nil))
 	if rec.Code != 500 {
 		t.Fatalf("panic status = %d, want 500", rec.Code)
 	}
