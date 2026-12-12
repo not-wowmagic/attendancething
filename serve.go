@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"net"
 	stdhttp "net/http"
 	"os"
 	"os/signal"
@@ -54,13 +55,17 @@ func serveWithContext(ctx context.Context, cfg config.Config, logger *slog.Logge
 	}
 	srv := apphttp.New(cfg, web.StaticFS(), tmpl, logger)
 	httpServer := &stdhttp.Server{
-		Addr:              cfg.Addr(),
 		Handler:           srv.Handler(),
 		ReadHeaderTimeout: 10 * time.Second,
 	}
-	logger.Info("listening", "addr", cfg.Addr())
+	listener, err := net.Listen("tcp", cfg.Addr())
+	if err != nil {
+		fmt.Fprintf(stderr, "error: %v\n", err)
+		return 1
+	}
+	logger.Info("listening", "addr", listener.Addr().String())
 	errCh := make(chan error, 1)
-	go func() { errCh <- httpServer.ListenAndServe() }()
+	go func() { errCh <- httpServer.Serve(listener) }()
 	select {
 	case <-ctx.Done():
 		shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
