@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -352,6 +353,45 @@ func TestSuccessfulLoginResetsLimiter(t *testing.T) {
 	}
 	if rec := postForm(s, "/admin/login", url.Values{"username": {"admin"}, "password": {loginTestPassword}}); rec.Code != 303 {
 		t.Fatalf("success must reset the failure count; got %d, want 303", rec.Code)
+	}
+}
+
+func TestLoginConcurrentBurstIsRateLimitedAtomically(t *testing.T) {
+	s, store := newAuthServer(t)
+	seedLoginUser(t, store, "admin", auth.RoleSuperAdmin, loginTestPassword, true)
+	const burst = 12
+	start := make(chan struct{})
+	codes := make(chan int, burst)
+	var wg sync.WaitGroup
+	for i := 0; i < burst; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			<-start
+			req := httptest.NewRequest(stdhttp.MethodPost, "/admin/login",
+				strings.NewReader(url.Values{"username": {"admin"}, "password": {"wrong-password"}}.Encode()))
+			req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+			rec := httptest.NewRecorder()
+			s.Handler().ServeHTTP(rec, req)
+			codes <- rec.Code
+		}()
+	}
+	close(start)
+	wg.Wait()
+	close(codes)
+	for code := range codes {
+		if code != 401 {
+			t.Fatalf("burst attempt = %d, want generic 401", code)
+		}
+	}
+	// Exactly MaxLoginFailures attempts may reach password verification
+	// (admin_login/rejected audits); the rest are denied at reserve time
+	// (rate_limit_triggered audits) — never more than the budget verifies.
+	if rows := auditRows(t, store, "admin_login"); len(rows) != auth.MaxLoginFailures {
+		t.Fatalf("verified-failure audits = %d, want %d (burst must not exceed the budget)", len(rows), auth.MaxLoginFailures)
+	}
+	if rows := auditRows(t, store, "rate_limit_triggered"); len(rows) != burst-auth.MaxLoginFailures {
+		t.Fatalf("rate-limit audits = %d, want %d", len(rows), burst-auth.MaxLoginFailures)
 	}
 }
 

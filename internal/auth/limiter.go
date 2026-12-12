@@ -20,18 +20,24 @@ import (
 const (
 	MaxLoginFailures   = 5
 	LoginFailureWindow = 10 * time.Minute
+
+	// maxTrackedKeys bounds the in-memory map: past it, expired keys are
+	// swept opportunistically on the next recorded attempt.
+	maxTrackedKeys = 1024
 )
 
 // LoginLimiterKey builds the limiter key for one username+IP pair. The
 // caller passes the trimmed username (Python strips before lookup,
-// app/main.py:162) and the client IP string.
+// app/main.py:162) and the client IP string. The username enters the key
+// only as its SHA-256 digest, so an oversized attacker-chosen username
+// cannot bloat the retained key; distinct usernames stay distinct.
 func LoginLimiterKey(username, ip string) string {
-	return username + "\x00" + ip
+	return Digest(username) + "\x00" + ip
 }
 
-// Limiter tracks failed-login timestamps per key. The clock is injected
+// Limiter tracks login-attempt timestamps per key. The clock is injected
 // by passing now explicitly, so tests never sleep. Safe for concurrent
-// use; a nil Limiter denies nothing and records nothing.
+// use; a nil Limiter admits every attempt and records nothing.
 type Limiter struct {
 	mu       sync.Mutex
 	failures map[string][]time.Time
@@ -61,29 +67,40 @@ func (l *Limiter) pruneLocked(key string, now time.Time) int {
 	return len(kept)
 }
 
-// TooMany reports whether key already has MaxLoginFailures failures
-// inside the trailing window at now.
-func (l *Limiter) TooMany(key string, now time.Time) bool {
-	if l == nil {
-		return false
-	}
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	return l.pruneLocked(key, now) >= MaxLoginFailures
-}
-
-// RecordFailure notes one failed login for key at now.
-func (l *Limiter) RecordFailure(key string, now time.Time) {
-	if l == nil {
+// sweepLocked prunes every key once the map grows past maxTrackedKeys, so
+// keys for one-off attempts cannot accumulate forever. Caller holds mu.
+func (l *Limiter) sweepLocked(now time.Time) {
+	if len(l.failures) <= maxTrackedKeys {
 		return
 	}
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	l.pruneLocked(key, now)
-	l.failures[key] = append(l.failures[key], now)
+	for key := range l.failures {
+		l.pruneLocked(key, now)
+	}
 }
 
-// Reset clears key's failures (successful login).
+// BeginAttempt atomically reserves one login attempt for key at now: if
+// the key already has MaxLoginFailures attempts inside the window it
+// returns false (deny); otherwise it records this attempt and returns
+// true (admit to verification). Reserving under the lock — before the
+// ~30ms argon2 verify — means a concurrent burst cannot all pass the
+// check and exceed the budget. Callers Reset on successful login; any
+// other outcome (failure or post-admission error) leaves the attempt
+// counted, which fails closed.
+func (l *Limiter) BeginAttempt(key string, now time.Time) bool {
+	if l == nil {
+		return true
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.pruneLocked(key, now) >= MaxLoginFailures {
+		return false
+	}
+	l.failures[key] = append(l.failures[key], now)
+	l.sweepLocked(now)
+	return true
+}
+
+// Reset clears key's attempts (successful login).
 func (l *Limiter) Reset(key string) {
 	if l == nil {
 		return

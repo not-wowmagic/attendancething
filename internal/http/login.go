@@ -58,7 +58,14 @@ func (s *Server) loginPost(w stdhttp.ResponseWriter, r *stdhttp.Request) {
 	ip := clientIP(r)
 	key := auth.LoginLimiterKey(username, ip)
 
-	if s.limiter.TooMany(key, now) {
+	// Reserve the attempt atomically before any verification, so a
+	// concurrent burst cannot all pass the check during the argon2 window
+	// and exceed the budget. Success resets the key below; every other
+	// outcome leaves this attempt counted (fail closed).
+	if !s.limiter.BeginAttempt(key, now) {
+		// Same discarded dummy verify as the unknown-user path, so a
+		// rate-limited response is not timing-distinguishable.
+		_ = auth.VerifyPassword(auth.DummyPHC, password)
 		s.audit(r.Context(), "rate_limit_triggered", "rejected", nil, ip,
 			metadataJSON(map[string]string{"scope": "admin_login", "identity_hash": auth.Digest(username)}))
 		s.renderLogin(w, stdhttp.StatusUnauthorized, loginErrorMessage)
@@ -81,7 +88,7 @@ func (s *Server) loginPost(w stdhttp.ResponseWriter, r *stdhttp.Request) {
 		_ = auth.VerifyPassword(auth.DummyPHC, password)
 	}
 	if !authenticated {
-		s.limiter.RecordFailure(key, now)
+		// Already counted by BeginAttempt above.
 		s.audit(ctx, "admin_login", "rejected", nil, ip,
 			metadataJSON(map[string]string{"username": truncateRunes(rawUsername, 80)}))
 		s.renderLogin(w, stdhttp.StatusUnauthorized, loginErrorMessage)
