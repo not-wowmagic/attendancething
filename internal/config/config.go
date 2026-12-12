@@ -55,12 +55,18 @@ func Load(getenv func(string) string, warn func(msg string), ov Overrides) (Conf
 		TimezoneName:         envOr(getenv, "ATTENDANCE_TIMEZONE", DefaultTimezone),
 		SessionRetentionDays: 30,
 	}
-	if p, err := parseDatabaseURL(getenv("ATTENDANCE_DATABASE_URL")); err != nil {
+	// Flag overrides win over env: an overridden env value is not even
+	// parsed, so a bad env value cannot fail a start that overrides it.
+	if ov.DBPath != "" {
+		cfg.DatabasePath = ov.DBPath
+	} else if p, err := parseDatabaseURL(getenv("ATTENDANCE_DATABASE_URL")); err != nil {
 		return Config{}, fmt.Errorf("ATTENDANCE_DATABASE_URL: %w", err)
 	} else {
 		cfg.DatabasePath = p
 	}
-	if raw := getenv("ATTENDANCE_PORT"); raw != "" {
+	if ov.Port != 0 {
+		cfg.Port = ov.Port
+	} else if raw := getenv("ATTENDANCE_PORT"); raw != "" {
 		n, err := strconv.Atoi(raw)
 		if err != nil || n < 1 || n > 65535 {
 			return Config{}, fmt.Errorf("ATTENDANCE_PORT %q: want a number in 1-65535", raw)
@@ -89,12 +95,6 @@ func Load(getenv func(string) string, warn func(msg string), ov Overrides) (Conf
 	}
 	if ov.Host != "" {
 		cfg.Host = ov.Host
-	}
-	if ov.Port != 0 {
-		cfg.Port = ov.Port
-	}
-	if ov.DBPath != "" {
-		cfg.DatabasePath = ov.DBPath
 	}
 	if cfg.Port < 1 || cfg.Port > 65535 {
 		return Config{}, fmt.Errorf("port %d: want 1-65535", cfg.Port)

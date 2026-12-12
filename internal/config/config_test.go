@@ -91,6 +91,25 @@ func TestEnvValuesAndOverrides(t *testing.T) {
 	}
 }
 
+func TestOverridesSkippedBadEnvValues(t *testing.T) {
+	dir := t.TempDir()
+	env := map[string]string{
+		"ATTENDANCE_DATABASE_URL": "postgres://x/db",
+		"ATTENDANCE_PORT":         "abc",
+	}
+	cfg, err := Load(envFrom(env), noopWarn, Overrides{Port: 9002, DBPath: filepath.Join(dir, "flag.db")})
+	if err != nil {
+		t.Fatalf("Load with overrides over bad env: %v", err)
+	}
+	if cfg.Port != 9002 || cfg.DatabasePath != filepath.Join(dir, "flag.db") {
+		t.Fatalf("cfg = %+v", cfg)
+	}
+	// An out-of-range override port still fails.
+	if _, err := Load(envFrom(nil), noopWarn, Overrides{Port: 70000, DBPath: filepath.Join(dir, "flag.db")}); err == nil {
+		t.Fatal("Load with port 70000 override: want error")
+	}
+}
+
 func TestLoadFailures(t *testing.T) {
 	dir := t.TempDir()
 	goodDB := filepath.Join(dir, "attendance.db")
