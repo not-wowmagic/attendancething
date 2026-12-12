@@ -2,7 +2,6 @@ package repo_test
 
 import (
 	"context"
-	"database/sql"
 	"errors"
 	"testing"
 	"time"
@@ -36,8 +35,8 @@ func TestNotFoundBranches(t *testing.T) {
 			t.Errorf("%s err = %v, want ErrNotFound", name, err)
 		}
 	}
-	if err := s.SetStudentPINHash(ctx, 4242, "h"); !errors.Is(err, sql.ErrNoRows) {
-		t.Errorf("set pin hash ghost err = %v, want ErrNoRows", err)
+	if err := s.SetStudentPINHash(ctx, 4242, "h"); !errors.Is(err, repo.ErrNotFound) {
+		t.Errorf("set pin hash ghost err = %v, want ErrNotFound", err)
 	}
 }
 

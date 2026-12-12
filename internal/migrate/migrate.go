@@ -161,6 +161,9 @@ func ApplyMigrations(sqldb *sql.DB, migs []Migration) error {
 		if m.Version != i+1 {
 			return fmt.Errorf("migration at index %d has version %d, want %d (contiguous from 1)", i, m.Version, i+1)
 		}
+		if m.Name == "" {
+			return fmt.Errorf("migration v%d has empty name", m.Version)
+		}
 	}
 	maxV := migs[len(migs)-1].Version
 	if err := probe(sqldb); err != nil {

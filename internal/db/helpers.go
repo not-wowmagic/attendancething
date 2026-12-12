@@ -8,8 +8,9 @@ import (
 	"time"
 )
 
-// Naive UTC text formats used at rest (Python DATETIME/DATE columns store
-// "YYYY-MM-DD HH:MM:SS" / "YYYY-MM-DD" text).
+// Naive UTC text formats written at rest (Python DATETIME/DATE columns store
+// "YYYY-MM-DD HH:MM:SS" / "YYYY-MM-DD" text). ParseTime additionally accepts
+// fractional seconds and RFC3339 (see its comment).
 const (
 	TimeLayout = "2006-01-02 15:04:05"
 	DateLayout = "2006-01-02"

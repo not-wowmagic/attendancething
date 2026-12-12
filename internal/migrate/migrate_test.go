@@ -170,6 +170,10 @@ func TestApplyMigrationsValidation(t *testing.T) {
 	if err := migrate.ApplyMigrations(sqldb, bad); err == nil {
 		t.Fatal("non-contiguous versions should error")
 	}
+	noName := []migrate.Migration{{Version: 1, Name: "", SQL: "SELECT 1"}}
+	if err := migrate.ApplyMigrations(sqldb, noName); err == nil {
+		t.Fatal("empty migration name should error")
+	}
 }
 
 func TestApplySecondGoodMigration(t *testing.T) {

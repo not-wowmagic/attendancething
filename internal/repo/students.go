@@ -2,7 +2,6 @@ package repo
 
 import (
 	"context"
-	"database/sql"
 	"fmt"
 	"time"
 
@@ -131,7 +130,7 @@ func (s *Store) SetStudentPINHash(ctx context.Context, id int64, hash string) er
 		return err
 	}
 	if n == 0 {
-		return sql.ErrNoRows
+		return ErrNotFound
 	}
 	return nil
 }
