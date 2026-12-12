@@ -302,6 +302,42 @@ func seedPublicFixtureStudentsOnly(t *testing.T, store *repo.Store) {
 	}
 }
 
+// TestPublicFormDateOnlyRendersInAnyZone pins sol-loop R1 S2: event_date is
+// a date, stored as midnight UTC; rendering it must not convert into the
+// display zone (west of UTC that showed the previous day).
+func TestPublicFormDateOnlyRendersInAnyZone(t *testing.T) {
+	s, store := newAuthServer(t)
+	la, err := time.LoadLocation("America/Los_Angeles")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.cfg.Location = la
+	// 02:00 UTC is still the previous day in Los Angeles: the resolved
+	// "today" is 2026-12-12 there.
+	clock := time.Date(2026, 12, 13, 2, 0, 0, 0, time.UTC)
+	s.now = func() time.Time { return clock }
+	day := time.Date(2026, 12, 12, 0, 0, 0, 0, time.UTC)
+	if _, err := store.CreateEvent(context.Background(), repo.Event{
+		Name: "West Zone Event", Venue: "Gym", EventDate: day,
+		AttendanceOpen: clock.Add(-30 * time.Minute), EventStart: clock,
+		LateAfter: clock.Add(10 * time.Minute), AttendanceClose: clock.Add(time.Hour),
+		Status: "active", CreatedAt: clock, UpdatedAt: clock,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	rec := getPublic(s, "/")
+	body := rec.Body.String()
+	if rec.Code != 200 || !strings.Contains(body, "West Zone Event") {
+		t.Fatalf("west-zone GET = %d %.300q", rec.Code, body)
+	}
+	if !strings.Contains(body, "December 12, 2026") {
+		t.Fatalf("date renders wrong in a west-of-UTC zone (want December 12, 2026):\n%.400q", body)
+	}
+	if strings.Contains(body, "December 11, 2026") {
+		t.Fatal("event_date was timezone-converted (previous day shown)")
+	}
+}
+
 func TestPublicFormFreeTextSectionFallback(t *testing.T) {
 	s, store := newAuthServer(t)
 	seedNamedEvent(t, store, "No Roster Event", -30*time.Minute, time.Hour)
