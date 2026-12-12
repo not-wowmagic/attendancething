@@ -64,6 +64,10 @@ func (s *Server) registerRoutes(mux *stdhttp.ServeMux) {
 		mux.HandleFunc("GET "+p, probe)
 	}
 	mux.Handle("GET /static/", stdhttp.StripPrefix("/static/", s.serveStatic()))
+	mux.HandleFunc("GET /admin/login", s.loginPage)
+	mux.HandleFunc("POST /admin/login", s.loginPost)
+	mux.Handle("POST /admin/logout",
+		s.SessionAuth(s.RequireRole(auth.RoleViewer, stdhttp.HandlerFunc(s.logoutPost))))
 	mux.HandleFunc("/", s.notFound)
 }
 

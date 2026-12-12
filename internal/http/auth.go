@@ -6,7 +6,6 @@ import (
 	"errors"
 	"net"
 	stdhttp "net/http"
-	"time"
 
 	"attendancething/internal/auth"
 	"attendancething/internal/repo"
@@ -67,7 +66,7 @@ func (s *Server) loadSession(r *stdhttp.Request) (repo.AdminUser, repo.LoginSess
 		return repo.AdminUser{}, repo.LoginSession{}, false
 	}
 	ctx := r.Context()
-	session, err := s.store.GetLoginSessionByTokenHash(ctx, auth.Digest(cookie.Value), s.nowTime())
+	session, err := s.store.GetLoginSessionByTokenHash(ctx, auth.Digest(cookie.Value), s.now())
 	if err != nil {
 		if !errors.Is(err, sql.ErrNoRows) {
 			s.logger.Error("load session", "error", err)
@@ -106,12 +105,4 @@ func clientIP(r *stdhttp.Request) string {
 		host = string(runes[:64])
 	}
 	return host
-}
-
-// nowTime is the server's injected clock (time.Now in production).
-func (s *Server) nowTime() time.Time {
-	if s.now != nil {
-		return s.now()
-	}
-	return time.Now()
 }
