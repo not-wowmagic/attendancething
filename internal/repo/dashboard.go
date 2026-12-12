@@ -3,7 +3,6 @@ package repo
 import (
 	"context"
 	"fmt"
-	"math"
 	"sort"
 	"strconv"
 	"time"
@@ -46,15 +45,21 @@ func (d Dashboard) Remaining() int {
 	return 0
 }
 
-// Rate mirrors Python's round(checked * 100 / expected, 1), or 0 with no
-// roster. Python's round() is half-to-even, so a 1-of-16 roster is 6.2 (not
-// 6.3); RoundToEven on the scaled quotient keeps that tie behavior without a
-// second rounding step.
+// Rate mirrors Python's round(checked * 100 / expected, 1). The expression
+// is evaluated in float64 exactly like Python's int*int/ int true division,
+// then formatted to one decimal: Go's FormatFloat rounds the exact binary
+// value with decimal ties-to-even, which matches CPython's round() for these
+// values (e.g. 6.25 -> 6.2, 6.35 -> 6.3, 127/2000 -> 6.3).
 func (d Dashboard) Rate() float64 {
 	if d.Expected == 0 {
 		return 0
 	}
-	return math.RoundToEven(float64(d.Checked())*1000/float64(d.Expected)) / 10
+	v := float64(d.Checked()) * 100 / float64(d.Expected)
+	r, err := strconv.ParseFloat(strconv.FormatFloat(v, 'f', 1, 64), 64)
+	if err != nil {
+		return v
+	}
+	return r
 }
 
 // dashboardQuery returns every dashboard number in ONE statement: the three
@@ -89,6 +94,21 @@ FROM (
   ORDER BY s.program
 )`
 
+// Columns of the dashboard aggregate's union rows.
+const (
+	dashKind = iota // 'stat' | 'recent' | 'group'
+	dashS1          // recent: first name; group: program
+	dashS2          // recent: middle name
+	dashS3          // recent: last name
+	dashS4          // recent: student number
+	dashS5          // recent: status
+	dashTime        // recent: time_in
+	dashN1          // stat: expected; group: count
+	dashN2          // stat: present
+	dashN3          // stat: late
+	dashCols
+)
+
 // DashboardData reads one event's dashboard in a single aggregate query.
 func (s *Store) DashboardData(ctx context.Context, eventID int64) (Dashboard, error) {
 	rows, err := s.sqldb.QueryContext(ctx, dashboardQuery,
@@ -99,40 +119,44 @@ func (s *Store) DashboardData(ctx context.Context, eventID int64) (Dashboard, er
 	defer rows.Close()
 	var out Dashboard
 	for rows.Next() {
-		var kind, c1, c2, c3, c4, c5, c6, c7, c8, c9 string
-		if err := rows.Scan(&kind, &c1, &c2, &c3, &c4, &c5, &c6, &c7, &c8, &c9); err != nil {
+		var cols [dashCols]string
+		dest := make([]any, len(cols))
+		for i := range cols {
+			dest[i] = &cols[i]
+		}
+		if err := rows.Scan(dest...); err != nil {
 			return Dashboard{}, opErr("dashboard data", err)
 		}
-		switch kind {
+		switch cols[dashKind] {
 		case "stat":
-			if out.Expected, err = atoi(c7); err != nil {
+			if out.Expected, err = atoi(cols[dashN1]); err != nil {
 				return Dashboard{}, opErr("dashboard expected", err)
 			}
-			if out.Present, err = atoi(c8); err != nil {
+			if out.Present, err = atoi(cols[dashN2]); err != nil {
 				return Dashboard{}, opErr("dashboard present", err)
 			}
-			if out.Late, err = atoi(c9); err != nil {
+			if out.Late, err = atoi(cols[dashN3]); err != nil {
 				return Dashboard{}, opErr("dashboard late", err)
 			}
 		case "recent":
-			t, err := db.ParseTime(c6)
+			t, err := db.ParseTime(cols[dashTime])
 			if err != nil {
 				return Dashboard{}, opErr("dashboard recent", err)
 			}
 			out.Recent = append(out.Recent, DashboardRecent{
-				Name:   FullName(c1, c2, c3),
-				Number: c4,
-				Status: c5,
+				Name:   FullName(cols[dashS1], cols[dashS2], cols[dashS3]),
+				Number: cols[dashS4],
+				Status: cols[dashS5],
 				TimeIn: t,
 			})
 		case "group":
-			n, err := atoi(c7)
+			n, err := atoi(cols[dashN1])
 			if err != nil {
 				return Dashboard{}, opErr("dashboard group", err)
 			}
-			out.Groups = append(out.Groups, DashboardGroup{Name: c1, Count: n})
+			out.Groups = append(out.Groups, DashboardGroup{Name: cols[dashS1], Count: n})
 		default:
-			return Dashboard{}, fmt.Errorf("dashboard data: unknown row kind %q", kind)
+			return Dashboard{}, fmt.Errorf("dashboard data: unknown row kind %q", cols[dashKind])
 		}
 	}
 	// A compound SELECT does not contract the order of its arms; sort the

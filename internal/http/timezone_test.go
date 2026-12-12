@@ -128,7 +128,7 @@ func TestTimezoneEnvOverrideRendersAmericaNewYork(t *testing.T) {
 	s, store := newAuthServer(t)
 	s.cfg = cfg
 	cookie := seedDashboardViewer(t, store)
-	rec := dashboardRequest(s, "/admin/dashboard.json", cookie)
+	rec := adminGet(s, "/admin/dashboard.json", cookie)
 	if !strings.Contains(rec.Body.String(), `"server_time":"03:00:00 AM"`) {
 		t.Errorf("New York server_time wrong: %.300q", rec.Body.String())
 	}

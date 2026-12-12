@@ -179,7 +179,7 @@ func TestAdminTemplatesParseAndRender(t *testing.T) {
 	out = buf.String()
 	for _, want := range []string{
 		"Create event", `action="/admin/events"`, `name="event_date"`, `name="attendance_open"`,
-		`name="event_start"`, `name="late_after"`, `name="attendance_close"`, `name="checkout_open"`,
+		`name="event_start"`, `name="late_after"`, `name="attendance_close"`,
 		`name="event_code"`, `name="assign_all"`, "All events", `href="/admin/events/1"`,
 	} {
 		if !strings.Contains(out, want) {

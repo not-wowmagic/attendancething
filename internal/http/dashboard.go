@@ -23,22 +23,20 @@ type eventOption struct {
 }
 
 type eventView struct {
-	ID                int64
-	Name              string
-	Venue             string
-	Description       string
-	DateText          string
-	Status            string
-	StatusTitle       string
-	OpenText          string
-	StartText         string
-	LateText          string
-	CloseText         string
-	CheckoutOpenText  string
-	CheckoutCloseText string
-	Expected          int
-	Present           int
-	Late              int
+	ID          int64
+	Name        string
+	Venue       string
+	Description string
+	DateText    string
+	Status      string
+	StatusTitle string
+	OpenText    string
+	StartText   string
+	LateText    string
+	CloseText   string
+	Expected    int
+	Present     int
+	Late        int
 }
 
 type recentView struct {
@@ -60,11 +58,16 @@ type dashboardPageData struct {
 	Present    int
 	Late       int
 	Remaining  int
+	Rate       float64
 	RateText   string
 	ServerTime string
 	Recent     []recentView
 	Groups     []repo.DashboardGroup
 }
+
+// timeOfDayLayout is Python's %I:%M:%S %p (server time, recent check-ins and
+// the public result page).
+const timeOfDayLayout = "03:04:05 PM"
 
 // dashboardJSON mirrors Python's dashboard.json dict field for field and in
 // the same key order: event, expected, present, late, remaining, rate,
@@ -162,7 +165,7 @@ func (s *Server) dashboardData(r *stdhttp.Request) (dashboardPageData, error) {
 	now := s.now()
 	data := dashboardPageData{
 		User: user, CSRF: rawCSRF(r), Active: "dashboard",
-		Events: eventOptions(events), ServerTime: now.In(loc).Format("03:04:05 PM"),
+		Events: eventOptions(events), ServerTime: now.In(loc).Format(timeOfDayLayout),
 		RateText: "0",
 	}
 	if event != nil {
@@ -171,31 +174,28 @@ func (s *Server) dashboardData(r *stdhttp.Request) (dashboardPageData, error) {
 			return dashboardPageData{}, err
 		}
 		view := eventViewOf(*event, loc)
-		view.Expected, view.Present, view.Late = dash.Expected, dash.Present, dash.Late
 		data.Event = &view
 		data.SelectedID = event.ID
 		data.Expected, data.Present, data.Late = dash.Expected, dash.Present, dash.Late
 		data.Remaining = dash.Remaining()
-		data.RateText = rateText(dash)
+		data.Rate = dash.Rate()
+		data.RateText = formatOneDecimal(data.Rate)
 		for _, rec := range dash.Recent {
 			data.Recent = append(data.Recent, recentView{
 				Name: rec.Name, Number: rec.Number,
-				TimeText: rec.TimeIn.In(loc).Format("03:04:05 PM"),
+				TimeText: rec.TimeIn.In(loc).Format(timeOfDayLayout),
 				Status:   rec.Status, StatusTitle: titleCase(rec.Status),
 			})
 		}
-		if len(dash.Groups) > 0 {
-			data.Groups = dash.Groups
-		}
+		data.Groups = dash.Groups
 	}
 	return data, nil
 }
 
-func rateText(d repo.Dashboard) string {
-	if d.Expected == 0 {
-		return "0"
-	}
-	return strconv.FormatFloat(d.Rate(), 'f', 1, 64)
+// formatOneDecimal renders a rate the way Python's json/HTML does (50.0,
+// 66.7, 0).
+func formatOneDecimal(v float64) string {
+	return strconv.FormatFloat(v, 'f', 1, 64)
 }
 
 // titleCase mirrors Python str.title() for the status words the dashboard
@@ -232,12 +232,7 @@ func eventViewOf(ev repo.Event, loc *time.Location) eventView {
 		LateText:  localTimeText(ev.LateAfter, loc),
 		CloseText: localTimeText(ev.AttendanceClose, loc),
 	}
-	if ev.CheckoutOpen != nil {
-		v.CheckoutOpenText = localTimeText(*ev.CheckoutOpen, loc)
-	}
-	if ev.CheckoutClose != nil {
-		v.CheckoutCloseText = localTimeText(*ev.CheckoutClose, loc)
-	}
+
 	return v
 }
 
@@ -301,7 +296,7 @@ func (s *Server) dashboardJSON(w stdhttp.ResponseWriter, r *stdhttp.Request) {
 	if data.Expected == 0 {
 		body.Rate = 0
 	} else {
-		body.Rate = pyFloat(parseRate(data.RateText))
+		body.Rate = pyFloat(data.Rate)
 	}
 	for _, rec := range data.Recent {
 		body.Recent = append(body.Recent, recentJSON{
@@ -316,14 +311,6 @@ func (s *Server) dashboardJSON(w stdhttp.ResponseWriter, r *stdhttp.Request) {
 	if err := json.NewEncoder(w).Encode(body); err != nil {
 		s.logger.Error("encode dashboard json", "error", err)
 	}
-}
-
-func parseRate(s string) float64 {
-	f, err := strconv.ParseFloat(s, 64)
-	if err != nil {
-		return 0
-	}
-	return f
 }
 
 // adminPage names one parsed admin template set.

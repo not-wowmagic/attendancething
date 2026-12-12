@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	stdhttp "net/http"
-	"net/http/httptest"
 	"sort"
 	"strconv"
 	"strings"
@@ -76,16 +75,6 @@ func mustCreateStudent(t *testing.T, store *repo.Store, number, first, middle, l
 	return id
 }
 
-func dashboardRequest(s *Server, path string, cookie *stdhttp.Cookie) *httptest.ResponseRecorder {
-	req := httptest.NewRequest(stdhttp.MethodGet, path, nil)
-	if cookie != nil {
-		req.AddCookie(cookie)
-	}
-	rec := httptest.NewRecorder()
-	s.Handler().ServeHTTP(rec, req)
-	return rec
-}
-
 func itoa(v int64) string { return strconv.FormatInt(v, 10) }
 
 func keysOf(m map[string]any) []string {
@@ -101,7 +90,7 @@ func TestDashboardJSONPythonShapeAndValues(t *testing.T) {
 	s, store := newAuthServer(t)
 	seedDashboardAttendance(t, store)
 	cookie := seedDashboardViewer(t, store)
-	rec := dashboardRequest(s, "/admin/dashboard.json", cookie)
+	rec := adminGet(s, "/admin/dashboard.json", cookie)
 	if rec.Code != 200 {
 		t.Fatalf("dashboard.json = %d, body %.300q", rec.Code, rec.Body.String())
 	}
@@ -159,7 +148,7 @@ func TestDashboardJSONPythonShapeAndValues(t *testing.T) {
 func TestDashboardJSONZeroState(t *testing.T) {
 	s, store := newAuthServer(t)
 	cookie := seedDashboardViewer(t, store)
-	rec := dashboardRequest(s, "/admin/dashboard.json", cookie)
+	rec := adminGet(s, "/admin/dashboard.json", cookie)
 	if rec.Code != 200 {
 		t.Fatalf("dashboard.json = %d", rec.Code)
 	}
@@ -193,7 +182,7 @@ func TestDashboardHTMLRendersValuesSwitcherAndPollScript(t *testing.T) {
 	s, store := newAuthServer(t)
 	seedDashboardAttendance(t, store)
 	cookie := seedDashboardViewer(t, store)
-	rec := dashboardRequest(s, "/admin", cookie)
+	rec := adminGet(s, "/admin", cookie)
 	if rec.Code != 200 {
 		t.Fatalf("GET /admin = %d, body %.300q", rec.Code, rec.Body.String())
 	}
@@ -216,7 +205,7 @@ func TestDashboardHTMLRendersValuesSwitcherAndPollScript(t *testing.T) {
 func TestDashboardEmptyStates(t *testing.T) {
 	s, store := newAuthServer(t)
 	cookie := seedDashboardViewer(t, store)
-	rec := dashboardRequest(s, "/admin", cookie)
+	rec := adminGet(s, "/admin", cookie)
 	if rec.Code != 200 {
 		t.Fatalf("GET /admin = %d", rec.Code)
 	}
@@ -266,7 +255,7 @@ func TestDashboardSwitcherSelection(t *testing.T) {
 		{"non-numeric id falls back to default", "?event_id=nope", "Today Latest"},
 	}
 	for _, c := range cases {
-		rec := dashboardRequest(s, "/admin"+c.query, cookie)
+		rec := adminGet(s, "/admin"+c.query, cookie)
 		if rec.Code != 200 {
 			t.Fatalf("%s: status %d", c.name, rec.Code)
 		}
@@ -284,7 +273,7 @@ func TestDashboardSwitcherSelection(t *testing.T) {
 			t.Errorf("%s: closed non-today event must stay out of the switcher", c.name)
 		}
 		// dashboard.json follows the same selection.
-		jsonRec := dashboardRequest(s, "/admin/dashboard.json"+c.query, cookie)
+		jsonRec := adminGet(s, "/admin/dashboard.json"+c.query, cookie)
 		var payload struct {
 			Event string `json:"event"`
 		}
@@ -309,7 +298,7 @@ func TestDashboardServerTimeUsesConfiguredZone(t *testing.T) {
 		}
 		s.cfg.Location = loc
 		cookie := seedDashboardViewer(t, store)
-		rec := dashboardRequest(s, "/admin/dashboard.json", cookie)
+		rec := adminGet(s, "/admin/dashboard.json", cookie)
 		var payload struct {
 			ServerTime string `json:"server_time"`
 		}
@@ -326,7 +315,7 @@ func TestDashboardTemplateFailureIsTemplated500(t *testing.T) {
 	s, store := newAuthServer(t)
 	cookie := seedDashboardViewer(t, store)
 	s.admin.Dashboard = nil
-	rec := dashboardRequest(s, "/admin", cookie)
+	rec := adminGet(s, "/admin", cookie)
 	if rec.Code != 500 {
 		t.Fatalf("nil dashboard template = %d, want 500", rec.Code)
 	}

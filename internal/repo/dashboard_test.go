@@ -105,6 +105,8 @@ func TestDashboardRateMatchesPythonRoundHalfEven(t *testing.T) {
 		{2, 1, 50.0},
 		{3, 2, 66.7},
 		{16, 2, 12.5},
+		{2000, 127, 6.3}, // Python round(6.35, 1) == 6.3 (binary below the tie)
+		{2000, 3, 0.1},   // Python round(0.15, 1) == 0.1
 		{0, 0, 0},
 	}
 	for _, c := range cases {
@@ -300,4 +302,68 @@ func openCounting(t *testing.T, sqldb *sql.DB) (*sql.DB, *atomic.Int64) {
 		_ = base.Close()
 	})
 	return counting, count
+}
+
+func TestExtendEnabledCodeWindowWidensOnly(t *testing.T) {
+	store, _ := newStore(t)
+	ctx := context.Background()
+	ev := mustEvent(t, store, repo.Event{
+		Name: "Window", Venue: "Gym", EventDate: testNow,
+		AttendanceOpen: testNow.Add(-time.Hour), EventStart: testNow.Add(-time.Hour),
+		LateAfter: testNow.Add(-time.Hour), AttendanceClose: testNow.Add(time.Hour),
+		CreatedAt: testNow, UpdatedAt: testNow,
+	})
+	codeID, err := store.CreateEventCode(ctx, repo.EventCode{
+		EventID: ev.ID, CodeHash: "digest",
+		ValidFrom: testNow.Add(-time.Hour), ValidUntil: testNow.Add(time.Hour),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// A disabled code is never touched.
+	disabledID, err := store.CreateEventCode(ctx, repo.EventCode{
+		EventID: ev.ID, CodeHash: "disabled",
+		ValidFrom: testNow.Add(-time.Hour), ValidUntil: testNow.Add(time.Hour),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.DisableEventCode(ctx, disabledID); err != nil {
+		t.Fatal(err)
+	}
+	widerOpen, widerClose := testNow.Add(-2*time.Hour), testNow.Add(3*time.Hour)
+	n, err := store.ExtendEnabledCodeWindow(ctx, ev.ID, widerOpen, widerClose)
+	if err != nil || n != 1 {
+		t.Fatalf("extend rows = %d (err %v), want 1", n, err)
+	}
+	codes, err := store.ListEventCodes(ctx, ev.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, code := range codes {
+		switch code.ID {
+		case codeID:
+			if !code.ValidFrom.Equal(widerOpen) || !code.ValidUntil.Equal(widerClose) {
+				t.Fatalf("enabled code window = [%v, %v], want [%v, %v]", code.ValidFrom, code.ValidUntil, widerOpen, widerClose)
+			}
+		case disabledID:
+			if !code.ValidFrom.Equal(testNow.Add(-time.Hour)) || !code.ValidUntil.Equal(testNow.Add(time.Hour)) {
+				t.Fatalf("disabled code must not be widened: %+v", code)
+			}
+		}
+	}
+	// Shrinking never shortens.
+	n, err = store.ExtendEnabledCodeWindow(ctx, ev.ID, testNow, testNow.Add(10*time.Minute))
+	if err != nil || n != 0 {
+		t.Fatalf("shrink rows = %d (err %v), want 0", n, err)
+	}
+	codes, err = store.ListEventCodes(ctx, ev.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, code := range codes {
+		if code.ID == codeID && (!code.ValidFrom.Equal(widerOpen) || !code.ValidUntil.Equal(widerClose)) {
+			t.Fatalf("shrink changed the window: %+v", code)
+		}
+	}
 }

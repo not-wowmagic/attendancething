@@ -89,7 +89,7 @@ func TestEventsPageListsEventsAndCreateForm(t *testing.T) {
 		"Create event", "All events", "Seed Event",
 		`action="/admin/events"`, `name="event_date"`, `name="attendance_open"`,
 		`name="event_start"`, `name="late_after"`, `name="attendance_close"`,
-		`name="checkout_open"`, `name="event_code"`, `name="assign_all"`,
+		`name="event_code"`, `name="assign_all"`,
 		`href="/admin/events/1"`, "Active",
 	} {
 		if !strings.Contains(body, want) {
@@ -799,5 +799,103 @@ func TestEventEditPreservesStoredSeconds(t *testing.T) {
 	if updated.Name != "Seconds Kept" || !updated.AttendanceOpen.Equal(ev.AttendanceOpen) ||
 		updated.AttendanceOpen.Second() != 42 {
 		t.Fatalf("untouched window lost its seconds: %v (want %v)", updated.AttendanceOpen, ev.AttendanceOpen)
+	}
+}
+
+func TestEventsCreateFormLeavesCheckoutToPR09(t *testing.T) {
+	s, store := newAuthServer(t)
+	cookie := seedAdminToken(t, store, "eventadmin", auth.RoleEventAdmin, eventAdminToken)
+	body := adminGet(s, "/admin/events", cookie).Body.String()
+	if strings.Contains(body, `name="checkout_open"`) || strings.Contains(body, `name="checkout_close"`) {
+		t.Fatal("checkout inputs belong to PR-09; create form must not surface them yet")
+	}
+	// The backend still accepts and round-trips dormant checkout fields.
+	form := baseEventForm()
+	if rec := adminPost(s, "/admin/events", cookie, form); rec.Code != 303 {
+		t.Fatalf("create = %d %.160q", rec.Code, rec.Body.String())
+	}
+	ev, ok := eventByName(t, store, "Characterization Event")
+	if !ok || ev.CheckoutOpen == nil || ev.CheckoutClose == nil {
+		t.Fatalf("dormant checkout fields did not round-trip: %+v", ev)
+	}
+}
+
+func TestEventEditKeepsDormantCheckoutWhenFormOmitsIt(t *testing.T) {
+	s, store := newAuthServer(t)
+	ev, _ := seedPublicFixture(t, store, -30*time.Minute, time.Hour)
+	open := authTestNow.Add(2 * time.Hour)
+	close := authTestNow.Add(3 * time.Hour)
+	ev.CheckoutOpen, ev.CheckoutClose = &open, &close
+	if err := store.UpdateEvent(context.Background(), ev); err != nil {
+		t.Fatal(err)
+	}
+	form := editFormFor(ev) // no checkout fields (PR-09 owns the inputs)
+	if _, ok := form["checkout_open"]; ok {
+		t.Fatal("test form must omit checkout fields")
+	}
+	cookie := seedAdminToken(t, store, "eventadmin", auth.RoleEventAdmin, eventAdminToken)
+	if rec := adminPost(s, "/admin/events/"+itoa(ev.ID)+"/edit", cookie, form); rec.Code != 303 {
+		t.Fatalf("edit = %d %.200q", rec.Code, rec.Body.String())
+	}
+	updated, err := store.GetEventByID(context.Background(), ev.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if updated.CheckoutOpen == nil || updated.CheckoutClose == nil ||
+		!updated.CheckoutOpen.Equal(open) || !updated.CheckoutClose.Equal(close) {
+		t.Fatalf("edit erased dormant checkout window: %+v", updated)
+	}
+}
+
+func TestEventEditExtendsCodeWindowAndNeverShortensIt(t *testing.T) {
+	s, store := newAuthServer(t)
+	ev, _ := seedPublicFixture(t, store, -30*time.Minute, time.Hour)
+	ctx := context.Background()
+	before, err := store.ListEventCodes(ctx, ev.ID)
+	if err != nil || len(before) != 1 {
+		t.Fatalf("codes = %v (err %v)", before, err)
+	}
+	cookie := seedAdminToken(t, store, "eventadmin", auth.RoleEventAdmin, eventAdminToken)
+
+	// Widen both ends: the enabled code must cover the new window.
+	widerOpen := authTestNow.Add(-2 * time.Hour)
+	widerClose := authTestNow.Add(3 * time.Hour)
+	form := editFormFor(ev)
+	form.Set("attendance_open", widerOpen.Format("2006-01-02T15:04"))
+	form.Set("event_start", widerOpen.Add(10*time.Minute).Format("2006-01-02T15:04"))
+	form.Set("late_after", widerOpen.Add(20*time.Minute).Format("2006-01-02T15:04"))
+	form.Set("attendance_close", widerClose.Format("2006-01-02T15:04"))
+	if rec := adminPost(s, "/admin/events/"+itoa(ev.ID)+"/edit", cookie, form); rec.Code != 303 {
+		t.Fatalf("widen edit = %d %.200q", rec.Code, rec.Body.String())
+	}
+	after, err := store.ListEventCodes(ctx, ev.ID)
+	if err != nil || len(after) != 1 {
+		t.Fatalf("codes after widen = %v (err %v)", after, err)
+	}
+	code := after[0]
+	if code.ID != before[0].ID || code.CodeHash != before[0].CodeHash || !code.Enabled {
+		t.Fatalf("edit must not rotate/replace the code: before %+v after %+v", before[0], code)
+	}
+	if !code.ValidFrom.Equal(widerOpen) || !code.ValidUntil.Equal(widerClose) {
+		t.Fatalf("code window = [%v, %v], want widened to [%v, %v]", code.ValidFrom, code.ValidUntil, widerOpen, widerClose)
+	}
+
+	// Shrinking the schedule never shortens the code window (event window
+	// still gates submissions).
+	form = editFormFor(ev)
+	narrowClose := authTestNow.Add(10 * time.Minute)
+	form.Set("attendance_open", authTestNow.Add(-10*time.Minute).Format("2006-01-02T15:04"))
+	form.Set("event_start", authTestNow.Format("2006-01-02T15:04"))
+	form.Set("late_after", authTestNow.Add(5*time.Minute).Format("2006-01-02T15:04"))
+	form.Set("attendance_close", narrowClose.Format("2006-01-02T15:04"))
+	if rec := adminPost(s, "/admin/events/"+itoa(ev.ID)+"/edit", cookie, form); rec.Code != 303 {
+		t.Fatalf("narrow edit = %d", rec.Code)
+	}
+	shrunk, err := store.ListEventCodes(ctx, ev.ID)
+	if err != nil || len(shrunk) != 1 {
+		t.Fatalf("codes after narrow = %v (err %v)", shrunk, err)
+	}
+	if !shrunk[0].ValidFrom.Equal(widerOpen) || !shrunk[0].ValidUntil.Equal(widerClose) {
+		t.Fatalf("shrinking must not shorten the code window: %+v", shrunk[0])
 	}
 }

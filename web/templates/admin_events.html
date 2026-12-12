@@ -22,10 +22,6 @@
         <label>Late after<input type="datetime-local" name="late_after" required></label>
         <label>Attendance closes<input type="datetime-local" name="attendance_close" required></label>
       </div>
-      <div class="form-grid">
-        <label>Checkout opens <span class="muted">(optional)</span><input type="datetime-local" name="checkout_open"></label>
-        <label>Checkout closes <span class="muted">(optional)</span><input type="datetime-local" name="checkout_close"></label>
-      </div>
       <label for="event-code">Event code</label>
       <input id="event-code" name="event_code" inputmode="numeric" pattern="[0-9]{6,}" minlength="6" required>
       <small>The code is hashed and cannot be recovered.</small>

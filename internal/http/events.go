@@ -148,10 +148,38 @@ func (s *Server) parseEventInput(r *stdhttp.Request) (eventInput, string) {
 	return in, ""
 }
 
-// adminUserSession returns the authenticated user and session the
-// SessionAuth/RequireRole middleware put in the context.
-func adminUserSession(r *stdhttp.Request) (repo.AdminUser, repo.LoginSession, bool) {
-	return adminFromContext(r)
+// eventFromInput builds the repo row for a new event; applyEventInput is the
+// matching edit-path mapper (one field list, never two).
+func eventFromInput(in eventInput, userID int64, now time.Time) repo.Event {
+	ev := repo.Event{CreatedBy: &userID, Status: "active", CreatedAt: now, UpdatedAt: now}
+	applyEventInput(&ev, in)
+	return ev
+}
+
+func applyEventInput(ev *repo.Event, in eventInput) {
+	ev.Name, ev.Venue, ev.Description, ev.EventDate = in.Name, in.Venue, in.Description, in.EventDate
+	ev.AttendanceOpen, ev.EventStart, ev.LateAfter, ev.AttendanceClose = in.AttendanceOpen, in.EventStart, in.LateAfter, in.AttendanceClose
+	ev.CheckoutOpen, ev.CheckoutClose = in.CheckoutOpen, in.CheckoutClose
+}
+
+// beginEventAction applies the shared POST gate for the /admin/events/{id}
+// actions: database available, session CSRF valid, path id parseable. It
+// writes the response itself when the gate fails.
+func (s *Server) beginEventAction(w stdhttp.ResponseWriter, r *stdhttp.Request) (repo.AdminUser, int64, bool) {
+	if s.store == nil {
+		s.internalError(w)
+		return repo.AdminUser{}, 0, false
+	}
+	user, session, _ := adminFromContext(r)
+	if !s.checkAdminCSRF(w, r, session) {
+		return repo.AdminUser{}, 0, false
+	}
+	id, ok := eventID(r)
+	if !ok {
+		s.writeError(w, stdhttp.StatusNotFound, "Not found", msgEventNotFound)
+		return repo.AdminUser{}, 0, false
+	}
+	return user, id, true
 }
 
 // checkAdminCSRF mirrors Python's check_admin_csrf (app/main.py:75-77):
@@ -181,7 +209,7 @@ func (s *Server) eventsPage(w stdhttp.ResponseWriter, r *stdhttp.Request) {
 		s.internalError(w)
 		return
 	}
-	user, _, _ := adminUserSession(r)
+	user, _, _ := adminFromContext(r)
 	events, err := s.store.ListEvents(r.Context())
 	if err != nil {
 		s.logger.Error("list events", "error", err)
@@ -207,7 +235,7 @@ func (s *Server) eventsCreate(w stdhttp.ResponseWriter, r *stdhttp.Request) {
 		s.internalError(w)
 		return
 	}
-	user, session, _ := adminUserSession(r)
+	user, session, _ := adminFromContext(r)
 	if !s.checkAdminCSRF(w, r, session) {
 		return
 	}
@@ -223,13 +251,7 @@ func (s *Server) eventsCreate(w stdhttp.ResponseWriter, r *stdhttp.Request) {
 	}
 	now := s.now()
 	assignAll := r.PostFormValue("assign_all") == "true"
-	ev := repo.Event{
-		Name: in.Name, Venue: in.Venue, Description: in.Description, EventDate: in.EventDate,
-		AttendanceOpen: in.AttendanceOpen, EventStart: in.EventStart,
-		LateAfter: in.LateAfter, AttendanceClose: in.AttendanceClose,
-		CheckoutOpen: in.CheckoutOpen, CheckoutClose: in.CheckoutClose,
-		Status: "active", CreatedBy: &user.ID, CreatedAt: now, UpdatedAt: now,
-	}
+	ev := eventFromInput(in, user.ID, now)
 	err := s.store.Tx(r.Context(), func(tx *repo.Store) error {
 		id, err := tx.CreateEvent(r.Context(), ev)
 		if err != nil {
@@ -298,7 +320,7 @@ func (s *Server) eventDetail(w stdhttp.ResponseWriter, r *stdhttp.Request) {
 		s.eventError(w, "event detail", err)
 		return
 	}
-	user, _, _ := adminUserSession(r)
+	user, _, _ := adminFromContext(r)
 	view := eventViewOf(ev, s.locationOrUTC())
 	view.Expected, view.Present, view.Late = dash.Expected, dash.Present, dash.Late
 	s.renderAdmin(w, s.adminTemplate(adminEventDetailPage), eventDetailPageData{
@@ -333,17 +355,8 @@ func (s *Server) eventError(w stdhttp.ResponseWriter, op string, err error) {
 // closed, every enabled code disabled (validity windows untouched), audit.
 // Repeat closes succeed and audit again, like Python.
 func (s *Server) eventClose(w stdhttp.ResponseWriter, r *stdhttp.Request) {
-	if s.store == nil {
-		s.internalError(w)
-		return
-	}
-	user, session, _ := adminUserSession(r)
-	if !s.checkAdminCSRF(w, r, session) {
-		return
-	}
-	id, ok := eventID(r)
+	user, id, ok := s.beginEventAction(w, r)
 	if !ok {
-		s.writeError(w, stdhttp.StatusNotFound, "Not found", msgEventNotFound)
 		return
 	}
 	now := s.now()
@@ -376,17 +389,8 @@ func (s *Server) eventClose(w stdhttp.ResponseWriter, r *stdhttp.Request) {
 // (app/main.py:274-291): validate the new code, disable the old rows
 // immediately (valid_until clamped to now), insert the new hash and audit.
 func (s *Server) eventRotateCode(w stdhttp.ResponseWriter, r *stdhttp.Request) {
-	if s.store == nil {
-		s.internalError(w)
-		return
-	}
-	user, session, _ := adminUserSession(r)
-	if !s.checkAdminCSRF(w, r, session) {
-		return
-	}
-	id, ok := eventID(r)
+	user, id, ok := s.beginEventAction(w, r)
 	if !ok {
-		s.writeError(w, stdhttp.StatusNotFound, "Not found", msgEventNotFound)
 		return
 	}
 	code, ok := validateEventCode(r.PostFormValue("event_code"))
@@ -432,17 +436,8 @@ func (s *Server) eventRotateCode(w stdhttp.ResponseWriter, r *stdhttp.Request) {
 // (app/main.py:263-271): enroll every active student not already enrolled,
 // audit mode + added count. Duplicate-safe by the NOT IN predicate.
 func (s *Server) eventAssignAll(w stdhttp.ResponseWriter, r *stdhttp.Request) {
-	if s.store == nil {
-		s.internalError(w)
-		return
-	}
-	user, session, _ := adminUserSession(r)
-	if !s.checkAdminCSRF(w, r, session) {
-		return
-	}
-	id, ok := eventID(r)
+	user, id, ok := s.beginEventAction(w, r)
 	if !ok {
-		s.writeError(w, stdhttp.StatusNotFound, "Not found", msgEventNotFound)
 		return
 	}
 	now := s.now()
@@ -514,7 +509,7 @@ func (s *Server) eventEditPage(w stdhttp.ResponseWriter, r *stdhttp.Request) {
 		s.eventError(w, "event edit page", err)
 		return
 	}
-	user, _, _ := adminUserSession(r)
+	user, _, _ := adminFromContext(r)
 	loc := s.locationOrUTC()
 	data := eventFormPageData{
 		User: user, CSRF: rawCSRF(r), Active: "events", EventID: ev.ID,
@@ -539,17 +534,8 @@ func (s *Server) eventEditPage(w stdhttp.ResponseWriter, r *stdhttp.Request) {
 // re-windowed — editing a schedule must not lock out the students holding
 // the current code.
 func (s *Server) eventEditPost(w stdhttp.ResponseWriter, r *stdhttp.Request) {
-	if s.store == nil {
-		s.internalError(w)
-		return
-	}
-	user, session, _ := adminUserSession(r)
-	if !s.checkAdminCSRF(w, r, session) {
-		return
-	}
-	id, ok := eventID(r)
+	user, id, ok := s.beginEventAction(w, r)
 	if !ok {
-		s.writeError(w, stdhttp.StatusNotFound, "Not found", msgEventNotFound)
 		return
 	}
 	in, msg := s.parseEventInput(r)
@@ -558,16 +544,27 @@ func (s *Server) eventEditPost(w stdhttp.ResponseWriter, r *stdhttp.Request) {
 		return
 	}
 	now := s.now()
+	// The form has no checkout inputs until PR-09 surfaces them; an edit
+	// that does not post them must preserve whatever dormant window a
+	// create/API caller stored.
+	postedCheckout := strings.TrimSpace(r.PostFormValue("checkout_open")) != "" ||
+		strings.TrimSpace(r.PostFormValue("checkout_close")) != ""
 	err := s.store.Tx(r.Context(), func(tx *repo.Store) error {
 		ev, err := tx.GetEventByID(r.Context(), id)
 		if err != nil {
 			return err
 		}
-		ev.Name, ev.Venue, ev.Description, ev.EventDate = in.Name, in.Venue, in.Description, in.EventDate
-		ev.AttendanceOpen, ev.EventStart = in.AttendanceOpen, in.EventStart
-		ev.LateAfter, ev.AttendanceClose = in.LateAfter, in.AttendanceClose
-		ev.CheckoutOpen, ev.CheckoutClose = in.CheckoutOpen, in.CheckoutClose
+		existingOpen, existingClose := ev.CheckoutOpen, ev.CheckoutClose
+		applyEventInput(&ev, in)
+		if !postedCheckout {
+			ev.CheckoutOpen, ev.CheckoutClose = existingOpen, existingClose
+		}
 		if err := tx.UpdateEvent(r.Context(), ev); err != nil {
+			return err
+		}
+		// Widening the schedule must not leave an enabled code expiring
+		// inside the event; never shorten an existing code window.
+		if _, err := tx.ExtendEnabledCodeWindow(r.Context(), id, in.AttendanceOpen, in.AttendanceClose); err != nil {
 			return err
 		}
 		_, err = tx.AppendAudit(r.Context(), repo.AuditLog{
