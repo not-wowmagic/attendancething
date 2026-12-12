@@ -125,8 +125,9 @@ a { color: var(--color-primary); }
 .switcher select { min-height: 44px; padding: 8px 10px; border: 1px solid var(--color-border); border-radius: var(--radius-sm); font: inherit; max-width: 100%; }
 .metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: var(--space-2); margin-bottom: var(--space-3); }
 .metrics article { background: var(--color-surface); border-radius: var(--radius); padding: var(--space-2); box-shadow: var(--shadow); }
-.metrics span { display: block; color: var(--color-muted); font-size: .875rem; }
+.metrics article > span { display: block; color: var(--color-muted); font-size: .875rem; }
 .metrics strong { font-size: 1.6rem; }
+.metrics strong span { display: inline; font-size: inherit; color: inherit; }
 .dashboard-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: var(--space-2); }
 .panel { background: var(--color-surface); border-radius: var(--radius); padding: var(--space-2); margin-bottom: var(--space-2); box-shadow: var(--shadow); min-width: 0; }
 .panel h2 { margin-top: 0; font-size: 1.1rem; }
