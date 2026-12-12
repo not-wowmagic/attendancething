@@ -1,0 +1,410 @@
+package repo
+
+import (
+	"context"
+	"database/sql"
+	"fmt"
+	"strings"
+	"time"
+
+	"attendancething/internal/db"
+)
+
+// AdminUser mirrors app/models.py AdminUser. PasswordHash is stored here;
+// hashing/verification is PR-04.
+type AdminUser struct {
+	ID           int64
+	Username     string
+	PasswordHash string
+	FullName     string
+	Role         string
+	Active       bool
+	CreatedAt    time.Time
+}
+
+const adminUserCols = "id, username, password_hash, full_name, role, active, created_at"
+
+func scanAdminUser(row interface{ Scan(...any) error }) (AdminUser, error) {
+	var u AdminUser
+	var active int
+	var createdS string
+	if err := row.Scan(&u.ID, &u.Username, &u.PasswordHash, &u.FullName, &u.Role, &active, &createdS); err != nil {
+		return AdminUser{}, err
+	}
+	u.Active = active != 0
+	var err error
+	if u.CreatedAt, err = db.ParseTime(createdS); err != nil {
+		return AdminUser{}, err
+	}
+	return u, nil
+}
+
+// CreateAdminUser inserts a user (role defaults "viewer", active true).
+func (s *Store) CreateAdminUser(ctx context.Context, u AdminUser) (int64, error) {
+	if u.Role == "" {
+		u.Role = "viewer"
+	}
+	res, err := s.exec(ctx, `INSERT INTO admin_users (username, password_hash, full_name, role, active, created_at)
+		VALUES (?, ?, ?, ?, ?, ?)`,
+		u.Username, u.PasswordHash, u.FullName, u.Role, boolArg(u.Active), timeArg(u.CreatedAt))
+	if err != nil {
+		return 0, wrap("create admin user", err)
+	}
+	id, err := res.LastInsertId()
+	if err != nil {
+		return 0, fmt.Errorf("create admin user: %w", err)
+	}
+	return id, nil
+}
+
+// GetAdminUserByID returns sql.ErrNoRows when absent.
+func (s *Store) GetAdminUserByID(ctx context.Context, id int64) (AdminUser, error) {
+	row := s.DB.QueryRowContext(ctx, "SELECT "+adminUserCols+" FROM admin_users WHERE id = ?", id)
+	return scanAdminUser(row)
+}
+
+// GetAdminUserByUsername mirrors the login lookup.
+func (s *Store) GetAdminUserByUsername(ctx context.Context, username string) (AdminUser, error) {
+	row := s.DB.QueryRowContext(ctx, "SELECT "+adminUserCols+" FROM admin_users WHERE username = ?", username)
+	return scanAdminUser(row)
+}
+
+// UpdateAdminUser writes mutable fields (not created_at).
+func (s *Store) UpdateAdminUser(ctx context.Context, u AdminUser) error {
+	res, err := s.exec(ctx, `UPDATE admin_users SET username=?, password_hash=?, full_name=?,
+		role=?, active=? WHERE id=?`,
+		u.Username, u.PasswordHash, u.FullName, u.Role, boolArg(u.Active), u.ID)
+	if err != nil {
+		return wrap("update admin user", err)
+	}
+	n, err := rowsAffected(res)
+	if err != nil {
+		return err
+	}
+	if n == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
+// SetAdminUserPasswordHash replaces the stored hash (PR-04 computes it).
+func (s *Store) SetAdminUserPasswordHash(ctx context.Context, id int64, hash string) error {
+	res, err := s.exec(ctx, "UPDATE admin_users SET password_hash=? WHERE id=?", hash, id)
+	if err != nil {
+		return wrap("set admin password hash", err)
+	}
+	n, err := rowsAffected(res)
+	if err != nil {
+		return err
+	}
+	if n == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
+// ListAdminUsers mirrors GET /admin/users ordering (username).
+func (s *Store) ListAdminUsers(ctx context.Context) ([]AdminUser, error) {
+	rows, err := s.DB.QueryContext(ctx, "SELECT "+adminUserCols+" FROM admin_users ORDER BY username")
+	if err != nil {
+		return nil, fmt.Errorf("list admin users: %w", err)
+	}
+	defer rows.Close()
+	var out []AdminUser
+	for rows.Next() {
+		u, err := scanAdminUser(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, u)
+	}
+	return out, rows.Err()
+}
+
+// --- Login sessions ---------------------------------------------------------
+
+// LoginSession mirrors app/models.py LoginSession. Token/CSRF are stored as
+// hashes supplied by the caller (PR-04 mints and hashes).
+type LoginSession struct {
+	ID            int64
+	TokenHash     string
+	CSRFTokenHash string
+	AdminUserID   int64
+	ExpiresAt     time.Time
+	CreatedAt     time.Time
+}
+
+const loginSessionCols = "id, token_hash, csrf_token_hash, admin_user_id, expires_at, created_at"
+
+func scanLoginSession(row interface{ Scan(...any) error }) (LoginSession, error) {
+	var ls LoginSession
+	var expS, createdS string
+	if err := row.Scan(&ls.ID, &ls.TokenHash, &ls.CSRFTokenHash, &ls.AdminUserID, &expS, &createdS); err != nil {
+		return LoginSession{}, err
+	}
+	var err error
+	if ls.ExpiresAt, err = db.ParseTime(expS); err != nil {
+		return LoginSession{}, err
+	}
+	if ls.CreatedAt, err = db.ParseTime(createdS); err != nil {
+		return LoginSession{}, err
+	}
+	return ls, nil
+}
+
+// CreateLoginSession inserts a session row.
+func (s *Store) CreateLoginSession(ctx context.Context, ls LoginSession) (int64, error) {
+	res, err := s.exec(ctx, `INSERT INTO login_sessions (token_hash, csrf_token_hash, admin_user_id, expires_at, created_at)
+		VALUES (?, ?, ?, ?, ?)`,
+		ls.TokenHash, ls.CSRFTokenHash, ls.AdminUserID,
+		db.FormatTime(ls.ExpiresAt), timeArg(ls.CreatedAt))
+	if err != nil {
+		return 0, wrap("create login session", err)
+	}
+	id, err := res.LastInsertId()
+	if err != nil {
+		return 0, fmt.Errorf("create login session: %w", err)
+	}
+	return id, nil
+}
+
+// GetLoginSessionByTokenHash mirrors get_admin_session: unexpired only
+// (expires_at > now), with `now` injected for tests.
+func (s *Store) GetLoginSessionByTokenHash(ctx context.Context, tokenHash string, now time.Time) (LoginSession, error) {
+	row := s.DB.QueryRowContext(ctx, "SELECT "+loginSessionCols+
+		" FROM login_sessions WHERE token_hash = ? AND expires_at > ?",
+		tokenHash, db.FormatTime(now))
+	return scanLoginSession(row)
+}
+
+// DeleteLoginSession removes a session (logout data access).
+func (s *Store) DeleteLoginSession(ctx context.Context, id int64) error {
+	res, err := s.exec(ctx, "DELETE FROM login_sessions WHERE id = ?", id)
+	if err != nil {
+		return wrap("delete login session", err)
+	}
+	n, err := rowsAffected(res)
+	if err != nil {
+		return err
+	}
+	if n == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
+// DeleteExpiredLoginSessions removes sessions expired at or before now.
+func (s *Store) DeleteExpiredLoginSessions(ctx context.Context, now time.Time) (int64, error) {
+	res, err := s.exec(ctx, "DELETE FROM login_sessions WHERE expires_at <= ?", db.FormatTime(now))
+	if err != nil {
+		return 0, wrap("delete expired login sessions", err)
+	}
+	return res.RowsAffected()
+}
+
+// --- Audit ------------------------------------------------------------------
+
+// AuditLog mirrors app/models.py AuditLog.
+type AuditLog struct {
+	ID           int64
+	Timestamp    time.Time
+	AdminUserID  *int64
+	StudentID    *int64
+	EventID      *int64
+	SessionID    *int64
+	IPAddress    string
+	Action       string
+	Result       string
+	MetadataJSON string
+}
+
+const auditCols = `id, timestamp, admin_user_id, student_id, event_id, session_id,
+	ip_address, action, result, metadata_json`
+
+func scanAudit(row interface{ Scan(...any) error }) (AuditLog, error) {
+	var a AuditLog
+	var tsS string
+	var adminID, studentID, eventID, sessionID sql.NullInt64
+	if err := row.Scan(&a.ID, &tsS, &adminID, &studentID, &eventID, &sessionID,
+		&a.IPAddress, &a.Action, &a.Result, &a.MetadataJSON); err != nil {
+		return AuditLog{}, err
+	}
+	var err error
+	if a.Timestamp, err = db.ParseTime(tsS); err != nil {
+		return AuditLog{}, err
+	}
+	if adminID.Valid {
+		v := adminID.Int64
+		a.AdminUserID = &v
+	}
+	if studentID.Valid {
+		v := studentID.Int64
+		a.StudentID = &v
+	}
+	if eventID.Valid {
+		v := eventID.Int64
+		a.EventID = &v
+	}
+	if sessionID.Valid {
+		v := sessionID.Int64
+		a.SessionID = &v
+	}
+	return a, nil
+}
+
+// AppendAudit inserts one audit row (metadata_json defaults "{}" like Python).
+func (s *Store) AppendAudit(ctx context.Context, a AuditLog) (int64, error) {
+	if a.MetadataJSON == "" {
+		a.MetadataJSON = "{}"
+	}
+	res, err := s.exec(ctx, `INSERT INTO audit_logs (timestamp, admin_user_id, student_id,
+		event_id, session_id, ip_address, action, result, metadata_json)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		timeArg(a.Timestamp), idPtrArg(a.AdminUserID), idPtrArg(a.StudentID),
+		idPtrArg(a.EventID), idPtrArg(a.SessionID), a.IPAddress, a.Action, a.Result, a.MetadataJSON)
+	if err != nil {
+		return 0, wrap("append audit", err)
+	}
+	id, err := res.LastInsertId()
+	if err != nil {
+		return 0, fmt.Errorf("append audit: %w", err)
+	}
+	return id, nil
+}
+
+// AuditFilter filters ListAudit; empty strings and nil ids mean "any".
+type AuditFilter struct {
+	Action      string
+	Result      string
+	AdminUserID *int64
+	EventID     *int64
+	StudentID   *int64
+}
+
+// ListAudit returns rows newest-first (Python /admin/audit order) with
+// optional exact-match filters and limit/offset pagination.
+func (s *Store) ListAudit(ctx context.Context, f AuditFilter, limit, offset int) ([]AuditLog, error) {
+	var conds []string
+	args := []any{}
+	if f.Action != "" {
+		conds = append(conds, "action = ?")
+		args = append(args, f.Action)
+	}
+	if f.Result != "" {
+		conds = append(conds, "result = ?")
+		args = append(args, f.Result)
+	}
+	if f.AdminUserID != nil {
+		conds = append(conds, "admin_user_id = ?")
+		args = append(args, *f.AdminUserID)
+	}
+	if f.EventID != nil {
+		conds = append(conds, "event_id = ?")
+		args = append(args, *f.EventID)
+	}
+	if f.StudentID != nil {
+		conds = append(conds, "student_id = ?")
+		args = append(args, *f.StudentID)
+	}
+	query := "SELECT " + auditCols + " FROM audit_logs"
+	if len(conds) > 0 {
+		query += " WHERE " + strings.Join(conds, " AND ")
+	}
+	query += " ORDER BY timestamp DESC, id DESC"
+	if limit > 0 {
+		query += " LIMIT ?"
+		args = append(args, limit)
+		if offset > 0 {
+			query += " OFFSET ?"
+			args = append(args, offset)
+		}
+	}
+	rows, err := s.DB.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, fmt.Errorf("list audit: %w", err)
+	}
+	defer rows.Close()
+	var out []AuditLog
+	for rows.Next() {
+		a, err := scanAudit(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, a)
+	}
+	return out, rows.Err()
+}
+
+// --- Backups ----------------------------------------------------------------
+
+// BackupRecord mirrors app/models.py BackupRecord. File copying itself is
+// PR-13/backup-service work; this is the record data access.
+type BackupRecord struct {
+	ID        int64
+	Filename  string
+	CreatedAt time.Time
+	CreatedBy *int64
+	Reason    string
+}
+
+const backupCols = "id, filename, created_at, created_by, reason"
+
+func scanBackup(row interface{ Scan(...any) error }) (BackupRecord, error) {
+	var b BackupRecord
+	var createdS string
+	var createdBy sql.NullInt64
+	if err := row.Scan(&b.ID, &b.Filename, &createdS, &createdBy, &b.Reason); err != nil {
+		return BackupRecord{}, err
+	}
+	var err error
+	if b.CreatedAt, err = db.ParseTime(createdS); err != nil {
+		return BackupRecord{}, err
+	}
+	if createdBy.Valid {
+		v := createdBy.Int64
+		b.CreatedBy = &v
+	}
+	return b, nil
+}
+
+// CreateBackupRecord inserts a backup record (reason defaults "manual").
+func (s *Store) CreateBackupRecord(ctx context.Context, b BackupRecord) (int64, error) {
+	if b.Reason == "" {
+		b.Reason = "manual"
+	}
+	res, err := s.exec(ctx, `INSERT INTO backups (filename, created_at, created_by, reason)
+		VALUES (?, ?, ?, ?)`,
+		b.Filename, timeArg(b.CreatedAt), idPtrArg(b.CreatedBy), b.Reason)
+	if err != nil {
+		return 0, wrap("create backup record", err)
+	}
+	id, err := res.LastInsertId()
+	if err != nil {
+		return 0, fmt.Errorf("create backup record: %w", err)
+	}
+	return id, nil
+}
+
+// ListBackupRecords returns records newest-first.
+func (s *Store) ListBackupRecords(ctx context.Context, limit int) ([]BackupRecord, error) {
+	query := "SELECT " + backupCols + " FROM backups ORDER BY created_at DESC, id DESC"
+	args := []any{}
+	if limit > 0 {
+		query += " LIMIT ?"
+		args = append(args, limit)
+	}
+	rows, err := s.DB.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, fmt.Errorf("list backup records: %w", err)
+	}
+	defer rows.Close()
+	var out []BackupRecord
+	for rows.Next() {
+		b, err := scanBackup(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, b)
+	}
+	return out, rows.Err()
+}
