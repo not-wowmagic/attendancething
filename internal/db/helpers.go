@@ -18,13 +18,21 @@ const (
 // FormatTime renders t as naive UTC text.
 func FormatTime(t time.Time) string { return t.UTC().Format(TimeLayout) }
 
-// ParseTime parses naive UTC text (also accepts a fractional-seconds suffix
-// Python may emit).
+// ParseTime parses naive UTC text. Also accepts fractional seconds and
+// RFC3339: modernc returns DATETIME-declared columns formatted RFC3339 when
+// scanned as text, while Python stores naive text.
 func ParseTime(s string) (time.Time, error) {
 	if t, err := time.ParseInLocation(TimeLayout, s, time.UTC); err == nil {
 		return t, nil
 	}
-	return time.ParseInLocation(TimeLayout+".999999", s, time.UTC)
+	if t, err := time.ParseInLocation(TimeLayout+".999999", s, time.UTC); err == nil {
+		return t, nil
+	}
+	t, err := time.Parse(time.RFC3339, s)
+	if err != nil {
+		return time.Time{}, err
+	}
+	return t.UTC(), nil
 }
 
 // FormatDate renders t's date portion as text.
