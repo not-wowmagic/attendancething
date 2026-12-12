@@ -8,7 +8,7 @@ Baseline numbers: [docs/baseline-metrics.md](baseline-metrics.md).
 | PR | Phase | Commits in PR | Running total |
 | --- | --- | --- | --- |
 | PR-01 | Phase 0 — Freeze Python baseline | 16 | 16 |
-| PR-02 | Phase 1 — Go skeleton, config, HTTP, gates/CI | 21 | 37 |
+| PR-02 | Phase 1 — Go skeleton, config, HTTP, gates/CI | 22 | 38 |
 
 PR-02 commits (branch `phase-02-go-skeleton-build`):
 
@@ -32,7 +32,8 @@ PR-02 commits (branch `phase-02-go-skeleton-build`):
 18. `77e2bac ci: [P2] add coverage and binary-size steps to Windows Go job` (code-review Spec)
 19. `b69ab25 fix: [P2] reject sqlite: single-colon URLs and root-proof unwritable-dir test` (sol-loop R3 S1/S3)
 20. `b02b1d6 ci: [P2] fail Windows coverage/size steps on native command errors` (sol-loop R3 S2)
-21. `docs: [P2] finalize PR-02 ledger, gate, and protection outcome` (this commit)
+21. `09050dc docs: [P2] finalize PR-02 ledger, gate, and protection outcome`
+22. `fix: [P2] make check.sh executable and fix pwsh coverprofile arg passing` (first CI-red fix round; see blockers)
 
 Every PR-02 commit was verified bisectable in a detached worktree
 (`gofmt -l` clean on committed blobs, `go vet`, `go test ./...`, windows +
@@ -175,3 +176,4 @@ not fixed in Python.
 | PR-02: `sqlite:` single-colon URLs regressed to literal paths (sol-loop R3 S1) | Dropping the `sqlite:` branch (code-review cleanup) made `sqlite:foo.db` fall through to the bare-path case — on Windows `sqlite:C:\…` would become a bogus ADS-style path. Fixed (`b69ab25`) with an explicit rejection case + parser tests; rebuilt binary now errors immediately (verified by reviewer in R4). |
 | PR-02: Windows CI pwsh steps could mask native failures (sol-loop R3 S2) | pwsh continues past failing native commands; `$PSNativeCommandUseErrorActionPreference=$true` was tried and verified ineffective in this pwsh (block continued, exit 0). Fixed (`b02b1d6`) with explicit `$LASTEXITCODE` checks after every native command; verified exit 3 propagation locally. |
 | PR-02: heavy-job helper queue still headed by stale PR-01 ticket | Subsequent `wait` calls queued behind `phase0-1-022-preflight (#2)`; the slot for ticket `0ca7d50a…` arrived only after foreground work had superseded it. Same workaround as PR-01 (foreground shells); numbers unaffected. |
+| PR-02: first CI run red on both Go jobs (Python `test` + CodeQL green) | Root causes (systematic-debugging from job logs, both reproduced locally): (1) Linux — `scripts/check.sh` committed mode 100644, `./scripts/check.sh` → Permission denied (126). (2) Windows coverage step — pwsh native arg passing mangles `-coverprofile=coverage.out` into a `.out` package argument (`FAIL .out [setup failed]`); the space form `-coverprofile coverage.out` works (verified locally, exit 0). Fix commit 22: `git update-index --chmod=+x scripts/check.sh` + space-form flag. Windows gate step itself had passed in CI; Linux gate never ran. Fix round 1 of max 3. |
