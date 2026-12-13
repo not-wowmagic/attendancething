@@ -564,6 +564,42 @@ func (s *Store) VacuumInto(ctx context.Context, targetPath string) error {
 	return nil
 }
 
+// GetBackupRecord returns one backups row; sql.ErrNoRows when absent.
+func (s *Store) GetBackupRecord(ctx context.Context, id int64) (BackupRecord, error) {
+	row := s.sqldb.QueryRowContext(ctx, "SELECT "+backupCols+" FROM backups WHERE id = ?", id)
+	return scanBackup(row)
+}
+
+// ListBackupRecordsPage returns one page of backups (newest first) plus the
+// unpaginated total.
+func (s *Store) ListBackupRecordsPage(ctx context.Context, limit, offset int) ([]BackupRecord, int, error) {
+	var total int
+	if err := s.sqldb.QueryRowContext(ctx, "SELECT COUNT(*) FROM backups").Scan(&total); err != nil {
+		return nil, 0, fmt.Errorf("count backup records: %w", err)
+	}
+	if limit <= 0 {
+		limit = 50
+	}
+	if offset < 0 {
+		offset = 0
+	}
+	rows, err := s.sqldb.QueryContext(ctx,
+		"SELECT "+backupCols+" FROM backups ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?", limit, offset)
+	if err != nil {
+		return nil, 0, fmt.Errorf("list backup records page: %w", err)
+	}
+	defer rows.Close()
+	var out []BackupRecord
+	for rows.Next() {
+		b, err := scanBackup(rows)
+		if err != nil {
+			return nil, 0, opErr("list backup records page", err)
+		}
+		out = append(out, b)
+	}
+	return out, total, rows.Err()
+}
+
 // ListBackupRecords returns records newest-first.
 func (s *Store) ListBackupRecords(ctx context.Context, limit int) ([]BackupRecord, error) {
 	query := "SELECT " + backupCols + " FROM backups ORDER BY created_at DESC, id DESC"

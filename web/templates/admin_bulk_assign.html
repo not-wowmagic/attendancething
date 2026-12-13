@@ -1,0 +1,69 @@
+{{define "title"}}Bulk assign students{{end}}
+{{define "content"}}
+<div class="page-heading">
+  <div>
+    <p class="school-kicker">EVENT PARTICIPANTS</p>
+    <h1>Bulk assign students</h1>
+    <p class="event-meta">{{.EventName}}</p>
+  </div>
+  <a class="button secondary small" href="/admin/events/{{.EventID}}">Back to event</a>
+</div>
+{{if .Error}}<p class="field-error" role="alert">{{.Error}}</p>{{end}}
+<section class="panel">
+  <h2>Choose students</h2>
+  <p class="muted">Criteria combine with AND and match active students exactly. Tick the whole-roster box to assign every active student instead.</p>
+  <form method="post" action="/admin/events/{{.EventID}}/bulk-assign" class="filter-row">
+    <input type="hidden" name="csrf" value="{{.CSRF}}">
+    <label for="program">Program</label>
+    <select id="program" name="program">
+      <option value="">Any program</option>
+      {{range .Programs}}<option value="{{.}}" {{if eq . $.Selected.Program}}selected{{end}}>{{.}}</option>{{end}}
+    </select>
+    <label for="year_level">Year level</label>
+    <select id="year_level" name="year_level">
+      <option value="">Any year level</option>
+      {{range .Years}}<option value="{{.}}" {{if eq . $.Selected.YearLevel}}selected{{end}}>{{.}}</option>{{end}}
+    </select>
+    <label for="section">Section</label>
+    <select id="section" name="section">
+      <option value="">Any section</option>
+      {{range .Sections}}<option value="{{.}}" {{if eq . $.Selected.Section}}selected{{end}}>{{.}}</option>{{end}}
+    </select>
+    <label class="checkbox"><input type="checkbox" name="whole_roster" value="true" {{if .Selected.WholeRoster}}checked{{end}}> Whole active roster</label>
+    <button class="button secondary" type="submit">Preview</button>
+  </form>
+</section>
+{{if .Preview}}
+<section class="panel">
+  <h2>Preview</h2>
+  <dl class="detail-list">
+    <dt>Matched active students</dt><dd>{{.Preview.Matched}}</dd>
+    <dt>Already assigned</dt><dd>{{.Preview.AlreadyAssigned}}</dd>
+    <dt>To be added</dt><dd>{{.Preview.ToAdd}}</dd>
+  </dl>
+  {{if .Preview.ByProgram}}<h3>By program</h3>
+  <div class="table-wrap"><table>
+    <thead><tr><th>Value</th><th>Matched</th><th>Already assigned</th><th>To be added</th></tr></thead>
+    <tbody>{{range .Preview.ByProgram}}<tr><td>{{.Value}}</td><td>{{.Matched}}</td><td>{{.AlreadyAssigned}}</td><td>{{.ToAdd}}</td></tr>{{end}}</tbody>
+  </table></div>{{end}}
+  {{if .Preview.ByYearLevel}}<h3>By year level</h3>
+  <div class="table-wrap"><table>
+    <thead><tr><th>Value</th><th>Matched</th><th>Already assigned</th><th>To be added</th></tr></thead>
+    <tbody>{{range .Preview.ByYearLevel}}<tr><td>{{.Value}}</td><td>{{.Matched}}</td><td>{{.AlreadyAssigned}}</td><td>{{.ToAdd}}</td></tr>{{end}}</tbody>
+  </table></div>{{end}}
+  {{if .Preview.BySection}}<h3>By section</h3>
+  <div class="table-wrap"><table>
+    <thead><tr><th>Value</th><th>Matched</th><th>Already assigned</th><th>To be added</th></tr></thead>
+    <tbody>{{range .Preview.BySection}}<tr><td>{{.Value}}</td><td>{{.Matched}}</td><td>{{.AlreadyAssigned}}</td><td>{{.ToAdd}}</td></tr>{{end}}</tbody>
+  </table></div>{{end}}
+  <form method="post" action="/admin/events/{{.EventID}}/bulk-assign/apply">
+    <input type="hidden" name="csrf" value="{{.CSRF}}">
+    <input type="hidden" name="program" value="{{.Preview.Criteria.Program}}">
+    <input type="hidden" name="year_level" value="{{.Preview.Criteria.YearLevel}}">
+    <input type="hidden" name="section" value="{{.Preview.Criteria.Section}}">
+    {{if .Preview.Criteria.WholeRoster}}<input type="hidden" name="whole_roster" value="true">{{end}}
+    <button class="button secondary" type="submit">Assign {{.Preview.ToAdd}} students</button>
+  </form>
+</section>
+{{end}}
+{{end}}

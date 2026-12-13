@@ -1,0 +1,55 @@
+package repo
+
+import (
+	"context"
+	"fmt"
+	"time"
+
+	"attendancething/internal/db"
+)
+
+// PrunePreview holds the counts the Python prune script would act on at one
+// instant (scripts/prune_sessions.py), derived exactly from that script:
+//
+//   - failed_attempts: DELETE WHERE attempted_at < cutoff
+//   - attendance_sessions: UPDATE ip_address="", user_agent_hash=""
+//     WHERE first_seen < cutoff (Python counts every matched row,
+//     including already-blank ones — preview matches that rowcount exactly)
+//   - login_sessions: DELETE WHERE expires_at < now (strict)
+//
+// cutoff = now − retentionDays (Python: utcnow() − timedelta(days=…), and
+// ATTENDANCE_SESSION_RETENTION_DAYS, default 30). Backups are never pruned
+// by the Python script, so they are not counted here.
+type PrunePreview struct {
+	Cutoff               time.Time
+	FailedAttempts       int
+	SessionsToScrub      int
+	ExpiredLoginSessions int
+}
+
+// PrunePreviewCounts counts what a prune run at `now` would delete/scrub.
+// All bounds are strict `<` comparisons, exactly as in the Python script.
+func (s *Store) PrunePreviewCounts(ctx context.Context, now time.Time, retentionDays int) (PrunePreview, error) {
+	// UTC AddDate, not a Duration multiply: retentionDays above ~106751
+	// would overflow time.Duration (sol-loop R1 S6), and AddDate in a
+	// local zone would shift the cutoff by a DST delta across transitions
+	// (R2 S8) — Python's timedelta on naive UTC is exact 24h days.
+	cutoff := now.UTC().AddDate(0, 0, -retentionDays)
+	pv := PrunePreview{Cutoff: cutoff}
+	queries := []struct {
+		sql string
+		arg string
+		dst *int
+	}{
+		{"SELECT COUNT(*) FROM failed_attempts WHERE attempted_at < ?", db.FormatTime(cutoff), &pv.FailedAttempts},
+		{"SELECT COUNT(*) FROM attendance_sessions WHERE first_seen < ?",
+			db.FormatTime(cutoff), &pv.SessionsToScrub},
+		{"SELECT COUNT(*) FROM login_sessions WHERE expires_at < ?", db.FormatTime(now), &pv.ExpiredLoginSessions},
+	}
+	for _, q := range queries {
+		if err := s.sqldb.QueryRowContext(ctx, q.sql, q.arg).Scan(q.dst); err != nil {
+			return PrunePreview{}, fmt.Errorf("prune preview count: %w", err)
+		}
+	}
+	return pv, nil
+}

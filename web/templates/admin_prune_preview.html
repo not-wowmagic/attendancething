@@ -1,0 +1,21 @@
+{{define "title"}}Prune preview{{end}}
+{{define "content"}}
+<div class="page-heading">
+  <div><p class="school-kicker">MAINTENANCE</p><h1>Prune preview</h1></div>
+  <a class="button secondary small" href="/admin/backups">Back to backups</a>
+</div>
+<section class="panel">
+  <p>These are the counts a prune run would act on right now, using the same rules as the Python prune script. Failed attempts and device sessions count only when strictly older than <strong>{{.RetentionDays}} days</strong> (earlier than {{.CutoffText}}); login sessions count when already expired. This page changes nothing — the prune itself runs from the command line with the server stopped.</p>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>What</th><th>Rows</th><th>Prune action</th></tr></thead>
+      <tbody>
+        <tr><td>Failed check-in attempts older than the retention window</td><td>{{.FailedAttempts}}</td><td>Deleted</td></tr>
+        <tr><td>Device sessions older than the retention window</td><td>{{.SessionsToScrub}}</td><td>IP and user-agent scrubbed</td></tr>
+        <tr><td>Admin login sessions already expired</td><td>{{.ExpiredLoginSessions}}</td><td>Deleted</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="muted">Backups are never pruned by this rule. A row exactly at the retention cutoff is kept (only strictly older rows count), and a login session expiring exactly now is not yet counted.</p>
+</section>
+{{end}}

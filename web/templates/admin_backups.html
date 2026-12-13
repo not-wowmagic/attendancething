@@ -1,0 +1,45 @@
+{{define "title"}}Backups{{end}}
+{{define "content"}}
+<div class="page-heading">
+  <div><p class="school-kicker">DATABASE BACKUPS</p><h1>Backups</h1></div>
+  {{if eq .User.Role "super_admin"}}<a class="button secondary small" href="/admin/maintenance/prune-preview">Prune preview</a>{{end}}
+</div>
+{{if .VerifyText}}<p class="notice" role="status">{{.VerifyText}}</p>{{end}}
+<section class="panel">
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>File</th><th>Size</th><th>Created</th><th>Reason</th><th>Integrity</th><th>Actions</th></tr></thead>
+      <tbody>
+        {{range .Backups}}
+        <tr>
+          <td>{{.Filename}}</td>
+          <td>{{.SizeText}}</td>
+          <td>{{.CreatedText}}</td>
+          <td>{{.Reason}}</td>
+          <td>{{.Integrity}}</td>
+          <td>
+            <a class="button ghost small" href="/admin/backups/{{.ID}}/download">Download</a>
+            <form method="post" action="/admin/backups/{{.ID}}/verify">
+              <input type="hidden" name="csrf" value="{{$.CSRF}}">
+              <input type="hidden" name="page" value="{{$.Pager.Page}}">
+              <input type="hidden" name="per_page" value="{{$.Pager.PerPage}}">
+              <button class="button ghost small" type="submit">Verify</button>
+            </form>
+          </td>
+        </tr>
+        {{else}}<tr><td colspan="6">No backups yet.</td></tr>{{end}}
+      </tbody>
+    </table>
+  </div>
+  {{template "pager" .Pager}}
+</section>
+<section class="panel">
+  <h2>Restore a backup</h2>
+  <p>Restoring is a command-line operation only. <strong>Stop the server first</strong>, test the restore on a copy of the backup before touching the live database, and note that the restore command keeps a pre-restore safety copy of the current database under <code>backups/pre-restore/</code>.</p>
+  <p>Windows (PowerShell, with <code>attendancething.exe</code> in the current directory):</p>
+  <pre><code>.\attendancething.exe restore backups/2026-01-01/000000.db --confirm</code></pre>
+  <p>Linux:</p>
+  <pre><code>./attendancething restore backups/2026-01-01/000000.db --confirm</code></pre>
+  <p class="muted">Replace the file name with the backup you picked above. The server must stay stopped until the restore finishes; start it again afterwards.</p>
+</section>
+{{end}}

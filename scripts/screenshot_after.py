@@ -37,6 +37,13 @@ Captures, per viewport, against the built Go binary:
 - ``poster``           GET /admin/events/1/poster: printable QR sheet.
 - ``poster-print``     the poster with print media emulated at A4 size.
 - ``checkout-done``    the result page after clicking Check out.
+- ``bulk-assign``      GET /admin/events/1/bulk-assign: criteria form.
+- ``bulk-preview``     the bulk preview counts for program=BSCS (Ben).
+- ``bulk-applied``     the event detail participants after a bulk apply.
+- ``event-participants`` the participants panel (remove + checked-in + pager).
+- ``backups``          GET /admin/backups after creating one backup.
+- ``backups-verify``   the backups list with the ok verify flash.
+- ``prune-preview``    GET /admin/maintenance/prune-preview (super admin).
 
 Each state gets its own server + seed DB: the public check-in consumes the
 device session, so a shared DB would turn the later captures into
@@ -432,6 +439,122 @@ def capture_checkout_done(base_url: str, out_dir: Path, width: int, browser) -> 
         page.close()
 
 
+def capture_bulk_assign(base_url: str, out_dir: Path, width: int, browser) -> Path:
+    page = browser.new_page(viewport=VIEWPORTS[width])
+    shot = out_dir / f"bulk-assign-{width}.png"
+    try:
+        admin_login(page, base_url)
+        page.goto(f"{base_url}/admin/events/1/bulk-assign")
+        page.get_by_text("Bulk assign students").wait_for()
+        page.screenshot(path=str(shot))
+        return shot
+    finally:
+        page.close()
+
+
+def _bulk_preview_bscs(page, base_url: str) -> None:
+    page.goto(f"{base_url}/admin/events/1/bulk-assign")
+    page.locator("#program").select_option("BSCS")
+    page.get_by_role("button", name="Preview").click()
+    page.get_by_text("To be added").first.wait_for()
+
+
+def capture_bulk_preview(base_url: str, out_dir: Path, width: int, browser) -> Path:
+    page = browser.new_page(viewport=VIEWPORTS[width])
+    shot = out_dir / f"bulk-preview-{width}.png"
+    try:
+        admin_login(page, base_url)
+        _bulk_preview_bscs(page, base_url)
+        page.screenshot(path=str(shot))
+        print(f"bulk preview ok at {width}px")
+        return shot
+    finally:
+        page.close()
+
+
+def capture_bulk_applied(base_url: str, out_dir: Path, width: int, browser) -> Path:
+    """Apply the BSCS preview, then shoot the participants panel."""
+    page = browser.new_page(viewport=VIEWPORTS[width])
+    shot = out_dir / f"bulk-applied-{width}.png"
+    try:
+        admin_login(page, base_url)
+        _bulk_preview_bscs(page, base_url)
+        page.get_by_role("button", name="Assign 1 students").click()
+        page.wait_for_url("**/admin/events/1")
+        panel = page.locator("section.panel:has(h2:text-is('Participants'))")
+        panel.wait_for()
+        panel.screenshot(path=str(shot))
+        print(f"bulk applied ok at {width}px")
+        return shot
+    finally:
+        page.close()
+
+
+def capture_event_participants(base_url: str, out_dir: Path, width: int, browser) -> Path:
+    """Participants panel on a used-session seed: one checked-in student
+    (Ana, no remove form) and one removable (Gabriel), pager at per_page=1."""
+    page = browser.new_page(viewport=VIEWPORTS[width])
+    shot = out_dir / f"event-participants-{width}.png"
+    try:
+        admin_login(page, base_url)
+        page.goto(f"{base_url}/admin/events/1?per_page=1")
+        panel = page.locator("section.panel:has(h2:text-is('Participants'))")
+        panel.wait_for()
+        if width == 360:
+            # The table scrolls sideways at 360px; show the Action column
+            # (the sessions-shot pattern).
+            panel.locator(".table-wrap").evaluate(
+                "e => { e.scrollLeft = e.scrollWidth; }")
+            page.wait_for_timeout(300)
+        panel.screenshot(path=str(shot))
+        return shot
+    finally:
+        page.close()
+
+
+def _create_backup(page, base_url: str) -> None:
+    page.goto(f"{base_url}/admin")
+    page.get_by_text("LIVE EVENT").wait_for()
+    page.get_by_role("button", name="Create backup").click()
+    page.wait_for_url("**/admin")
+
+
+def capture_backups(base_url: str, out_dir: Path, width: int, browser) -> Path:
+    page = browser.new_page(viewport=VIEWPORTS[width])
+    shot = out_dir / f"backups-{width}.png"
+    try:
+        admin_login(page, base_url)
+        _create_backup(page, base_url)
+        page.goto(f"{base_url}/admin/backups")
+        page.get_by_text("Restore a backup").wait_for()
+        page.screenshot(path=str(shot))
+        print(f"backups list ok at {width}px")
+        return shot
+    finally:
+        page.close()
+
+
+def capture_backups_verify(base_url: str, out_dir: Path, width: int, browser) -> Path:
+    page = browser.new_page(viewport=VIEWPORTS[width])
+    shot = out_dir / f"backups-verify-{width}.png"
+    try:
+        admin_login(page, base_url)
+        _create_backup(page, base_url)
+        page.goto(f"{base_url}/admin/backups")
+        page.get_by_role("button", name="Verify").first.click()
+        page.get_by_text("Integrity check result: ok").wait_for()
+        page.screenshot(path=str(shot))
+        print(f"backup verify ok at {width}px")
+        return shot
+    finally:
+        page.close()
+
+
+def capture_prune_preview(base_url: str, out_dir: Path, width: int, browser) -> Path:
+    return capture_admin_page("/admin/maintenance/prune-preview", "prune-preview",
+                              base_url, out_dir, width, browser)
+
+
 STATES = [
     ("open", capture_dashboard, {"with_used_session": True}),
     (None, capture_dashboard_zero, {}),
@@ -451,6 +574,13 @@ STATES = [
     ("open", capture_account_password, {}),
     ("open", capture_poster, {}),
     ("open", capture_checkout_done, {}),
+    ("open", capture_bulk_assign, {}),
+    ("open", capture_bulk_preview, {}),
+    ("open", capture_bulk_applied, {}),
+    ("open", capture_event_participants, {"with_used_session": True}),
+    ("open", capture_backups, {}),
+    ("open", capture_backups_verify, {}),
+    ("open", capture_prune_preview, {}),
     ("open", capture_public, {}),
     ("upcoming", capture_locked, {}),
     ("open", capture_used, {"with_used_session": True}),

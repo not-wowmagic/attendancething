@@ -297,10 +297,12 @@ func (s *Server) eventsCreate(w stdhttp.ResponseWriter, r *stdhttp.Request) {
 var errActiveEventMissing = errors.New("active event not found")
 
 type eventDetailPageData struct {
-	User   repo.AdminUser
-	CSRF   string
-	Active string
-	Event  eventView
+	User         repo.AdminUser
+	CSRF         string
+	Active       string
+	Event        eventView
+	Participants []participantRow
+	Pager        pager
 }
 
 // eventDetail is GET /admin/events/{id} (new route, §9 default): schedule in
@@ -323,8 +325,36 @@ func (s *Server) eventDetail(w stdhttp.ResponseWriter, r *stdhttp.Request) {
 	user, _, _ := adminFromContext(r)
 	view := eventViewOf(ev, s.locationOrUTC())
 	view.Expected, view.Present, view.Late = dash.Expected, dash.Present, dash.Late
+	// Participants list with the shared pager (PR-10): ?page=&per_page= on
+	// the detail URL, clamped like every other list (§9-64 family).
+	q := r.URL.Query()
+	p := parsePagination(q)
+	parts, total, err := s.store.ListEventParticipantsPage(r.Context(), id, p.PerPage, p.offset())
+	if err != nil {
+		s.logger.Error("list event participants", "error", err)
+		s.internalError(w)
+		return
+	}
+	if clamped := p.withTotal(total); clamped.offset() != p.offset() {
+		if parts, _, err = s.store.ListEventParticipantsPage(r.Context(), id, clamped.PerPage, clamped.offset()); err != nil {
+			s.logger.Error("list event participants", "error", err)
+			s.internalError(w)
+			return
+		}
+	}
+	rows := make([]participantRow, 0, len(parts))
+	for _, part := range parts {
+		rows = append(rows, participantRow{
+			StudentID: part.StudentID, FullName: part.FullName(), Number: part.StudentNumber,
+			Program: part.Program, YearSection: part.YearLevel + " / " + part.Section,
+			StatusTitle: titleCase(part.Status), CheckedIn: part.CheckedIn,
+		})
+	}
+	pg := newPager(p, total, "/admin/events/"+strconv.FormatInt(id, 10), q)
+	pg.Label = "participants"
 	s.renderAdmin(w, s.adminTemplate(adminEventDetailPage), eventDetailPageData{
 		User: user, CSRF: rawCSRF(r), Active: "events", Event: view,
+		Participants: rows, Pager: pg,
 	})
 }
 
