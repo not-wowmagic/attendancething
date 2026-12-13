@@ -319,7 +319,12 @@ legend { font-weight: 700; padding: 0 var(--space-1); }
 @media print {
   @page { size: A4 portrait; margin: 12mm; }
   body { background: var(--color-white); min-height: 0; }
-  .admin-header, .skip-link, .no-print { display: none !important; }
-  .admin-main { width: 100%; padding: 0; }
+  .admin-header, .site-header, .site-footer, .skip-link, .no-print { display: none !important; }
+  .admin-main, .public-main { width: 100%; padding: 0; }
   .panel { box-shadow: none; border: var(--border-width) solid var(--color-print-border); }
+  /* Poster sheet only (item 102): fixed QR size in millimetres so the
+     printed code stays scannable at A4, no interactive chrome. */
+  .poster-sheet { border: 0; }
+  .poster-sheet .poster-qr { width: 70mm; }
+  .poster-steps { text-align: left; }
 }
