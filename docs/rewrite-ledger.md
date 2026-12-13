@@ -19,7 +19,7 @@ Baseline numbers: [docs/baseline-metrics.md](baseline-metrics.md).
 | PR-10 | Phase 9 — Bulk assign, participants, backups & prune preview | 15 | 169 |
 | PR-11 | Phase 10 — UI redesign (tokens, shell, public/admin pages, print, guidelines audit) | 19 | 188 |
 | PR-12 | Phase 11 — A11y + responsive hardening (keyboard, SR semantics, motion/forced-colors, touch, reflow, axe, Lighthouse) | 12 | 200 |
-| PR-13 | Phase 12 — CLI parity (seed/backup/restore/prune/loadcheck/smoke/migrate, help + exit codes) | 9 | 209 |
+| PR-13 | Phase 12 — CLI parity (seed/backup/restore/prune/loadcheck/smoke/migrate, help + exit codes) | 11 | 211 |
 
 PR-07 commits (branch `phase-07-students-import`; running total from `git log`):
 
@@ -1056,12 +1056,14 @@ PR-13 commits (branch `phase-13-cli-parity`; running total from `git log`):
 6. `4fd8659 feat: [P13] add prune command reusing PR-10 preview queries`
 7. `6a6c86e feat: [P13] add loadcheck command with Python percentile shape`
 8. `63d92b9 feat: [P13] add smoke command with inverted check-form assertions`
-9. this commit (README + ledger; running total 200 + 9 = 209 before review fixes)
+9. `18504c7 docs: [P13] document CLI commands, exit codes and parity in README and ledger`
+10. `cbd62d6 fix: [P13] address sol-loop and code-review findings: serve help, smoke db default, prune dry-run readonly`
+11. this commit (PR #24 watcher precedent + final count; running total 200 + 11 = 211)
 
 Every commit was verified with the full gate before committing (`scripts/check.ps1`
 ALL PASS: gofmt, vet, tests, govulncheck, both `CGO_ENABLED=0` builds; final
-sizes win 24,189,952 B / linux 24,040,438 B, under the 25 MB budget with
-~0.8 MB margin). Python paths (`app/`, `tests/`, `pyproject.toml`, `requirements.txt`) and `migrations/`
+sizes win 24,138,240 B / linux 23,985,507 B, under the 25 MB budget with
+~0.86 MB margin). Python paths (`app/`, `tests/`, `pyproject.toml`, `requirements.txt`) and `migrations/`
 are byte-identical to `main` across the whole PR (empty diff); the suite ran
 green on the tree (`153 passed` — see invocation log). New code lives in
 `internal/cli`; the dashboard backup handler now calls the extracted
@@ -1189,10 +1191,10 @@ end to end on the seeded fixture copy through a real httptest server
 `serve`/`version` help flows through the same table; `migrate` is
 wired as `apply|status` over the PR-03 runner.
 
-**Coverage (gate):** `internal/cli` 79.2%, `internal/http` 82.1%,
-`internal/repo` 81.8%, `web` 86.7%, `internal/auth` 97.4%,
+**Coverage (gate):** `internal/cli` 78.8%, `internal/http` 82.1%,
+`internal/repo` 81.9%, `web` 86.7%, `internal/auth` 97.4%,
 `internal/migrate` 82.5%, `internal/config` 95.7%, `internal/db` 68.1%,
-`internal/backup` 78.8%, `attendancething` (main) 62.5%. §6 bar met
+`internal/backup` 78.8%, `attendancething` (main) 60.6%. §6 bar met
 for http/repo/auth/migrate.
 
 PR-03 commits (branch `phase-03-db-migrations`):
@@ -1949,7 +1951,9 @@ body for the exact final run). Existing tests were not modified or weakened;
 | 2026-12-13 | code-review PR-11 Spec axis (parallel subagent) | Accepted: inline event validation re-renders (§9-111 revised, same 400, code never echoed, pinned by test); `data-confirm` extended to assign-all and participant-remove (script moved out of the active-only block so remove is covered on closed events too); poster sheet heading restored to `<h1>` with the chrome heading demoted to a styled `<p>` (print keeps its heading); `student-pin-print` harness capture proving the PIN hidden in print; `event-edit` captures at all widths. Declined with evidence: guidelines-audit items are tasking-mandated ("fix findings in-PR"), not creep; the public brand header is the item-95 shell (its link is the check-in page itself); stacked tables beyond the named ones are the same pattern applied consistently; no-JS dashboard groups still show text values (bars arrive with the deferred poll on every load); sticky header at 360px is meaningless under the stacked-card pattern (sol-loop S8 made this explicit); per-field attendance/login errors would defeat the generic anti-enumeration copy; Go-only before pairs use the PR-10 after set per tasking. |
 
 | 2026-12-13 | PR watcher (PR-10) | `pr-wait` needs the known Windows `fcntl` patch, so this PR uses the logged precedent instead: a background shell running `gh pr checks 21 --watch`, re-armed after the watcher commit push. No polling loop and no second watcher. |
-| 2026-12-13 | Local gates + Python suite (PR-13) | `scripts/check.ps1` ALL PASS before every commit (final: win 24,189,952 B / linux 24,040,438 B; govulncheck clean). Python: `.\.venv\Scripts\python.exe -m pytest -q` → `153 passed, 2746 warnings in 59.01s` on the PR-13 tree; `git diff main -- app/ tests/ pyproject.toml requirements.txt migrations/` empty. Seed fixture takes ~30 s (1,000 argon2 hashes, shared once across the cli tests). |
+| 2026-12-13 | Local gates + Python suite (PR-13) | `scripts/check.ps1` ALL PASS before every commit (final: win 24,138,240 B / linux 23,985,507 B; govulncheck clean). Python: `.\.venv\Scripts\python.exe -m pytest -q` → `153 passed, 2746 warnings in 50.05s` on the final PR-13 tree; `git diff main -- app/ tests/ pyproject.toml requirements.txt migrations/` empty. Seed fixture takes ~30 s (1,000 argon2 hashes, shared once across the cli tests). Real-binary sample run (temp DB): seed counts line, smoke 7× PASS + `dashboard_expected=1000 pdf_bytes=118139`, loadcheck `requests=100 p50=1.7ms p95=5.4ms max=7.2ms`, restore refusal exit 2 then confirmed restore with safety copy + `schema_version=1`. |
+| 2026-12-13 | sol-loop PR-13 round 2 (same reviewer) | Verdict APPROVE: S1–S4 resolved (serve help intercept at the real entry point, dry-run opens without migrating and refuses missing DBs uncreated, `CountAttendance` deleted, legacy `name="pin"` forbidden); no new findings in the changed code (smoke default-DB resolution, shared request helper, headers-only loadcheck timing, concrete store in `backup.Create`, `cli.Run` signature, gitignore widening all checked against callers). |
+| 2026-12-13 | PR watcher (PR-13, PR #24) | `pr-wait` needs the known Windows `fcntl` patch, so this PR uses the logged precedent: a background shell running `gh pr checks 24 --watch` on the final head. No polling loop and no second watcher. |
 | 2026-12-13 | sol-loop PR-13 round 1 (reviewer subagent, session-default model) | Verdict CHANGES. S1 [should] `serve help` exited 2 — fixed in main's serve case (help-word intercept mirroring version) + `run(["serve","help"])` test. S2 [nit] prune `--dry-run` migrated before previewing — dry-run now opens without migrating and refuses a missing DB without creating it. S3 [nit] test-only `CountAttendance` — deleted, tests assert via `CountAttendanceByStatus`. S4 [nit] legacy exact `name="pin"` not forbidden — now forbidden alongside `student_number`. |
 | 2026-12-13 | code-review PR-13 Standards axis (parallel subagent) | Hard (2): missing `file:line` parity citations — added throughout `internal/cli`, `internal/backup`, `internal/repo` seed/prune comments; unused `versionInfo` param on `cli.Run` — removed (main no longer passes it). Judgement taken: prune uses `repo.PrunePreview` directly (no anonymous copy struct), smoke get/post share one `request` helper, one `pruneCutoff` helper, concrete `*repo.Store` replaces the single-implementation `Vacuumer` interface, `preset`→`subcommandGiven`, `usageText` middle-man deleted, restore outside-error literal deduped. Declined: unifying the four command registrations (Commands/UsageText/helpTexts/Run switch) into one registry — each site carries distinct content (summary line, full help, dispatch) and a registry refactor is larger than the drift risk it removes; `serve`/`version` dispatch in main predates cli and mirrors it. |
 | 2026-12-13 | code-review PR-13 Spec axis (parallel subagent) | Accepted: `serve help` (same as sol-loop S1); smoke §117 section match is now unconditional (`--db` default-resolves via config, missing DB fails the step; `TestSmokeBareUsesDefaultDBPath`); `.gitignore` now covers `demo_pins.csv` at any depth (custom `--db` roots included); loadcheck times headers only like Python (body read removed). Declined with evidence: restore's newer-schema pre-refusal and 0-byte refusal (§9-126 + shared `backup.Verify` PR-10 precedent — a truncated 0-byte file must not replace a good DB; safety over obscure parity); backup `-2` suffix (§9-89/D34, decided in PR-08); smoke `--db` flag itself (D43 — item 117's DB match is impossible without it). |
