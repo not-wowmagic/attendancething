@@ -269,6 +269,21 @@ code { overflow-wrap: anywhere; }
 .inline-code-form input { min-height: 38px; width: min(180px, 100%); padding: 6px 10px; border: 1px solid var(--color-border); border-radius: var(--radius-sm); font: inherit; }
 .status.present, .status.late { font-weight: 700; }
 .status.closed { color: var(--color-muted); }
+/* Status badges (item 101): text always carries the meaning; colour and
+   border only reinforce it. Every pairing meets AA (ledger PR-11). */
+.status {
+  display: inline-block; padding: var(--space-05) var(--space-1);
+  border: var(--border-width) solid currentColor; border-radius: var(--radius-sm);
+  font-weight: 700;
+}
+.status.present { color: var(--color-success); background: var(--color-success-bg); }
+.status.late { color: var(--color-notice); background: var(--color-notice-bg); }
+.status.active { color: var(--color-success); background: var(--color-success-bg); }
+.status.inactive, .status.closed, .status.excused, .status.incomplete {
+  color: var(--color-muted); background: var(--color-surface);
+}
+details.auto-collapse summary { cursor: pointer; font-weight: 700; min-height: var(--touch-min); display: flex; align-items: center; }
+details.auto-collapse[open] summary { margin-bottom: var(--space-2); }
 
 fieldset {
   border: var(--border); border-radius: var(--radius-sm); padding: var(--space-2);

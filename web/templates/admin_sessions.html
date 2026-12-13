@@ -5,16 +5,16 @@
 </div>
 <section class="panel">
   <div class="table-wrap">
-    <table>
+    <table class="stack-table">
       <thead><tr><th>Student</th><th>Event</th><th>Submitted</th><th>IP</th><th>Override</th></tr></thead>
       <tbody>
         {{range .Sessions}}
         <tr>
-          <td><strong>{{.StudentName}}</strong><small>{{.StudentNumber}}</small></td>
-          <td>{{.EventName}}</td>
-          <td>{{.SubmittedText}}</td>
-          <td>{{.IP}}</td>
-          <td>{{if .OverrideAllowed}}<span class="status late">Allowed once</span>{{else}}
+          <td data-label="Student"><strong>{{.StudentName}}</strong><small>{{.StudentNumber}}</small></td>
+          <td data-label="Event">{{.EventName}}</td>
+          <td data-label="Submitted">{{.SubmittedText}}</td>
+          <td data-label="IP">{{.IP}}</td>
+          <td data-label="Override">{{if .OverrideAllowed}}<span class="status late">Allowed once</span>{{else}}
             <form method="post" action="/admin/sessions/{{.ID}}/override" class="override-form">
               <input type="hidden" name="csrf" value="{{$.CSRF}}">
               <input name="reason" minlength="8" placeholder="Specific verified reason" required aria-label="Override reason">
@@ -22,7 +22,7 @@
             </form>{{end}}
           </td>
         </tr>
-        {{else}}<tr><td colspan="5">No used device sessions.</td></tr>{{end}}
+        {{else}}<tr><td colspan="5">No used device sessions. A device appears here after a student checks in from it.</td></tr>{{end}}
       </tbody>
     </table>
   </div>
