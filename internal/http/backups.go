@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	stdhttp "net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -41,7 +42,6 @@ type backupsPageData struct {
 	Active     string
 	Backups    []backupRow
 	Pager      pager
-	VerifyID   int64
 	VerifyText string
 }
 
@@ -60,6 +60,20 @@ func (s *Server) backupFilePath(rec repo.BackupRecord) (string, bool) {
 	rel, err := filepath.Rel(root, full)
 	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
 		return "", false
+	}
+	// Symlink hardening (sol-loop R1 S3): when the target exists, resolve
+	// links on both sides and re-run the inside-root check on the real
+	// paths, so a symlinked component cannot smuggle the file outside.
+	if _, err := os.Stat(full); err == nil {
+		evalRoot, err1 := filepath.EvalSymlinks(root)
+		evalFull, err2 := filepath.EvalSymlinks(full)
+		if err1 == nil && err2 == nil {
+			rel, err := filepath.Rel(evalRoot, evalFull)
+			if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+				return "", false
+			}
+			return evalFull, true
+		}
 	}
 	return full, true
 }
@@ -138,7 +152,7 @@ func (s *Server) backupsPage(w stdhttp.ResponseWriter, r *stdhttp.Request) {
 	s.renderAdmin(w, s.adminTemplate(adminBackupsPage), backupsPageData{
 		User: user, CSRF: rawCSRF(r), Active: "backups",
 		Backups: rows, Pager: pg,
-		VerifyID: verifyID, VerifyText: verifyBannerText(verifyStatus),
+		VerifyText: verifyBannerText(verifyStatus),
 	})
 }
 
@@ -269,17 +283,38 @@ func (s *Server) backupVerify(w stdhttp.ResponseWriter, r *stdhttp.Request) {
 		return
 	}
 	status := verifyBackupFile(path)
-	stdhttp.Redirect(w, r,
-		fmt.Sprintf("/admin/backups?verify=%s&verify_id=%d", status, id),
-		stdhttp.StatusSeeOther)
+	// Carry the list pager state (sol-loop R1 S2): verifying a row on
+	// page 2+ must flash back onto the page that shows the row.
+	p := parsePagination(r.PostForm)
+	q := url.Values{
+		"verify":    {status},
+		"verify_id": {fmt.Sprint(id)},
+	}
+	if p.Page > 1 {
+		q.Set("page", fmt.Sprint(p.Page))
+	}
+	if p.PerPage != defaultPerPage {
+		q.Set("per_page", fmt.Sprint(p.PerPage))
+	}
+	stdhttp.Redirect(w, r, "/admin/backups?"+q.Encode(), stdhttp.StatusSeeOther)
 }
 
 // verifyBackupFile runs PRAGMA integrity_check on one file opened
 // read-only and reports "ok", "failed" (corrupt/garbage/unreadable), or
 // "missing" (no such file). It never panics on bad content.
 func verifyBackupFile(path string) string {
-	if _, err := os.Stat(path); err != nil {
-		return "missing"
+	info, err := os.Stat(path)
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return "missing"
+		}
+		return "failed"
+	}
+	// A 0-byte file passes integrity_check trivially (SQLite treats it as
+	// an empty database) but it is a truncated backup, not a healthy one
+	// (sol-loop R1 S1).
+	if info.Size() == 0 {
+		return "failed"
 	}
 	dsn := "file:" + filepath.ToSlash(path) + "?mode=ro"
 	db, err := sql.Open("sqlite", dsn)

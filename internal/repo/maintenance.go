@@ -66,7 +66,10 @@ type PrunePreview struct {
 // PrunePreviewCounts counts what a prune run at `now` would delete/scrub.
 // All bounds are strict `<` comparisons, exactly as in the Python script.
 func (s *Store) PrunePreviewCounts(ctx context.Context, now time.Time, retentionDays int) (PrunePreview, error) {
-	cutoff := now.Add(-time.Duration(retentionDays) * 24 * time.Hour)
+	// AddDate, not a Duration multiply: retentionDays above ~106751 would
+	// overflow time.Duration (sol-loop R1 S6). AddDate has no such ceiling
+	// for any plausible retention setting.
+	cutoff := now.AddDate(0, 0, -retentionDays)
 	pv := PrunePreview{Cutoff: cutoff}
 	queries := []struct {
 		sql string

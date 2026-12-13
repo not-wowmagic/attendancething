@@ -96,6 +96,76 @@ func TestBackupsListDownloadVerifyOK(t *testing.T) {
 	}
 }
 
+func TestBackupVerifyZeroBytePagerCarryAndSymlink(t *testing.T) {
+	s, store, root := newBackupServer(t)
+	cookie := seedAdminToken(t, store, "eventadmin", auth.RoleEventAdmin, "tok-zb")
+	ctx := context.Background()
+	// A real backup first (id 1) so the two synthetic rows below sort ahead
+	// of it and it lands alone on page 3 at per_page=1 for the pager check.
+	if rec := adminPost(s, "/admin/backup", cookie, url.Values{}); rec.Code != 303 {
+		t.Fatalf("setup backup = %d", rec.Code)
+	}
+	// Zero-byte backup file: integrity_check passes trivially on an empty
+	// file, but the verdict must be failed (truncated backup, S1).
+	emptyPath := filepath.Join(root, "backups", "2026-12-13", "000001.db")
+	if err := os.MkdirAll(filepath.Dir(emptyPath), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(emptyPath, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	emptyID, err := store.CreateBackupRecord(ctx, repo.BackupRecord{
+		Filename: "backups/2026-12-13/000001.db", CreatedAt: authTestNow, Reason: "manual",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rec := adminPost(s, fmt.Sprintf("/admin/backups/%d/verify", emptyID), cookie, url.Values{})
+	if rec.Code != 303 || !strings.Contains(rec.Header().Get("Location"), "verify=failed") {
+		t.Fatalf("zero-byte verify = %d Location %q, want failed", rec.Code, rec.Header().Get("Location"))
+	}
+	// Symlink inside backups/ pointing outside must not be followed (S3).
+	secretPath := filepath.Join(root, "link-secret.db")
+	if err := os.WriteFile(secretPath, []byte("LINK-SECRET"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	linkPath := filepath.Join(root, "backups", "2026-12-13", "link.db")
+	if err := os.Symlink(secretPath, linkPath); err != nil {
+		// Windows without the symlink privilege: skip only these
+		// assertions (Linux CI exercises them); the pager check below
+		// still runs.
+		t.Logf("cannot create symlink here, skipping symlink assertions: %v", err)
+	} else {
+		linkID, err := store.CreateBackupRecord(ctx, repo.BackupRecord{
+			Filename: "backups/2026-12-13/link.db", CreatedAt: authTestNow, Reason: "manual",
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		rec = adminGet(s, fmt.Sprintf("/admin/backups/%d/download", linkID), cookie)
+		if rec.Code != 404 || strings.Contains(rec.Body.String(), "LINK-SECRET") {
+			t.Fatalf("symlink download = %d %.200q, want 404 without secret", rec.Code, rec.Body.String())
+		}
+		if rec := adminPost(s, fmt.Sprintf("/admin/backups/%d/verify", linkID), cookie, url.Values{}); rec.Code != 404 {
+			t.Fatalf("symlink verify = %d, want 404", rec.Code)
+		}
+	}
+	// Pager carry (S2): verifying from page 3 flashes back to page 3,
+	// where the oldest (real) backup row renders its verdict cell.
+	records, _ := store.ListBackupRecords(ctx, 0)
+	oldest := records[len(records)-1]
+	rec = adminPost(s, fmt.Sprintf("/admin/backups/%d/verify", oldest.ID), cookie,
+		url.Values{"page": {"3"}, "per_page": {"1"}})
+	loc := rec.Header().Get("Location")
+	if rec.Code != 303 || !strings.Contains(loc, "page=3") || !strings.Contains(loc, "per_page=1") {
+		t.Fatalf("pager verify = %d Location %q, want page=3&per_page=1 carried", rec.Code, loc)
+	}
+	rec = adminGet(s, loc, cookie)
+	if rec.Code != 200 || !strings.Contains(rec.Body.String(), "<td>ok</td>") {
+		t.Fatalf("pager flash row verdict missing: %d %.300q", rec.Code, rec.Body.String())
+	}
+}
+
 func TestBackupVerifyCorruptMissingTraversalAndDenials(t *testing.T) {
 	s, store, root := newBackupServer(t)
 	cookie := seedAdminToken(t, store, "eventadmin", auth.RoleEventAdmin, "tok-ev")

@@ -21,6 +21,8 @@
             <a class="button ghost small" href="/admin/backups/{{.ID}}/download">Download</a>
             <form method="post" action="/admin/backups/{{.ID}}/verify">
               <input type="hidden" name="csrf" value="{{$.CSRF}}">
+              <input type="hidden" name="page" value="{{$.Pager.Page}}">
+              <input type="hidden" name="per_page" value="{{$.Pager.PerPage}}">
               <button class="button ghost small" type="submit">Verify</button>
             </form>
           </td>
