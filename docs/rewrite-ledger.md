@@ -14,7 +14,7 @@ Baseline numbers: [docs/baseline-metrics.md](baseline-metrics.md).
 | PR-05 | Phase 4 — Public check-in | 18 | 93 |
 | PR-06 | Phase 5 — Dashboard + events | 13 | 106 |
 | PR-07 | Phase 6 — Students + import | 16 | 122 |
-| PR-08 | Phase 7 — Reports, users, audit, backup | 16 | 138 |
+| PR-08 | Phase 7 — Reports, users, audit, backup | 17 | 139 |
 
 PR-07 commits (branch `phase-07-students-import`; running total from `git log`):
 
@@ -193,8 +193,9 @@ PR-08 commits (branch `phase-08-reports-users-audit`; running total from `git lo
 12. `1b950be fix: [P8] bound backup naming, serialize backups, make toggle guards atomic (sol-loop R1)`
 13. `444a165 fix: [P8] retry busy toggle once and scope backup cleanup to own partial files (sol-loop R2 nits)`
 14. `74bf696 fix: [P8] address code-review findings: CSV audit-link errors, validation order, orphan backup, handler PDF perf`
-15. this commit (PR-08 ledger)
-16. final count/watcher commit (running total 122 + 16 = 138)
+15. `2850da0 docs: [P8] record PR-08 ledger: reports, sessions, users, passwords, audit, backup decisions`
+16. `86f9ef0 fix: [P8] retry busy toggle transactions with backoff (CI round 1)`
+17. this commit (count correction + watcher-precedent row; running total 122 + 17 = 139)
 
 Every commit was verified with the full gate before committing (`scripts/check.ps1`
 ALL PASS: gofmt, vet, tests, govulncheck, both `CGO_ENABLED=0` builds). Python paths
@@ -1090,6 +1091,7 @@ body for the exact final run). Existing tests were not modified or weakened;
 | 2026-12-13 | sol-loop PR-08 rounds 1–3 (session-default model, same reviewer) | R1 CHANGES: S1 [blocker] backup naming looped forever on non-`IsNotExist` Stat errors (ENOTDIR/EACCES — a hang on Linux CI with a blocked backups root) — fixed: advance only while Stat succeeds; S2 [nit] concurrent same-second backups could delete each other's file — fixed with a server mutex; S3 [nit] toggle guards read stale snapshots outside the Tx (mutual deactivation / hash revert) — fixed: guards+flip in one Tx with active-only UPDATE. R2 APPROVE with S4 [nit] busy-snapshot loser 500s instead of 400 → whole-Tx retry once on `db.IsBusy`; S5 [nit] backup cleanup after unlock could remove a pre-existing file → cleanup inside lock, verified-absent only. R3 APPROVE (all resolved; reviewer locally ran the mutual-toggle race 25×). |
 | 2026-12-13 | code-review PR-08 Standards axis (parallel subagent) | Hard: ledger missing (this commit); CSV audit-link existence check swallowed DB faults as "unknown event" — fixed: pre-stream lookup maps `ErrNoRows`→nil link, other faults→500 before headers. Judgement dedupes taken: `sessionColsPrefixed` derives from `sessionCols`, shared `renderAdminStatus`, `reportFormat` struct, `withSection`→`withOption`, `strconv.Itoa` page number, `reportFilenameBase` reuse in CSV. Compliant: shared pager reused in all three new lists per §9-64. |
 | 2026-12-13 | code-review PR-08 Spec axis (parallel subagent) | Accepted: handler-level 1,000-row PDF perf test (<2 s end-to-end, was builder-only); users validation order restored to Python (role→policy→blank, blank+bad-role pinned); backup copy removed when its record Tx fails (no orphan). Declined with §9 evidence: deactivate-deletes-sessions (§9-86, hardening item 71 is silent on), backup `-2` suffix (§9-89, VACUUM INTO refuses existing), PDF cell wrap (§9-82 logged limitation), streaming audit-after-body (§9-81, item-mandated streaming). No PR-09/PR-10 creep; Python paths byte-identical. |
+| 2026-12-13 | PR watcher (PR-08) | `pr-wait` needs the Windows `fcntl` patch and OpenChamber's PR `wait.start` was refused (no GitHub account connected), so per the PR-07 precedent: background `gh pr checks 19 --watch` shells, re-armed after the CI-fix push. CI round 1 red on both Go jobs (toggle race 500) → `86f9ef0` → round 2 green all checks. |
 
 
 ## §9 defaults invoked
@@ -1253,3 +1255,5 @@ not fixed in Python.
 | PR-07: screenshot harness crashed deleting its temp upload CSV on Windows | Chromium keeps the uploaded file handle open briefly after `page.close()`, so `Path.unlink` raised WinError 32. The harness now treats cleanup as best-effort (`PermissionError` ignored); the file lives in the OS temp dir. |
 | PR-08: backup naming would hang forever on Linux with a blocked backups root | Root cause (sol-loop R1 S1): `backupTargetFor` advanced suffixes while `os.IsNotExist(Stat err)` was false; ENOTDIR (regular file at the backups root) is not `IsNotExist` on Linux, so every candidate failed identically — an infinite loop the Windows blocked-root test could not see (Windows maps it to not-exist). Fixed pre-CI: advance only while Stat succeeds; any other error surfaces via `MkdirAll` as the templated 500. Regression: `TestBackupTargetForBlockedRootReturns` (goroutine + timeout). |
 | PR-08: http coverage dipped to 79.9% mid-PR | Nine new handlers' fault branches are unreachable through the router (middleware 303s a nil store first). Fixed with direct-handler nil-store/closed-DB fault tests (§9-90), back to 82.8%; no padding tests added. |
+| PR-08 CI round 1: mutual-toggle race 500 on both Go jobs | The loser's whole-transaction retry was immediate (no backoff) and re-collided with the winner's write lock, surfacing a templated 500 instead of the guard's 400. Fixed with `db.WithRetry` (5 attempts, 20→500 ms backoff) around the toggle transaction (`86f9ef0`); local `-count=10` green, CI round 2 green on both OSes. CI fix round 1 of max 3. |
+| PR-08: PR watcher (PR-07 precedent) | `pr-wait` needs the known Windows `fcntl` patch (unavailable), and OpenChamber's `wait.start` PR source was refused (no GitHub account connected for github.com), so this PR used the logged precedent instead: background shells running `gh pr checks 19 --watch`, re-armed after the CI-fix push. No polling loop and no second watcher. |
