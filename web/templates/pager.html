@@ -1,0 +1,7 @@
+{{define "pager"}}
+<nav class="pager" aria-label="List pagination">
+  <span>Page {{.Page}} of {{.Pages}} · {{.Total}} {{.Label}}</span>
+  {{if .PrevURL}}<a class="button ghost small" href="{{.PrevURL}}" rel="prev">Previous</a>{{end}}
+  {{if .NextURL}}<a class="button ghost small" href="{{.NextURL}}" rel="next">Next</a>{{end}}
+</nav>
+{{end}}

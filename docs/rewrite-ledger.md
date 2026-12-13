@@ -13,6 +13,168 @@ Baseline numbers: [docs/baseline-metrics.md](baseline-metrics.md).
 | PR-04 | Phase 3 — Auth and security | 18 | 75 |
 | PR-05 | Phase 4 — Public check-in | 18 | 93 |
 | PR-06 | Phase 5 — Dashboard + events | 13 | 106 |
+| PR-07 | Phase 6 — Students + import | 16 | 122 |
+
+PR-07 commits (branch `phase-07-students-import`; running total from `git log`):
+
+1. `a356ab9 feat: [P7] add paginated student search and shared list pager`
+2. `befc7e6 feat: [P7] add students list page with search, section filter and paging`
+3. `30b75f9 feat: [P7] import roster CSVs with one-transaction apply and per-row report`
+4. `7af2716 feat: [P7] download rejected import rows as escaped, PIN-redacted CSV`
+5. `feb0aaa feat: [P7] regenerate student PIN with a one-time no-store display page`
+6. `ea02e73 feat: [P7] add student edit/deactivate and manual attendance row actions`
+7. `f5f230c test: [P7] extend the role matrix to students routes and re-test the real router`
+8. `1fcc2d1 test: [P7] measure a 1,000-row argon2 import under the 60s budget`
+9. `a468957 feat: [P7] capture students, import, PIN and manual-attendance screenshots`
+10. `0a67a3f fix: [P7] cap the roster file part and keep a committed import reportable`
+11. `a3baa05 docs: [P7] record PR-07 ledger: import matrix, PIN rules, timing, §9 defaults`
+12. `78a66f5 fix: [P7] make the import result refresh-safe and tighten the upload path (sol-loop R1)`
+13. `2133949 fix: [P7] keep roster actions available after close and make update_pin independent (sol-loop R2 + code-review)`
+14. `65f7dfa docs: [P7] record review dispositions and the roster/import decisions`
+15. `75ed21b docs: [P7] finalize the PR-07 ledger and refresh screenshots at the reviewed head`
+16. this commit (watcher-precedent row; running total 106 + 16 = 122)
+
+Every commit was verified with the full gate before committing (`scripts/check.ps1`
+ALL PASS: gofmt, vet, tests, govulncheck, both `CGO_ENABLED=0` builds). Python paths
+(`app/`, `tests/`, `pyproject.toml`, `requirements.txt`) are byte-identical to
+`main` across the whole PR (empty diff); the suite ran green on the tree
+(`153 passed, 2746 warnings in 44.31s`).
+
+**Students list/search (item 58).** `GET /admin/students` keeps Python's
+fields — substring `LIKE` over student_number/first_name/last_name/program/
+section with `q.strip()`, order `last_name, first_name` — and replaces the
+hard `LIMIT 100` with server-side paging (`?page=&per_page=`, default 50,
+cap 200). The page number is parsed leniently (non-numeric/0 → 1); an
+out-of-range page clamps to the last page and an empty result stays on page
+1. Pager links preserve `q`, `section` and a non-default `per_page`; page 1
+omits `?page=` so the canonical URL stays clean. `SearchStudentsPage`
+returns the page plus the unpaginated total (COUNT + page query, with `id`
+as the final sort key so pages cannot overlap). The shared helper is
+`internal/http/pagination.go` plus the shared `web/templates/pager.html`
+partial; PR-08 lists reuse both, not a copy of the markup.
+HISTORY: Python silently truncated; Go never does (spec §4 pagination).
+
+**Section source (item 65).** `repo.SectionOptions(eventID)` returns the
+non-empty sections of active students UNION the sections of that event's
+participants, so an inactive participant's section still appears. The list
+filter passes the current event's id; the edit form passes it too and always
+adds the student's current section. With no options at all the edit form
+renders a free-text section input instead of an empty select (tested).
+
+**Import semantics (items 59-61, 66).** Python's required header set
+(`student_number, first_name, last_name, program, year_level, section, pin`,
+any order, extras tolerated, optional `middle_name`), `utf-8-sig` decoding,
+and student-number matching key are kept. Python's `created`-only audit is
+extended with `updated/skipped/rejected` counts (§9-72). Decision matrix
+(all rows of one import; accepted rows commit together in ONE transaction
+with the audit, rejected rows are never applied):
+
+| CSV row state | Default | `update_existing` | `update_pin` | both |
+| --- | --- | --- | --- | --- |
+| new number, valid required fields + exactly 6-digit PIN | created | created | created | created |
+| new number, missing field | rejected (reason) | rejected | rejected | rejected |
+| new number, PIN not exactly 6 ASCII digits | rejected | rejected | rejected | rejected |
+| existing number | skipped (before PIN validation, Python's `continue`) | name/first/middle*/last/program/year/section updated; status and PIN untouched | PIN hash replaced; names untouched | names + PIN |
+| existing number, bad PIN | skipped | updated, PIN kept | rejected, nothing changed | rejected |
+| wrong field count / empty required column | rejected with row number | rejected | rejected new rows; existing rows keep names | rejected |
+
+\* `middle_name` is overwritten only when the upload carries that column.
+
+The PIN checkbox is independent of `update_existing` (§9-78): "also replace
+PINs" works on its own and names stay untouched. This is a spec-mandated
+divergence from Python, which aborts the whole file
+with a 400 on the first bad PIN (ledger D24). Spec supersedes: accepted rows
+commit; rejected rows are listed as `row number + reason` and are also
+downloadable. Pins are validated as exactly six ASCII digits (§9-41
+consistency with PR-05's public form; Python's `>=6` is D25). Rejected PIN
+values are never echoed anywhere; the reason says "PIN must be exactly 6
+digits." without the value. The request body is capped at 2 MiB for this
+phase (ContentLength guard plus MaxBytesReader plus an io.LimitReader on the
+file part, so chunked uploads are bounded too; PR-14 documents the final
+limit, D30). Non-UTF-8 uploads and a missing/wrong header get Python's
+`CSV requires columns: …` copy or a clear encoding message; both are 400.
+
+**Rejected-row report + download (items 59/66).** The POST 303-redirects
+(PRG) to `GET /admin/students/import/result?report=<token>` (event_admin,
+owner-bound, no-store), which renders created/updated/skipped/rejected
+counts and every rejected row from the stored outcome; a refresh re-renders
+the same counts instead of re-importing the file. The same token links
+`GET /admin/students/import/errors?report=<token>` (staff+, owner-bound).
+The download is RFC 4180 CSV (CRLF) with the original columns plus `error`,
+the pin column redacted to an empty cell in every row, and formula-leading
+cells (`= + - @`, tab, CR) neutralized with a leading `'` (§9-66). Filename
+is constant (`student-import-errors.csv`) and the export is audited as
+Python's `report_exported` action with
+`{"format":"csv","report":"student_import_errors","rows":N}`. Reports live
+in memory keyed by a random token, bound to the importing admin, 30-minute
+TTL (§9-66); unknown/expired/foreign tokens are indistinguishable 404s.
+
+**Regenerate PIN (item 62).** `POST /admin/students/{id}/regenerate-pin`
+mints a crypto-random six-digit PIN (Python's `secrets.randbelow` shape),
+stores only the argon2 hash, audits `student_pin_regenerated` with `{}` and
+303-redirects to the new `GET /admin/students/{id}/pin`. The plaintext waits
+in an in-memory one-shot entry keyed by the admin session id (10-minute
+TTL). The first render shows it with `Cache-Control: no-store`, `Pragma:
+no-cache`, `Expires: 0`; a refresh consumes nothing and shows "PIN already
+displayed". The PIN never appears in the URL (fixed path), request logs,
+audit metadata or a second render; tests capture the logger and audit row
+and prove the old PIN stops working through the public check-in end to end
+(old PIN → generic 400, new PIN → recorded). PRG replaces Python's direct
+200 render because a refresh of a POST result would resubmit and mint
+another PIN (D28).
+
+**Student edit / deactivate (item 63).** New `GET|POST
+/admin/students/{id}/edit` (staff+, Python's students/manual minimum):
+first/middle/last, program, year level, section (dropdown from the shared
+source or free text) and status active|inactive. Student number is shown
+but immutable. Required fields are non-empty; status is validated; one
+`UpdateStudent` write plus a `student_updated` audit carrying
+`previous_status`/`new_status` (§9-68). Deactivation needs no extra table:
+the public identity scan already filters `status = 'active'`, so a
+deactivated student is rejected as not-found (400) and records nothing;
+reactivation restores check-in. Proven end to end with the public POST.
+
+**Manual attendance (item 64).** `POST /admin/manual-attendance` keeps
+Python's name, `attendance_staff` minimum, four statuses (present, late,
+excused, incomplete), trimmed reason of at least five characters (rune count,
+matching Python `len` on code points), in-place update of an existing row
+with `time_in` preserved, creation with `time_in = now` otherwise, and the
+303 to `/admin/students?q=<student_id>`. Audit `manual_attendance`/success
+stores `previous_status` (null for a new row), `new_status` and `reason` in
+Python's key order (explicit struct, §9-69), and the event/student/admin/IP
+ids Python writes. The per-row form appears only when an event is current;
+statuses and reason survive as the hidden `student_id`/`event_id` fields.
+"Current" here is Python's `current_event` — today's active event with the
+latest `attendance_open`, regardless of whether its window has closed
+(app/main.py:63-65) — so staff can still record attendance after check-in
+closes and the participant-section source survives; the public form keeps
+PR-05's in-window/upcoming resolver (D17). The section filter always renders
+and a stale `?section=` is appended as selected (§9-77).
+
+**Argon2 cost (item 61).** `TestImport1000RowsArgon2Cost` (opt-in:
+`ATTENDANCE_IMPORT_BENCH=1 go test ./internal/http -run
+TestImport1000RowsArgon2Cost -v -timeout 300s`) posts 1,000 brand-new rows
+through the real multipart handler in one transaction. Measured on the
+baseline machine (AMD Ryzen 5 3550H, Windows 11, go1.27.5): **43.694 s**
+total hashing + insert, under the 60 s budget. Not a hard stop; the
+command and number are recorded here and in the PR body.
+
+**Screenshots.** `scripts/screenshot_after.py` gains 8 states × 3 widths =
+24 PNGs: `students` (per_page=1 so the pager shows), `students-search`,
+`students-empty`, `students-import` (import panel), `students-import-report`
+(a real POST: 1 created, 2 rejected), `student-pin` (one-time page for a
+seeded synthetic student; the locally generated PIN is visible in the PNG
+by design, §9-67), `student-edit`, `students-manual` (per-row form). The full
+run wrote 51 PNGs. Before set: `docs/screenshots/before/students-{360,768,1280}.png`.
+Layout fixes found by the shots: stacked the filter row at 360 px, made the
+conflict checkboxes inline rows, and gave the manual form a vertical 220 px
+layout so its inputs do not clip.
+
+**Coverage (final gate):** `internal/http` 82.7%, `internal/repo` 80.1%,
+`web` 86.7%, `internal/auth` 97.4%, `internal/migrate` 82.5%,
+`internal/config` 95.7%, `internal/db` 68.1%, `attendancething` (main) 56.6%.
+§6 bar met for http/repo/auth/migrate; no padding tests.
+
 
 PR-03 commits (branch `phase-03-db-migrations`):
 
@@ -724,6 +886,17 @@ body for the exact final run). Existing tests were not modified or weakened;
 | 2026-12-13 | code-review PR-06 (parallel Standards + Spec subagents, session-default model) | Standards: no hard violations; accepted de-duplication/finish fixes in commit 12 — test helper collapse (`dashboardRequest` → `adminGet`), `adminUserSession` middle-man removed, rate round trip removed (`dashboardPageData.Rate` keeps the float; JSON no longer parses its own formatted text), `eventFromInput`/`applyEventInput` share the ten-field mapping, shared `beginEventAction` gate, named aggregate columns, dead checkout view fields and the no-op groups guard removed, shared `%I:%M:%S %p` layout, README Go-status paragraph refreshed. Declined as judgement calls: collapsing `eventFormPageData`/`eventRow`/`eventOption` into fewer shapes (they are different projections: HTML wall-time strings vs repo rows vs switcher options), and the four explicit screenshot wrappers (each names a screenshot; a partial would hide the filename). Spec: accepted two real gaps in commit 12 — (1) exact rate parity: `RoundToEven` on the scaled quotient gave 6.4 for 127/2000 where Python gives 6.3, so `Rate()` now formats the same double once (see §9-61); (2) edit widening the event no longer leaves the code expiring at the old close — `ExtendEnabledCodeWindow` widens only, never shortens (§9-59). Also accepted: checkout inputs were scope creep for PR-09, so the templates no longer surface them while create round-trip and dormant preservation stay (§9-54); the ledger now cites the PR-06 integration brief explicitly, because those requirements are not literal lines of the spec document. Declined: removing checkout support entirely (the integration brief's item 51 requires round-trip), assign-all counts (integration brief item 52 requires counts; D23), description field (integration brief items 51/53 name it), and generic non-field error pages (Python's 422 has no copy; parity is acceptable). |
 | 2026-12-13 | sol-loop PR-06 round 3 (final budget round, same reviewer) | Verdict CHANGES with one should: R3-S1 the code-review rate refactor made a zero-roster dashboard render `0.0%` in the server HTML (Python returns the int 0 and the JSON still emitted 0), so page and poll disagreed. Fixed in commit 13: `RateText` guards `Expected == 0` ("0") while the float stays for JSON, with `TestDashboardZeroRosterEventRendersPythonIntZeroRate`. Round-2 ids all resolved; nits taken in the same commit: stale "never re-windowed" comment corrected, unused checkout form fields/template keys removed, screenshots re-captured after the checkout-input removal. |
 | 2026-12-13 | sol-loop PR-06 round 1 (reviewer subagent, session-default model) | Verdict CHANGES. Accepted: S1 [blocker] the 5 s poll fetched `/admin/dashboard.json` without `event_id`, so a switched event reverted to the default numbers on the first refresh — JS now forwards the page's `event_id` (+ static assertion); S2 [should] dashboard rate used half-away rounding while Python's `round(x,1)` is half-to-even (1/16 → 6.2, not 6.3) - first fixed with tie-case tests, then superseded in the code-review round by exact Python float rounding (§9-61); S5 [nit] edit inputs truncated stored seconds — seconds rendered when present, `step="1"`, 42-second round-trip test; S6 [nit] `resolveDashboard` read `s.now()` twice (midnight race) — read once; S7 [nit] compound-SELECT arm order was relied on — recent/groups sorted in Go. Declined with evidence: S3 [nit] dropping checkout fields - the PR-06 integration brief's item 51 requires create to accept and round-trip them (backend kept; the UI inputs moved to PR-09 in the code-review round, §9-54); S4 [nit] assign-all audit metadata - the integration brief's item 52 requires "log counts"; the IP was already omitted as Python does, counted divergence D23. S8 [nit] missing PR-06 ledger entry — this section/commit. |
+| 2026-12-13 | Heavy-job helper (PR-07) | Not invoked: the PR-01–06 helper stalls (§9-3/18/20/47) make it a dead end for a phase whose whole gate is a foreground PowerShell run. Every gate, test, benchmark and screenshot run used a foreground shell with `C:\Program Files\Go\bin` prepended to PATH. |
+| 2026-12-13 | Local gates + Python suite (PR-07) | `scripts/check.ps1` ALL PASS before every commit (final head numbers below). Python: `.\.venv\Scripts\python.exe -m pytest -q` → `153 passed, 2746 warnings in 44.31s` on the PR-07 tree; `git diff main -- app/ tests/ pyproject.toml requirements.txt` empty. |
+| 2026-12-13 | 1,000-row argon2 import measurement (PR-07 item 61) | `ATTENDANCE_IMPORT_BENCH=1 go test ./internal/http -run TestImport1000RowsArgon2Cost -v -timeout 300s` → `1,000-row import (argon2 hash + insert, one tx): 43.694s; budget <60s`. Baseline machine (AMD Ryzen 5 3550H / 13.9 GiB / Windows 11 / go1.27.5). The test is opt-in so the normal gate stays ~30 s. |
+| 2026-12-13 | Go screenshots (PR-07) | `python -m scripts.screenshot_after` → 51 PNGs (the previous 27 plus 24 new: `students`, `students-search`, `students-empty`, `students-import`, `students-import-report`, `student-pin`, `student-edit`, `students-manual` × 360/768/1280). The import-report run performs a real POST (1 created, 2 rejected) and asserts the rejected PIN value is absent; the PIN shot asserts a six-digit `.pin-value`. First pass exposed three layout bugs (checkbox rows split, 360px filter overflow, clipped manual-form inputs) — fixed and re-captured. |
+| 2026-12-13 | POSIX gate (PR-07) | `bash scripts/check.sh` (Git Bash, Go prepended to PATH) → ALL PASS, byte-identical binary sizes to `check.ps1` (win 21,551,104 / linux 21,423,295 B on the pre-review head). |
+| 2026-12-13 | sol-loop PR-07 round 1 (reviewer subagent, session-default model) | Verdict CHANGES. Accepted S2 [should]: the import report was the POST response, so a refresh re-imported the file — now POST 303s to the read-only owner-bound result page (§9-76) with a refresh-safety test (counts stay, one audit). Accepted S3 [nit]: the CSRF read parsed the multipart before the cap was installed — cap + `MaxBytesReader` now precede the parse/CSRF check, and the file part keeps its `io.LimitReader` (chunked test still green). Accepted nits S4 (literal Python header copy assertion), S5 (unused report/form fields), S6 (one consolidated CSS block per selector), S7 (stray comments deleted), S8 (`url.Values` for the edit redirect), S10 (section select always rendered; stale `?section=` appended as selected). Declined S1 [should] (manual attendance lands on `?q=<student_id>`): that is Python's exact redirect pinned by its characterization test; item 64 says keep it (§9-75). Declined S9 [nit] (confirm dialog): CSP blocks inline handlers, no admin JS is loaded, and the one-time page shows the replacement immediately (§9-74). |
+| 2026-12-13 | sol-loop PR-07 round 2 (same reviewer) | Verdict APPROVE: S1/S9 declines accepted with independent evidence (`app/main.py:379`, `tests/test_characterization_students.py:156`); S2–S10 resolved. New nits: S11 trim `?section=` once so a padded value cannot render a duplicate option — fixed; S12 CSS trailing newline — fixed; S13 ledger uncommitted — this commit. |
+| 2026-12-13 | code-review PR-07 Standards axis (parallel subagent, session-default model) | No hard violations; stdlib only and the repo conventions held. Accepted cheap judgement fixes: parity citation for `report_exported` (`app/main.py:398`), one `withSection` helper for the duplicated section-append loops, one unified PIN/row apply path (also removes the duplicated PIN gate), `pathID` moved to server.go, `msgAdminStudentNotFound` co-located with the student handlers, `studentFormDataFor` rename, explicit Students nav allow-list matching Python, CSS trailing newline/blank line. Declined: generic TTL-map/pager/import-view dedupe and report-token resolution sharing (two small stores with different payloads; merging adds indirection the phase does not need), data-clump merges for `importRow`/`importErrorRow` (different projections), string status literals (DB/string parity is the design), double page clamping in handler + `newPager` (idempotent, keeps the standalone helper safe), and the long integration test staying sequential (fault/refresh ordering is the assertion). |
+| 2026-12-13 | code-review PR-07 Spec axis (parallel subagent, session-default model) | Accepted two real gaps: (1) the roster's event now uses Python's `current_event` (today's active latest opener, window ignored), so the manual-attendance form and participant sections survive the window closing (§9-77, new closed-window test); (2) `update_pin` alone was a silent skip — it now replaces the PIN without touching names, with matrix controls and tests (§9-78). Accepted the pager-markup gap: `web/templates/pager.html` is shared by the parser so PR-08 reuses the partial, not just the Go helper. Declined with evidence: the six-digit import PIN rule (tasking's explicit rule; D25 logs the 7+-digit remedy), the 2 MiB cap (tasking required a conservative cap now; PR-14/ D30 owns the final value), and the `pathID` consolidation (it removes a duplicate parser; §9-73). |
+| 2026-12-13 | sol-loop PR-07 round 3 (final budget, same reviewer) | Verdict APPROVE: S11/S12/S13 resolved; independently re-checked `adminCurrentEvent` against Python's `current_event`, the untouched public resolver, the unified import apply path (skip only when both boxes off, PIN gate only when a hash changes, names untouched on PIN-only), and the shared pager partial parse. One doc nit S14: §9-73 still said "every non-viewer" and §9-77 did not spell out that a later-today not-yet-open event outranks the open one for the roster — both reworded in this commit (no code change). |
+| 2026-12-13 | PR watcher (PR-07) | `pr-wait` from the babysit-pr skill needs the known Windows `fcntl` patch, so this PR uses the tasking's logged precedent instead: a background shell running `gh pr checks 18 --watch`, re-armed after every push. No polling loop and no second watcher. |
 
 
 ## §9 defaults invoked
@@ -790,6 +963,21 @@ body for the exact final run). Existing tests were not modified or weakened;
 | 61 | Dashboard rate matches Python's float `round(x, 1)` exactly | Python computes `checked * 100 / expected` as a double, then `round(..., 1)` on that exact binary value. Go does the same expression and formats it with `strconv.FormatFloat(v, 'f', 1, 64)`, whose correctly-rounded ties-to-even output matches CPython for decimal ties (1/16 → 6.2, 31.25 → 31.2) and for values just below a decimal tie (6.35 → 6.3, 127/2000 → 6.3, 0.15 → 0.1). `math.Round`/`RoundToEven` on a scaled quotient does not (6.35 → 6.4), so the format-and-parse form is the one shipped. Pinned by `TestDashboardRateMatchesPythonRoundHalfEven`. |
 | 62 | Recent and group rows are sorted in Go | A compound SELECT does not contract the order of its arms; SQLite happens to preserve the subquery order, but the dashboard depends on it. Sorting ≤10 recent rows and the program list in Go costs nothing and removes the dependency (sol-loop R1 S7). |
 | 63 | Edit inputs render seconds when stored and use `step="1"` | Seed/Python-written windows can carry seconds. Rendering only minutes and saving would silently truncate windows the admin never touched, violating the "editing never changes codes/schedule silently" spirit. `localInputValue` appends seconds when non-zero and the edit form's datetime inputs declare `step="1"`; a 42-second window is proven to round-trip (sol-loop R1 S5). |
+| 64 | List pagination: default 50, cap 200, lenient page parse, out-of-range clamps to the last page, page 1 canonical | Spec §4 gives 50/200. Clamping is friendlier than an empty table for a stale bookmark and matches "sane page bounds/empty-page behavior". `id` is the final sort key so pages stay stable; COUNT + page query is two statements, acceptable for a local roster (PR-14 can fold them). `page=0`, negative and non-numeric are page 1, not 400s. |
+| 65 | Import is not all-or-nothing: accepted rows commit in one transaction, rejected rows are reported | Python aborted the whole file on the first bad PIN (no commit). Item 59 says "within one tx, no partial silent success" and item 66 requires downloadable rejected rows while others succeed, which only works if accepted rows commit. Therefore: every row is validated/applied inside one transaction with the audit; rejected rows are never applied and are listed with row number + reason. Decision matrix in the PR-07 section. |
+| 66 | Import conflict matching key is `student_number`; update scope = name/program/year/section; PIN only via a separate checkbox; `middle_name` updated only when the column exists | Python's importer matched `Student.student_number == row["student_number"].strip()` (app/main.py:331), so identity is the number, not names. The item 63 field list is the update scope; status is never imported. PIN replacement requires `update_pin` in addition to `update_existing` (never implicit), and the default way to change one PIN stays regenerate (item 62). Missing `middle_name` keeps the stored value because the header does not require it. |
+| 67 | Import row number = header line 1 + data row index; wrong field counts and non-UTF-8 are row-level/400 errors; PIN rule exactly six ASCII digits | Python's DictReader tolerated ragged rows by crashing on `None.strip()` (500); Go reports the row instead. Row numbers use the logical data-row order, not physical lines (multi-line quoted fields would shift); documented limitation. PIN parity with PR-05's public verifier (§9-41) over Python's `len>=6` (D25). |
+| 68 | Rejected-row download: in-memory owner-bound token (30 min), constant filename, PIN cells always blank, formula prefixes neutralized, `report_exported` audit | The GET needs server-side state; a DB table is more machinery than a 30-minute report warrants, and the login limiter already established in-memory state (§9-28). Owner binding prevents another admin replaying a token; unknown/expired/foreign are one 404. Constant filename avoids leaking timestamps in filenames. Redacting the pin column (rather than omitting it) keeps the original column layout while guaranteeing no PIN value leaves the server. Auditing exports reuses Python's action name (`report_exported`, §4 "every export audited"). |
+| 69 | Regenerate PIN uses POST→303→GET one-time page; the pending PIN is session-keyed in memory (10 min); refresh shows a consumed state | Python rendered 200 from the POST, so a browser refresh resubmitted and minted a second PIN. PRG removes that hazard. The fixed GET path keeps the PIN out of URLs/history; the one-shot entry is keyed by the login session (no URL token), so only that admin's next GET can render it. `Cache-Control: no-store` + `Pragma` + `Expires: 0`. The screenshot state uses a seeded synthetic student and the locally generated PIN happens to be visible in the PNG; it guards a temp DB that is destroyed, so it is not a reusable credential. |
+| 70 | Student edit is staff+ (attendance_staff) and audits `student_updated` with previous/new status; student number is immutable | Python's student list and manual attendance are staff minimums (app/main.py:311,365); editing is the same class of roster work. There is no Python edit route, so the action name is new. Status changes are the load-bearing part (deactivation), so the metadata records the transition even when names do not change; the number stays the import/identity key. |
+| 71 | Manual attendance reason length counts runes; audit metadata uses an ordered struct | Python's `len()` counts code points, so 5 multibyte runes pass; Go's `utf8.RuneCountInString` matches. A map would reorder Python's `previous_status, new_status, reason` keys; the struct preserves the exact order Python's `json.dumps` emitted. |
+| 72 | Import audit metadata adds `updated/skipped/rejected` to Python's `created` | Python wrote `{"created":N}` only. The spec asks for new-vs-existing counts in the summary; the audit is the durable copy. Additive keys only, no secret data (D29). |
+| 73 | The shared `{id}` path parser is `pathID`; the students nav link is shown to the three staff-capable roles | The PR-06 `eventID` helper was the same parser under a route-specific name; one helper avoids two definitions. Python's admin nav shows Students to roles != viewer (admin_base.html), which is attendance_staff/event_admin/super_admin for today's role set; the template now names those three explicitly so a future role does not silently gain the link. |
+| 74 | Regenerate PIN has no confirm dialog | Python used `onsubmit="return confirm(...)"`; the Go CSP (`default-src 'self'`) blocks inline handlers and the project loads no admin JS. A mis-click is bounded: the old PIN is replaced and the new one is shown immediately on the one-time page, so the admin can hand it over or regenerate again. Recorded rather than adding a script for one prompt; PR-11 can add a delegated confirm listener to the redesigned students UI. |
+| 75 | Manual attendance keeps Python's 303 to `/admin/students?q=<student_id>`, not the student number | Python's own route redirects to the numeric id (app/main.py:379) and its characterization test pins the Location (`tests/test_characterization_students.py:155`). Item 64 says to derive the exact params/behavior; changing the landing page would break parity and the frozen test contract. The odd search result is Python's behavior, logged here as a known usability wart (the edit form returns to the student number). |
+| 76 | Import uses POST→303→`GET /admin/students/import/result?report=<token>` | The same refresh hazard as the PIN page (D28): rendering the report from the POST response would re-run the import (rewriting updated rows and appending another audit) on a browser refresh. The result page is read-only, owner-bound, no-store, and re-renders the stored counts; the token also feeds the rejected-row download. |
+| 77 | The admin roster's "current event" is Python's `current_event` (today's active event, latest opener, window ignored), not PR-05's resolver | Manual attendance is a staff action at any hour: once the window closes, Python still offers the row form and keeps participant sections because `current_event` filters only on `status='active' AND event_date=today`. The public form's in-window/upcoming resolution (D17) is a check-in concern and stays unchanged. Flip side of the same order: a later-today, not-yet-open event outranks the currently open one for the roster's manual form — Python's latest-opener choice, accepted with the fix. The section filter also always renders and keeps a stale `?section=` selected instead of showing "All sections" over a filtered list. |
+| 78 | `update_pin` is independent of `update_existing` | The checkbox is described as separate and explicit; a PIN-only import (fix a migrated 7-digit PIN without touching names) is the useful case. Existing rows are skipped only when neither checkbox is set; `update_pin` alone replaces the hash and leaves name/program/year/section/status untouched. Validation still runs for every row whose PIN would change, and the matrix is in the PR-07 section. |
 
 ## Known divergences found (Python actual vs spec inventory)
 
@@ -821,6 +1009,13 @@ not fixed in Python.
 | D21 | Python has no event detail page and no event edit route; Go adds `GET /admin/events/{id}` and `GET|POST /admin/events/{id}/edit` | Spec items 52/53 ask for them; both are `event_admin`+ and covered by the role matrix. Edit audits the §9-defined `event_updated` and never touches `event_codes`. | `app/main.py` route list (no such paths) vs `internal/http/server.go`; `TestEventsRouteMatrixRealRouter`, `TestEventEditUpdatesFieldsAndPreservesCodes` |
 | D22 | Python's dashboard silently takes today's latest-opening event; Go adds a bounded switcher and `?event_id=` | Default selection is still Python's choice; the switcher adds today's other events and any active event, and an out-of-set id falls back to the default (§9-53) instead of Python's silent switch. | `app/main.py:63-65,208,215` vs `internal/http/dashboard.go`; `TestDashboardSwitcherSelection` |
 | D23 | Assign-all audit metadata carries the added count in Go; Python writes only `{"mode":"all_active"}` | Item 52 says "log counts"; the count is not a secret and no code value is recorded. Action name, result, event/admin linkage and empty IP match Python. | `app/main.py:268-270` vs `internal/http/events.go` `eventAssignAll`; `TestAssignAllExistingIsIdempotentAndAudited` |
+| D24 | CSV import: Python aborts the whole file with 400 on the first bad PIN (nothing persists) and redirects to the bare list; Go commits every valid row in one tx, 303s to a read-only result page and reports rejected rows | Spec item 59/66 supersedes: no partial silent success, rejected rows downloadable while accepted rows apply. PRG keeps a refresh from re-importing (§9-76). Python behavior pinned by `test_import_bad_pin_400_and_nothing_persisted` (unchanged). | `app/main.py:330-345`; Go `applyStudentImport` / `studentImport` / `studentImportResult` |
+| D25 | Import PIN rule: Python accepts `len(pin) >= 6` and any `str.isdigit()`; Go requires exactly six ASCII digits | Consistency with the public verifier's PR-05 §9-41 rule; 7+-digit migrated PINs are rejected on import with a clear reason and fixed via regenerate-pin. | `app/main.py:334`; `pinPattern` in `internal/http/attendance.go` |
+| D26 | Students list: Python `LIMIT 100`; Go pages at 50 (cap 200) with a total | Spec §4 pagination replaces truncation. | `app/main.py:312`; `SearchStudentsPage` |
+| D27 | Student edit has no Python route; Go adds `GET|POST /admin/students/{id}/edit` (staff+) auditing `student_updated` | Spec item 63. Deactivation blocking check-ins falls out of Python's own `status == 'active'` identity filter (`attendance_service.py:113-118`), proven end to end. | `internal/http/students_edit.go` |
+| D28 | Regenerate PIN: Python's POST renders the PIN page (200); Go POST 303s to a one-shot GET page | PRG prevents a refresh from minting another PIN; the one-time state also makes the "shown once" promise server-enforced. | `app/main.py:348-359`; `internal/http/students_pin.go` |
+| D29 | Import audit metadata adds `updated/skipped/rejected` counts | Python wrote `{"created":N}` only; the spec asks for new-vs-existing counts, and the audit is the durable copy. Additive, no secrets. | `app/main.py:343`; `TestImportCreatesSkipsExistingAndAudits` |
+| D30 | Import body cap: 2 MiB in Go this phase; Python had none | PR-14 sets the final documented limit; the cap is enforced on ContentLength, MaxBytesReader and the file part (chunked uploads covered). | `maxImportCSVBytes`; `TestImportHeaderAndBodyErrors`, `TestImportOversizedChunkedBodyIsCapped` |
 
 ## Blockers and resolutions
 
@@ -844,3 +1039,5 @@ not fixed in Python.
 | PR-04: truncated-PHC test case expected a parse error | Root cause (systematic-debugging): trimming 5 base64 chars still decodes to a ≥16-byte hash inside the accepted length bounds, so `parsePHC` accepts and `VerifyPassword` fails by mismatch — fail-closed either way. Fixed the test case (short-hash case already covers the bound), not the parser. |
 | PR-06: heavy-job helper slot occupied by another session | `wait "pr06-gate"` returned `Run #2 waits for phase5-090fix2 (#1)` with no ticket of its own. Every gate/test/screenshot run was a foreground shell (same workaround as §9-3/18/20/47); no numbers affected. |
 | PR-04: role-matrix test initially 303'd every authenticated request | Root cause (systematic-debugging): the test composed middleware as `RequireRole(SessionAuth(handler))`, so the role check ran before the session was loaded. Direct `loadSession` probe passed, isolating the composition order. Fixed the test to `SessionAuth(RequireRole(handler))` — the order the production logout route uses. Also fixed inactive-user seeding (repo create always activates per Python default; deactivation now goes through `UpdateAdminUser`). |
+| PR-07: oversized-import test passed ParseMultipartForm despite a 2 MiB+ body | Root cause: Go's multipart parser can complete without surfacing MaxBytesReader's error for a known-length part, and a chunked request would bypass the ContentLength guard entirely. Fixed with three layers — an explicit `ContentLength > cap` 400, MaxBytesReader, and an `io.LimitReader` on the file part (also rejects a known body that slipped through). `TestImportOversizedChunkedBodyIsCapped` pins the chunked path. |
+| PR-07: screenshot harness crashed deleting its temp upload CSV on Windows | Chromium keeps the uploaded file handle open briefly after `page.close()`, so `Path.unlink` raised WinError 32. The harness now treats cleanup as best-effort (`PermissionError` ignored); the file lives in the OS temp dir. |

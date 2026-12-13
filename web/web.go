@@ -49,10 +49,14 @@ func ResultTemplates() (*template.Template, error) {
 // "title"/"content" over templates/admin_base.html, so pages cannot share a
 // set (the same collision rule as login/public pages).
 type AdminPages struct {
-	Dashboard   *template.Template
-	Events      *template.Template
-	EventDetail *template.Template
-	EventForm   *template.Template
+	Dashboard      *template.Template
+	Events         *template.Template
+	EventDetail    *template.Template
+	EventForm      *template.Template
+	Students       *template.Template
+	StudentsImport *template.Template
+	StudentPIN     *template.Template
+	StudentForm    *template.Template
 }
 
 // AdminTemplates parses the admin layout with each admin page.
@@ -66,8 +70,12 @@ func AdminTemplates() (*AdminPages, error) {
 		{"admin_events.html", &pages.Events},
 		{"admin_event_detail.html", &pages.EventDetail},
 		{"admin_event_form.html", &pages.EventForm},
+		{"admin_students.html", &pages.Students},
+		{"admin_students_import.html", &pages.StudentsImport},
+		{"admin_student_pin.html", &pages.StudentPIN},
+		{"admin_student_form.html", &pages.StudentForm},
 	} {
-		tmpl, err := template.ParseFS(assets, "templates/admin_base.html", "templates/"+p.file)
+		tmpl, err := template.ParseFS(assets, "templates/admin_base.html", "templates/pager.html", "templates/"+p.file)
 		if err != nil {
 			return nil, err
 		}

@@ -19,6 +19,15 @@ Captures, per viewport, against the built Go binary:
 - ``dashboard-zero``   GET /admin on a no-event seed: empty states.
 - ``events``           GET /admin/events: create form and event list.
 - ``event-detail``     GET /admin/events/1: schedule, counts and actions.
+- ``students``         GET /admin/students?per_page=1: search, pager, import
+                       form, edit links, PIN column and the manual form.
+- ``students-search``  GET /admin/students?q=BSIT: filtered rows.
+- ``students-empty``   GET /admin/students?q=zzzznomatch: empty state.
+- ``students-import``  the import form panel (file, conflict checkboxes).
+- ``students-import-report`` a real POST import's per-row report.
+- ``student-pin``      the one-time regenerated PIN page (synthetic student).
+- ``student-edit``     GET /admin/students/1/edit.
+- ``students-manual``  the per-row manual attendance form.
 
 Each state gets its own server + seed DB: the public check-in consumes the
 device session, so a shared DB would turn the later captures into
@@ -201,11 +210,134 @@ def capture_event_detail(base_url: str, out_dir: Path, width: int, browser) -> P
     return capture_admin_page("/admin/events/1", "event-detail", base_url, out_dir, width, browser)
 
 
+def capture_students(base_url: str, out_dir: Path, width: int, browser) -> Path:
+    """List page with the pager visible (per_page=1 over the three seed rows)."""
+    return capture_admin_page("/admin/students?per_page=1", "students", base_url, out_dir, width, browser)
+
+
+def capture_students_search(base_url: str, out_dir: Path, width: int, browser) -> Path:
+    page = browser.new_page(viewport=VIEWPORTS[width])
+    shot = out_dir / f"students-search-{width}.png"
+    try:
+        admin_login(page, base_url)
+        page.goto(f"{base_url}/admin/students?q=BSIT")
+        page.get_by_text("Ana Cruz").wait_for()
+        page.screenshot(path=str(shot))
+        return shot
+    finally:
+        page.close()
+
+
+def capture_students_empty(base_url: str, out_dir: Path, width: int, browser) -> Path:
+    page = browser.new_page(viewport=VIEWPORTS[width])
+    shot = out_dir / f"students-empty-{width}.png"
+    try:
+        admin_login(page, base_url)
+        page.goto(f"{base_url}/admin/students?q=zzzznomatch")
+        page.get_by_text("No matching students.").wait_for()
+        page.screenshot(path=str(shot))
+        return shot
+    finally:
+        page.close()
+
+
+def capture_students_import(base_url: str, out_dir: Path, width: int, browser) -> Path:
+    """The import form panel (file + conflict checkboxes + PIN policy copy)."""
+    page = browser.new_page(viewport=VIEWPORTS[width])
+    shot = out_dir / f"students-import-{width}.png"
+    try:
+        admin_login(page, base_url)
+        page.goto(f"{base_url}/admin/students")
+        panel = page.locator("section.panel:has(form[action='/admin/students/import'])")
+        panel.wait_for()
+        panel.screenshot(path=str(shot))
+        return shot
+    finally:
+        page.close()
+
+
+def capture_import_report(base_url: str, out_dir: Path, width: int, browser) -> Path:
+    """Import one good row and two rejected rows, then shoot the report."""
+    import tempfile
+    page = browser.new_page(viewport=VIEWPORTS[width])
+    shot = out_dir / f"students-import-report-{width}.png"
+    path = Path(tempfile.mkstemp(suffix=".csv")[1])
+    path.write_text(
+        "student_number,first_name,last_name,program,year_level,section,pin\n"
+        "2030000001,Imported,Student,BSIT,1,1-3,246810\n"
+        "2030000002,Bad,Pin,BSIT,1,1-3,12345\n"
+        "2030000003,,NoName,BSIT,1,1-3,135790\n",
+        encoding="utf-8")
+    try:
+        admin_login(page, base_url)
+        page.goto(f"{base_url}/admin/students")
+        page.set_input_files("#roster", str(path))
+        page.get_by_role("button", name="Import", exact=True).click()
+        page.get_by_text("Import result").wait_for()
+        page.get_by_text("PIN must be exactly 6 digits.").wait_for()
+        page.screenshot(path=str(shot))
+        assert "12345" not in page.content()
+        print(f"import report ok at {width}px")
+        return shot
+    finally:
+        page.close()
+        try:
+            path.unlink(missing_ok=True)
+        except PermissionError:
+            pass  # Chromium may still hold the upload handle on Windows
+
+
+def capture_student_pin(base_url: str, out_dir: Path, width: int, browser) -> Path:
+    """One-time PIN page for a synthetic seed student (locally generated PIN)."""
+    import re
+    page = browser.new_page(viewport=VIEWPORTS[width])
+    shot = out_dir / f"student-pin-{width}.png"
+    try:
+        admin_login(page, base_url)
+        page.goto(f"{base_url}/admin/students")
+        page.get_by_role("button", name="Regenerate PIN").first.click()
+        page.wait_for_url("**/pin")
+        page.locator(".pin-value").wait_for()
+        assert re.fullmatch(r"\d{6}", page.locator(".pin-value").inner_text().strip())
+        page.screenshot(path=str(shot))
+        print(f"one-time PIN page ok at {width}px")
+        return shot
+    finally:
+        page.close()
+
+
+def capture_student_edit(base_url: str, out_dir: Path, width: int, browser) -> Path:
+    return capture_admin_page("/admin/students/1/edit", "student-edit", base_url, out_dir, width, browser)
+
+
+def capture_manual_form(base_url: str, out_dir: Path, width: int, browser) -> Path:
+    """The per-row manual attendance form (status, reason, save)."""
+    page = browser.new_page(viewport=VIEWPORTS[width])
+    shot = out_dir / f"students-manual-{width}.png"
+    try:
+        admin_login(page, base_url)
+        page.goto(f"{base_url}/admin/students")
+        form = page.locator("form[action='/admin/manual-attendance']").first
+        form.wait_for()
+        form.screenshot(path=str(shot))
+        return shot
+    finally:
+        page.close()
+
+
 STATES = [
     ("open", capture_dashboard, {"with_used_session": True}),
     (None, capture_dashboard_zero, {}),
     ("open", capture_events, {}),
     ("open", capture_event_detail, {}),
+    ("open", capture_students, {}),
+    ("open", capture_students_search, {}),
+    ("open", capture_students_empty, {}),
+    ("open", capture_students_import, {}),
+    ("open", capture_import_report, {}),
+    ("open", capture_student_pin, {}),
+    ("open", capture_student_edit, {}),
+    ("open", capture_manual_form, {}),
     ("open", capture_public, {}),
     ("upcoming", capture_locked, {}),
     ("open", capture_used, {"with_used_session": True}),

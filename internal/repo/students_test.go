@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"testing"
+	"time"
 
 	"attendancething/internal/repo"
 )
@@ -35,27 +36,27 @@ func TestStudentCRUDAndSearch(t *testing.T) {
 
 	// Search mirrors Python: number/name/program/section substrings.
 	for term, want := range map[string]int{"2026": 2, "gab": 1, "CRUZ": 1, "bsit": 1, "1-2": 1, "zzz": 0} {
-		rows, err := s.SearchStudents(ctx, term, 0)
+		rows, total, err := s.SearchStudentsPage(ctx, repo.StudentQuery{Term: term}, 50, 0)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if len(rows) != want {
-			t.Errorf("search %q = %d rows, want %d", term, len(rows), want)
+		if len(rows) != want || total != want {
+			t.Errorf("search %q = %d rows (total %d), want %d", term, len(rows), total, want)
 		}
 	}
 	// Python strips q (main.py:313): padded term matches, whitespace-only = all.
-	padded, err := s.SearchStudents(ctx, "  gab  ", 0)
+	padded, _, err := s.SearchStudentsPage(ctx, repo.StudentQuery{Term: "  gab  "}, 50, 0)
 	if err != nil || len(padded) != 1 {
 		t.Fatalf("padded search = %d rows, %v, want 1", len(padded), err)
 	}
-	wsOnly, err := s.SearchStudents(ctx, "   ", 0)
+	wsOnly, _, err := s.SearchStudentsPage(ctx, repo.StudentQuery{Term: "   "}, 50, 0)
 	if err != nil || len(wsOnly) != 2 {
 		t.Fatalf("whitespace-only search = %d rows, %v, want 2 (unfiltered)", len(wsOnly), err)
 	}
 	// Empty term: all, ordered last_name/first_name (Cruz before Wong).
-	all, err := s.SearchStudents(ctx, "", 0)
-	if err != nil || len(all) != 2 || all[0].LastName != "Cruz" {
-		t.Fatalf("all = %+v, %v", all, err)
+	all, total, err := s.SearchStudentsPage(ctx, repo.StudentQuery{Term: ""}, 50, 0)
+	if err != nil || len(all) != 2 || total != 2 || all[0].LastName != "Cruz" {
+		t.Fatalf("all = %+v (total %d), %v", all, total, err)
 	}
 
 	got.Section = "9-9"
@@ -108,6 +109,81 @@ func TestListActiveStudents(t *testing.T) {
 	}
 	if len(got) != 1 || got[0].StudentNumber != "2026000001" || got[0].FirstName != "Gabriel" {
 		t.Fatalf("active students = %+v, want only Gabriel", got)
+	}
+}
+
+func TestSearchStudentsPagination(t *testing.T) {
+	s, _ := newStore(t)
+	ctx := context.Background()
+	for i, last := range []string{"Alpha", "Bravo", "Charlie", "Delta", "Echo"} {
+		number := "20260000" + string(rune('1'+i))
+		mustStudent(t, s, sampleStudent(number, "First", last, "BSIT", "1-1"))
+	}
+	want := [][]string{
+		{"Alpha", "Bravo"},
+		{"Charlie", "Delta"},
+		{"Echo"},
+	}
+	for page, wantLast := range want {
+		rows, total, err := s.SearchStudentsPage(ctx, repo.StudentQuery{Term: ""}, 2, page*2)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if total != 5 {
+			t.Errorf("page %d total = %d, want 5", page, total)
+		}
+		if len(rows) != len(wantLast) {
+			t.Fatalf("page %d = %d rows, want %d", page, len(rows), len(wantLast))
+		}
+		for i := range rows {
+			if rows[i].LastName != wantLast[i] {
+				t.Errorf("page %d row %d = %q, want %q", page, i, rows[i].LastName, wantLast[i])
+			}
+		}
+	}
+	// Offset past the end returns an empty page, still with the full total.
+	rows, total, err := s.SearchStudentsPage(ctx, repo.StudentQuery{Term: ""}, 2, 10)
+	if err != nil || len(rows) != 0 || total != 5 {
+		t.Fatalf("past-end page = %d rows total %d err %v", len(rows), total, err)
+	}
+	// Exact section filter combines with the text term.
+	sections, total, err := s.SearchStudentsPage(ctx, repo.StudentQuery{Section: "1-1"}, 50, 0)
+	if err != nil || len(sections) != 5 || total != 5 {
+		t.Fatalf("section filter = %d rows total %d err %v", len(sections), total, err)
+	}
+	none, total, err := s.SearchStudentsPage(ctx, repo.StudentQuery{Section: "no-such-section"}, 50, 0)
+	if err != nil || len(none) != 0 || total != 0 {
+		t.Fatalf("unknown section = %d rows total %d err %v", len(none), total, err)
+	}
+}
+
+func TestSectionOptionsIncludeEventParticipants(t *testing.T) {
+	s, _ := newStore(t)
+	ctx := context.Background()
+	mustStudent(t, s, sampleStudent("2026000001", "Gabriel", "Wong", "BSIT", "1-1"))
+	inactive := sampleStudent("2026000009", "Ina", "Ctive", "BSIT", "9-9")
+	inactive.Status = "inactive"
+	inactiveID := mustStudent(t, s, inactive)
+	mustStudent(t, s, sampleStudent("2026000010", "Blank", "Section", "BSIT", ""))
+	ev := mustEvent(t, s, repo.Event{
+		Name: "Seed Event", Venue: "Gym", EventDate: testNow,
+		AttendanceOpen: testNow.Add(-time.Hour), EventStart: testNow.Add(-30 * time.Minute),
+		LateAfter: testNow.Add(30 * time.Minute), AttendanceClose: testNow.Add(time.Hour),
+		CreatedAt: testNow, UpdatedAt: testNow,
+	})
+	if err := s.AddParticipant(ctx, ev.ID, inactiveID); err != nil {
+		t.Fatal(err)
+	}
+	withEvent, err := s.SectionOptions(ctx, ev.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(withEvent) != 2 || withEvent[0] != "1-1" || withEvent[1] != "9-9" {
+		t.Fatalf("section options = %v, want [1-1 9-9]", withEvent)
+	}
+	withoutEvent, err := s.SectionOptions(ctx, 0)
+	if err != nil || len(withoutEvent) != 1 || withoutEvent[0] != "1-1" {
+		t.Fatalf("active-only sections = %v, %v, want [1-1]", withoutEvent, err)
 	}
 }
 

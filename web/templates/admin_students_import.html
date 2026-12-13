@@ -1,0 +1,34 @@
+{{define "title"}}Import result{{end}}
+{{define "content"}}
+<div class="page-heading">
+  <div><p class="school-kicker">ROSTER IMPORT</p><h1>Import result</h1></div>
+  <a class="button ghost" href="/admin/students">Back to students</a>
+</div>
+<section class="panel">
+  <table>
+    <thead><tr><th>Outcome</th><th>Rows</th></tr></thead>
+    <tbody>
+      <tr><td>Created</td><td>{{.Created}}</td></tr>
+      <tr><td>Updated</td><td>{{.Updated}}</td></tr>
+      <tr><td>Skipped (already exist)</td><td>{{.Skipped}}</td></tr>
+      <tr><td>Rejected</td><td>{{.Rejected}}</td></tr>
+    </tbody>
+  </table>
+  <p class="muted">Accepted rows were committed together. Rejected rows were not applied; fix them and import again.</p>
+</section>
+{{if .Errors}}
+<section class="panel">
+  <h2>Rejected rows</h2>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>CSV row</th><th>Student number</th><th>Reason</th></tr></thead>
+      <tbody>
+        {{range .Errors}}<tr><td>{{.Line}}</td><td>{{.Number}}</td><td>{{.Reason}}</td></tr>{{end}}
+      </tbody>
+    </table>
+  </div>
+  <p class="muted">PIN values are never shown in this report.</p>
+  {{if .ReportURL}}<p><a class="button secondary" href="{{.ReportURL}}">Download rejected rows (CSV)</a></p>{{end}}
+</section>
+{{end}}
+{{end}}

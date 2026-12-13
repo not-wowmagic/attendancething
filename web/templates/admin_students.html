@@ -1,0 +1,78 @@
+{{define "title"}}Students{{end}}
+{{define "content"}}
+<div class="page-heading">
+  <div><p class="school-kicker">ROSTER &amp; ATTENDANCE</p><h1>Students</h1></div>
+</div>
+<section class="panel toolbar">
+  <form method="get" action="/admin/students" class="filter-row">
+    <label for="q">Search students</label>
+    <input id="q" name="q" value="{{.Q}}" placeholder="Number, name, program, or section">
+    <label for="section">Section</label>
+    <select id="section" name="section">
+      <option value="">All sections</option>
+      {{range .Sections}}<option value="{{.}}" {{if eq . $.Section}}selected{{end}}>{{.}}</option>{{end}}
+    </select>
+    <label for="per-page">Per page</label>
+    <select id="per-page" name="per_page">
+      <option value="50" {{if eq .Pager.PerPage 50}}selected{{end}}>50</option>
+      <option value="100" {{if eq .Pager.PerPage 100}}selected{{end}}>100</option>
+      <option value="200" {{if eq .Pager.PerPage 200}}selected{{end}}>200</option>
+    </select>
+    <button class="button secondary" type="submit">Search</button>
+  </form>
+</section>
+{{if .CanManage}}
+<section class="panel">
+  <h2>Import roster CSV</h2>
+  <form method="post" action="/admin/students/import" enctype="multipart/form-data" class="stack">
+    <input type="hidden" name="csrf" value="{{.CSRF}}">
+    <label for="roster">Roster CSV file</label>
+    <input id="roster" type="file" name="roster" accept=".csv,text/csv" required>
+    <p class="muted">Required columns: student_number, first_name, last_name, program, year_level, section, pin. Extra columns (including middle_name) are allowed. Existing student numbers are skipped unless you tick update existing.</p>
+    <label class="checkbox"><input type="checkbox" name="update_existing" value="true"> Update existing students (name, program, year level, section)</label>
+    <label class="checkbox"><input type="checkbox" name="update_pin" value="true"> Also replace PINs from this CSV (works without update existing; six digits; stored PINs are never overwritten unless this is ticked)</label>
+    <button class="button secondary" type="submit">Import</button>
+  </form>
+</section>
+{{end}}
+<section class="panel">
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Student</th><th>Program</th><th>Year / Section</th><th>Status</th><th>Actions</th>{{if .CanManage}}<th>PIN</th>{{end}}{{if .Event}}<th>Manual attendance</th>{{end}}</tr></thead>
+      <tbody>
+        {{range .Students}}
+        <tr>
+          <td><strong>{{.FullName}}</strong><small>{{.Number}}</small></td>
+          <td>{{.Program}}</td>
+          <td>{{.YearSection}}</td>
+          <td><span class="status {{.Status}}">{{.StatusTitle}}</span></td>
+          <td><a class="button ghost small" href="{{.EditURL}}">Edit</a></td>
+          {{if $.CanManage}}<td>
+            <form method="post" action="/admin/students/{{.ID}}/regenerate-pin">
+              <input type="hidden" name="csrf" value="{{$.CSRF}}">
+              <button class="button ghost small" type="submit">Regenerate PIN</button>
+            </form>
+          </td>{{end}}
+          {{if $.Event}}<td>
+            <form method="post" action="/admin/manual-attendance" class="manual-form">
+              <input type="hidden" name="csrf" value="{{$.CSRF}}">
+              <input type="hidden" name="student_id" value="{{.ID}}">
+              <input type="hidden" name="event_id" value="{{$.Event.ID}}">
+              <select name="status" aria-label="Attendance status">
+                <option value="present">Present</option>
+                <option value="late">Late</option>
+                <option value="excused">Excused</option>
+                <option value="incomplete">Incomplete</option>
+              </select>
+              <input name="reason" placeholder="Required reason" minlength="5" required aria-label="Reason">
+              <button class="button ghost small" type="submit">Save</button>
+            </form>
+          </td>{{end}}
+        </tr>
+        {{else}}<tr><td colspan="{{.Columns}}">No matching students.</td></tr>{{end}}
+      </tbody>
+    </table>
+  </div>
+  {{template "pager" .Pager}}
+</section>
+{{end}}

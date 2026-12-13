@@ -160,3 +160,17 @@ a { color: var(--color-primary); }
 .status.present, .status.late { font-weight: 700; }
 .status.closed { color: var(--color-muted); }
 
+.filter-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; }
+.filter-row label { font-weight: 600; font-size: .875rem; }
+.filter-row input, .filter-row select { min-height: 40px; padding: 6px 10px; border: 1px solid var(--color-border); border-radius: var(--radius-sm); font: inherit; max-width: 100%; min-width: 0; }
+.filter-row input { flex: 1 1 220px; }
+.pager { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; margin-top: 10px; color: var(--color-muted); font-size: .875rem; }
+.status.inactive { color: var(--color-muted); }
+.manual-form { display: flex; flex-direction: column; gap: 6px; width: 220px; max-width: 100%; }
+.manual-form select, .manual-form input, .manual-form button { min-height: 38px; padding: 6px 8px; border: 1px solid var(--color-border); border-radius: var(--radius-sm); font: inherit; width: 100%; min-width: 0; max-width: 100%; }
+.pin-value { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: clamp(2rem, 6vw, 3rem); letter-spacing: .18em; padding: 12px 0; }
+.one-time-secret { max-width: 560px; }
+.stack label.checkbox { display: flex; gap: 8px; align-items: center; }
+@media (max-width: 640px) {
+  .filter-row label, .filter-row input, .filter-row select { flex: 1 1 100%; }
+}

@@ -231,6 +231,31 @@ func TestAdminTemplatesParseAndRender(t *testing.T) {
 		}
 	}
 
+	buf.Reset()
+	if err := pages.Students.ExecuteTemplate(&buf, "base", map[string]any{
+		"User": user, "CSRF": "csrf-token", "Active": "students",
+		"Q": "wong", "Section": "1-1", "Sections": []string{"1-1", "1-2"},
+		"Students": []map[string]any{{
+			"ID": int64(1), "Number": "2026000001", "FullName": "Gabriel M Wong",
+			"Program": "BSIT", "YearSection": "1 / 1-1", "StatusTitle": "Active",
+		}},
+		"Pager": map[string]any{
+			"Page": 1, "Pages": 2, "PerPage": 50, "Total": 3, "Label": "students",
+			"NextURL": "/admin/students?page=2", "PrevURL": "",
+		},
+	}); err != nil {
+		t.Fatalf("students render: %v", err)
+	}
+	out = buf.String()
+	for _, want := range []string{
+		"Students", `name="q"`, `value="wong"`, "Gabriel M Wong", `name="section"`,
+		`<option value="1-1" selected>`, `rel="next"`, "Page 1 of 2", "3 students",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("students page missing %q:\n%.400q", want, out)
+		}
+	}
+
 	// Role gating: a viewer never sees the Events nav link.
 	viewer := map[string]any{"Role": "viewer"}
 	buf.Reset()
@@ -240,6 +265,9 @@ func TestAdminTemplatesParseAndRender(t *testing.T) {
 	}
 	if strings.Contains(buf.String(), `href="/admin/events"`) {
 		t.Error("viewer dashboard must not link to events")
+	}
+	if strings.Contains(buf.String(), `href="/admin/students"`) {
+		t.Error("viewer dashboard must not link to students")
 	}
 }
 
