@@ -171,6 +171,33 @@ func TestImportHeaderAndBodyErrors(t *testing.T) {
 	}
 }
 
+func TestImportOversizedChunkedBodyIsCapped(t *testing.T) {
+	s, store := newAuthServer(t)
+	cookie := seedAdminToken(t, store, "eventadmin", auth.RoleEventAdmin, "token-import")
+	var body bytes.Buffer
+	mw := multipart.NewWriter(&body)
+	fw, err := mw.CreateFormFile("roster", "roster.csv")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := fw.Write(bytes.Repeat([]byte("x"), maxImportCSVBytes+1024)); err != nil {
+		t.Fatal(err)
+	}
+	_ = mw.WriteField("csrf", "csrf-for-"+cookie.Value)
+	if err := mw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	req := httptest.NewRequest(stdhttp.MethodPost, "/admin/students/import", &body)
+	req.ContentLength = -1 // chunked: the ContentLength guard cannot help
+	req.Header.Set("Content-Type", mw.FormDataContentType())
+	req.AddCookie(cookie)
+	rec := httptest.NewRecorder()
+	s.Handler().ServeHTTP(rec, req)
+	if rec.Code != 400 || !strings.Contains(rec.Body.String(), msgImportTooLarge) {
+		t.Fatalf("chunked oversized = %d %.200q", rec.Code, rec.Body.String())
+	}
+}
+
 func TestImportConflictMatrix(t *testing.T) {
 	s, store := newAuthServer(t)
 	ctx := context.Background()

@@ -11,6 +11,7 @@ import (
 	"database/sql"
 	"encoding/csv"
 	"errors"
+	"io"
 	stdhttp "net/http"
 	"sort"
 	"strings"
@@ -299,7 +300,8 @@ func (s *Server) studentImport(w stdhttp.ResponseWriter, r *stdhttp.Request) {
 	}
 	defer file.Close()
 	var buf bytes.Buffer
-	if _, err := buf.ReadFrom(file); err != nil {
+	n, err := buf.ReadFrom(io.LimitReader(file, maxImportCSVBytes+1))
+	if err != nil {
 		var tooLarge *stdhttp.MaxBytesError
 		if errors.As(err, &tooLarge) {
 			s.writeError(w, stdhttp.StatusBadRequest, "Bad request", msgImportTooLarge)
@@ -307,6 +309,10 @@ func (s *Server) studentImport(w stdhttp.ResponseWriter, r *stdhttp.Request) {
 		}
 		s.logger.Error("read roster", "error", err)
 		s.internalError(w)
+		return
+	}
+	if n > maxImportCSVBytes {
+		s.writeError(w, stdhttp.StatusBadRequest, "Bad request", msgImportTooLarge)
 		return
 	}
 	header, rows, msg := parseStudentCSV(buf.Bytes())
@@ -345,11 +351,13 @@ func (s *Server) studentImport(w stdhttp.ResponseWriter, r *stdhttp.Request) {
 		report := importReportData{OwnerID: user.ID, CreatedAt: now, Header: header, Rows: data.Errors}
 		token, err := s.importReports.put(report, now)
 		if err != nil {
+			// Rows are committed; losing only the download link must not turn
+			// a successful import into a 500. The inline report still lists
+			// every rejected row.
 			s.logger.Error("store import report", "error", err)
-			s.internalError(w)
-			return
+		} else {
+			data.ReportURL = csvDownloadURL(token)
 		}
-		data.ReportURL = csvDownloadURL(token)
 	}
 	w.Header().Set("Cache-Control", "no-store")
 	s.renderAdmin(w, s.adminTemplate(adminStudentsImportPage), data)
