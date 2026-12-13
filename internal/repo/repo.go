@@ -41,6 +41,37 @@ type Store struct {
 // New builds a Store over a database handle.
 func New(sqldb *sql.DB) *Store { return &Store{sqldb: sqldb, base: sqldb} }
 
+// DB returns the underlying pool (nil for a Tx-bound store). The health
+// readiness probe needs it to read the migration version without a second
+// handle.
+func (s *Store) DB() *sql.DB { return s.base }
+
+// Ping checks the database pool answers (health readiness, PR-14 item 123).
+func (s *Store) Ping(ctx context.Context) error {
+	if s.base == nil {
+		return fmt.Errorf("ping database: not open")
+	}
+	if err := s.base.PingContext(ctx); err != nil {
+		return fmt.Errorf("ping database: %w", err)
+	}
+	return nil
+}
+
+// SchemaVersion returns the highest applied migration version, or 0 when
+// the schema_version table exists but is empty. A missing table (fresh or
+// Python-created DB) is an error the caller maps to "migrations pending".
+func (s *Store) SchemaVersion(ctx context.Context) (int, error) {
+	if s.base == nil {
+		return 0, fmt.Errorf("schema version: not open")
+	}
+	var v int
+	if err := s.base.QueryRowContext(ctx,
+		"SELECT COALESCE(MAX(version), 0) FROM schema_version").Scan(&v); err != nil {
+		return 0, fmt.Errorf("schema version: %w", err)
+	}
+	return v, nil
+}
+
 // Tx runs fn with a Store bound to one transaction: commits when fn returns
 // nil, rolls back otherwise. Multi-write handlers (event create/replace,
 // close, rotate) use it so no partial state survives a failed step. Busy

@@ -20,6 +20,7 @@ import (
 
 	"attendancething/internal/auth"
 	"attendancething/internal/config"
+	"attendancething/internal/migrate"
 	"attendancething/internal/repo"
 	"attendancething/web"
 )
@@ -45,6 +46,10 @@ type Server struct {
 	store      *repo.Store
 	now        func() time.Time
 	limiter    *auth.Limiter
+	// expectedSchemaVersion is the max embedded migration version, computed
+	// once at construction so /health never re-reads the embedded FS per
+	// request (PR-14 item 125 load budget).
+	expectedSchemaVersion int
 
 	importReports *importReportStore
 	pinDisplays   *pinDisplayStore
@@ -61,12 +66,17 @@ func New(cfg config.Config, static fs.FS, tmpl, loginTmpl, attTmpl, resultTmpl *
 	if logger == nil {
 		logger = slog.New(slog.NewTextHandler(os.Stderr, nil))
 	}
+	expected := 0
+	if migs, err := migrate.DefaultMigrations(); err == nil && len(migs) > 0 {
+		expected = migs[len(migs)-1].Version
+	}
 	return &Server{
 		cfg: cfg, static: static, tmpl: tmpl, loginTmpl: loginTmpl,
 		attTmpl: attTmpl, resultTmpl: resultTmpl, admin: admin, logger: logger,
 		store: store, now: time.Now, limiter: auth.NewLimiter(),
-		importReports: newImportReportStore(),
-		pinDisplays:   newPINDisplayStore(),
+		expectedSchemaVersion: expected,
+		importReports:         newImportReportStore(),
+		pinDisplays:           newPINDisplayStore(),
 	}
 }
 
@@ -225,19 +235,61 @@ func (s *Server) serveStatic() stdhttp.Handler {
 	})
 }
 
+// healthResponse is the readiness body (PR-14 item 123, divergence D44):
+// status ok + db ok + the applied schema version when ready; otherwise
+// 503 with a generic detail (never the underlying error or a path).
 type healthResponse struct {
-	Status  string `json:"status"`
-	Time    string `json:"time"`
-	Offline bool   `json:"offline"`
+	Status        string `json:"status"`
+	DB            string `json:"db"`
+	SchemaVersion int    `json:"schema_version"`
+	Time          string `json:"time"`
+	Offline       bool   `json:"offline"`
+	Detail        string `json:"detail,omitempty"`
 }
 
 func (s *Server) health(w stdhttp.ResponseWriter, r *stdhttp.Request) {
-	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(healthResponse{
-		Status:  "ok",
-		Time:    time.Now().In(s.cfg.Location).Format(time.RFC3339),
+	body := healthResponse{
+		Status:  "error",
+		DB:      "error",
+		Time:    time.Now().In(s.locationOrUTC()).Format(time.RFC3339),
 		Offline: true,
-	})
+	}
+	write := func(code int) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(code)
+		_ = json.NewEncoder(w).Encode(body)
+	}
+	if s.store == nil || s.store.DB() == nil || s.expectedSchemaVersion <= 0 {
+		body.Detail = "database unavailable"
+		write(stdhttp.StatusServiceUnavailable)
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	defer cancel()
+	if err := s.store.Ping(ctx); err != nil {
+		body.Detail = "database unavailable"
+		write(stdhttp.StatusServiceUnavailable)
+		return
+	}
+	body.DB = "ok"
+	version, err := s.store.SchemaVersion(ctx)
+	if err != nil {
+		body.Detail = "migrations pending"
+		write(stdhttp.StatusServiceUnavailable)
+		return
+	}
+	body.SchemaVersion = version
+	switch {
+	case version < s.expectedSchemaVersion:
+		body.Detail = "migrations pending"
+		write(stdhttp.StatusServiceUnavailable)
+	case version > s.expectedSchemaVersion:
+		body.Detail = "database schema is newer than this binary"
+		write(stdhttp.StatusServiceUnavailable)
+	default:
+		body.Status = "ok"
+		write(stdhttp.StatusOK)
+	}
 }
 
 func probe(w stdhttp.ResponseWriter, r *stdhttp.Request) {

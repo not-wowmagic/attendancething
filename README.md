@@ -23,7 +23,8 @@ On Linux, activate with `source .venv/bin/activate`. Open `http://localhost:8000
 
 The application is being rewritten in Go. The Python instructions above remain
 the full application until the Go rewrite is complete. The Go build currently
-serves health checks (`GET /health`), captive-portal probe redirects, the
+serves readiness checks (`GET /health` reports DB ping + schema version),
+captive-portal probe redirects, the
 public check-in flow, admin sign-in, the authenticated dashboard (with the
 event switcher and 5-second poll) and event create/edit/close/rotate/assign
 pages; the remaining phases add students, reports, sessions, users, audit,

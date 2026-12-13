@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"attendancething/internal/db"
+	"attendancething/internal/migrate"
 	"attendancething/internal/repo"
 )
 
@@ -89,13 +90,27 @@ func (s *smoker) run(ctx context.Context) int {
 		return s.fail("health", fmt.Errorf("GET /health status %d", status))
 	}
 	var health struct {
-		Status string `json:"status"`
+		Status        string `json:"status"`
+		DB            string `json:"db"`
+		SchemaVersion int    `json:"schema_version"`
 	}
 	if err := json.Unmarshal(healthBody, &health); err != nil {
 		return s.fail("health", fmt.Errorf("GET /health: %w", err))
 	}
 	if health.Status != "ok" {
 		return s.fail("health", fmt.Errorf("GET /health status field %q, want ok", health.Status))
+	}
+	// PR-14 readiness (§9/D44): the DB must answer and be at the embedded
+	// schema version, not merely migrated to *some* version.
+	if health.DB != "ok" {
+		return s.fail("health", fmt.Errorf("GET /health db field %q, want ok", health.DB))
+	}
+	migs, err := migrate.DefaultMigrations()
+	if err != nil {
+		return s.fail("health", fmt.Errorf("embedded migrations: %w", err))
+	}
+	if want := migs[len(migs)-1].Version; health.SchemaVersion != want {
+		return s.fail("health", fmt.Errorf("GET /health schema_version %d, want %d", health.SchemaVersion, want))
 	}
 	s.pass("health")
 

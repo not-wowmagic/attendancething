@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"attendancething/internal/config"
+	"attendancething/internal/migrate"
 	"attendancething/web"
 )
 
@@ -47,7 +48,8 @@ func get(t *testing.T, s *Server, path string) *httptest.ResponseRecorder {
 }
 
 func TestHealth(t *testing.T) {
-	s, _ := testServer(t)
+	// PR-14 readiness: a migrated DB answers 200 with db ok + schema version.
+	s, _ := newAuthServer(t)
 	rec := get(t, s, "/health")
 	if rec.Code != 200 {
 		t.Fatalf("health status = %d, body %q", rec.Code, rec.Body.String())
@@ -59,8 +61,13 @@ func TestHealth(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
 		t.Fatalf("decode: %v", err)
 	}
-	if body.Status != "ok" || !body.Offline {
-		t.Fatalf("body = %+v", body)
+	migs, err := migrate.DefaultMigrations()
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantVersion := migs[len(migs)-1].Version
+	if body.Status != "ok" || !body.Offline || body.DB != "ok" || body.SchemaVersion != wantVersion {
+		t.Fatalf("body = %+v, want status/db ok + schema_version %d + offline", body, wantVersion)
 	}
 	if _, err := time.Parse(time.RFC3339, body.Time); err != nil {
 		t.Fatalf("time %q: %v", body.Time, err)
@@ -170,7 +177,9 @@ func TestWriteErrorWithoutTemplates(t *testing.T) {
 }
 
 func TestRequestLogStructured(t *testing.T) {
-	s, buf := testServer(t)
+	s, _ := newAuthServer(t)
+	var buf bytes.Buffer
+	s.logger = slog.New(slog.NewTextHandler(&buf, nil))
 	get(t, s, "/health")
 	out := buf.String()
 	for _, want := range []string{"msg=request", "method=GET", "path=/health", "status=200", "level=INFO", "time="} {
