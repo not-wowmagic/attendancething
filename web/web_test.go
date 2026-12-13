@@ -35,6 +35,12 @@ func TestStaticFSContainsTokens(t *testing.T) {
 			t.Errorf("app.css component CSS contains %q outside :root (tokens only consume)", bad)
 		}
 	}
+	// PR-12 item 107: no interactive control below the 44px touch floor.
+	for _, bad := range []string{"min-height: 38px", "min-height: 40px"} {
+		if strings.Contains(css, bad) {
+			t.Errorf("app.css still contains sub-44 touch target %q", bad)
+		}
+	}
 }
 
 func TestLoginTemplatesRender(t *testing.T) {
