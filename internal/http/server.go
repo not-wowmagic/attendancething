@@ -122,6 +122,9 @@ func (s *Server) registerRoutes(mux *stdhttp.ServeMux) {
 	mux.Handle("POST /admin/account/password", s.SessionAuth(s.RequireRole(auth.RoleViewer, stdhttp.HandlerFunc(s.accountPasswordPost))))
 	mux.Handle("GET /admin/audit", s.SessionAuth(s.RequireRole(auth.RoleSuperAdmin, stdhttp.HandlerFunc(s.auditPage))))
 	mux.Handle("POST /admin/backup", s.SessionAuth(s.RequireRole(auth.RoleEventAdmin, stdhttp.HandlerFunc(s.backup))))
+	mux.Handle("GET /admin/backups", s.SessionAuth(s.RequireRole(auth.RoleEventAdmin, stdhttp.HandlerFunc(s.backupsPage))))
+	mux.Handle("GET /admin/backups/{id}/download", s.SessionAuth(s.RequireRole(auth.RoleEventAdmin, stdhttp.HandlerFunc(s.backupDownload))))
+	mux.Handle("POST /admin/backups/{id}/verify", s.SessionAuth(s.RequireRole(auth.RoleEventAdmin, stdhttp.HandlerFunc(s.backupVerify))))
 	mux.Handle("POST /admin/logout",
 		s.SessionAuth(s.RequireRole(auth.RoleViewer, stdhttp.HandlerFunc(s.logoutPost))))
 	mux.HandleFunc("/", s.notFound)
