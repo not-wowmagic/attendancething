@@ -109,13 +109,29 @@ def admin_login(page, base_url: str, login_shot: Path | None = None) -> None:
     page.goto(f"{base_url}/admin/login")
     page.get_by_text("Admin sign in").first.wait_for()
     if login_shot is not None:
-        page.screenshot(path=str(login_shot))
+        screenshot(page, login_shot)
     page.get_by_label("Username").fill("admin")
     page.get_by_label("Password").fill(ADMIN_USERS["admin"][2])
     page.get_by_role("button", name="Sign in").click()
     page.wait_for_url("**/admin")
     names = {c["name"] for c in page.context.cookies()}
     assert {"admin_session", "admin_csrf"} <= names, f"missing cookies: {names}"
+
+
+def assert_no_overflow(page, shot: Path) -> None:
+    """PR-11 item 103: no horizontal scroll at any viewport. Fails the
+    capture when the document is wider than the viewport."""
+    vals = page.evaluate(
+        "() => ({sw: document.documentElement.scrollWidth, iw: window.innerWidth})")
+    print(f"overflow check {shot.name}: scrollWidth={vals['sw']} innerWidth={vals['iw']}")
+    if vals["sw"] > vals["iw"]:
+        raise AssertionError(
+            f"horizontal overflow on {shot.name}: scrollWidth {vals['sw']} > innerWidth {vals['iw']}")
+
+
+def screenshot(page, shot: Path) -> None:
+    assert_no_overflow(page, shot)
+    page.screenshot(path=str(shot))
 
 
 def capture_login(base_url: str, out_dir: Path, width: int, browser) -> Path:
@@ -140,7 +156,7 @@ def capture_admin_page(path: str, name: str, base_url: str, out_dir: Path,
             admin_login(page, base_url)
         page.goto(f"{base_url}{path}")
         page.locator("main h1").first.wait_for()
-        page.screenshot(path=str(shot))
+        screenshot(page, shot)
         return shot
     finally:
         page.close()
@@ -160,12 +176,12 @@ def capture_public(base_url: str, out_dir: Path, width: int, browser) -> list[Pa
         page.get_by_label("Event code").fill("741926")  # seed_copy synthetic code
         shots = []
         shot = out_dir / f"public-{width}.png"
-        page.screenshot(path=str(shot))
+        screenshot(page, shot)
         shots.append(shot)
         page.get_by_role("button", name="Submit attendance").click()
         page.get_by_text("Attendance recorded").wait_for()
         shot = out_dir / f"result-{width}.png"
-        page.screenshot(path=str(shot))
+        screenshot(page, shot)
         shots.append(shot)
         print(f"check-in round-trip ok at {width}px ({number})")
         page.goto(f"{base_url}/")
@@ -182,7 +198,7 @@ def capture_locked(base_url: str, out_dir: Path, width: int, browser) -> Path:
         page.goto(f"{base_url}/")
         page.get_by_text("Attendance is not open yet.").wait_for()
         shot = out_dir / f"public-locked-{width}.png"
-        page.screenshot(path=str(shot))
+        screenshot(page, shot)
         assert page.locator('form[action="/attendance"]').count() == 0
         return shot
     finally:
@@ -202,7 +218,7 @@ def capture_used(base_url: str, out_dir: Path, width: int, browser) -> Path:
         page.goto(f"{base_url}/")
         page.get_by_text("Attendance recorded").wait_for()
         shot = out_dir / f"public-used-{width}.png"
-        page.screenshot(path=str(shot))
+        screenshot(page, shot)
         assert page.locator('form[action="/attendance"]').count() == 0
         return shot
     finally:
@@ -238,7 +254,7 @@ def capture_students_search(base_url: str, out_dir: Path, width: int, browser) -
         admin_login(page, base_url)
         page.goto(f"{base_url}/admin/students?q=BSIT")
         page.get_by_text("Ana Cruz").wait_for()
-        page.screenshot(path=str(shot))
+        screenshot(page, shot)
         return shot
     finally:
         page.close()
@@ -251,7 +267,7 @@ def capture_students_empty(base_url: str, out_dir: Path, width: int, browser) ->
         admin_login(page, base_url)
         page.goto(f"{base_url}/admin/students?q=zzzznomatch")
         page.get_by_text("No matching students.").wait_for()
-        page.screenshot(path=str(shot))
+        screenshot(page, shot)
         return shot
     finally:
         page.close()
@@ -266,6 +282,7 @@ def capture_students_import(base_url: str, out_dir: Path, width: int, browser) -
         page.goto(f"{base_url}/admin/students")
         panel = page.locator("section.panel:has(form[action='/admin/students/import'])")
         panel.wait_for()
+        assert_no_overflow(page, shot)
         panel.screenshot(path=str(shot))
         return shot
     finally:
@@ -291,7 +308,7 @@ def capture_import_report(base_url: str, out_dir: Path, width: int, browser) -> 
         page.get_by_role("button", name="Import", exact=True).click()
         page.get_by_text("Import result").wait_for()
         page.get_by_text("PIN must be exactly 6 digits.").wait_for()
-        page.screenshot(path=str(shot))
+        screenshot(page, shot)
         assert "12345" not in page.content()
         print(f"import report ok at {width}px")
         return shot
@@ -315,7 +332,7 @@ def capture_student_pin(base_url: str, out_dir: Path, width: int, browser) -> Pa
         page.wait_for_url("**/pin")
         page.locator(".pin-value").wait_for()
         assert re.fullmatch(r"\d{6}", page.locator(".pin-value").inner_text().strip())
-        page.screenshot(path=str(shot))
+        screenshot(page, shot)
         print(f"one-time PIN page ok at {width}px")
         return shot
     finally:
@@ -335,6 +352,7 @@ def capture_manual_form(base_url: str, out_dir: Path, width: int, browser) -> Pa
         page.goto(f"{base_url}/admin/students")
         form = page.locator("form[action='/admin/manual-attendance']").first
         form.wait_for()
+        assert_no_overflow(page, shot)
         form.screenshot(path=str(shot))
         return shot
     finally:
@@ -354,9 +372,9 @@ def capture_sessions(base_url: str, out_dir: Path, width: int, browser) -> Path:
             page.locator("form.override-form").first.evaluate(
                 "e => e.scrollIntoView({inline: 'end', block: 'center'})")
             page.wait_for_timeout(400)
-            page.screenshot(path=str(shot))
+            screenshot(page, shot)
         else:
-            page.screenshot(path=str(shot))
+            screenshot(page, shot)
         return shot
     finally:
         page.close()
@@ -392,7 +410,7 @@ def capture_poster(base_url: str, out_dir: Path, width: int, browser) -> Path:
         admin_login(page, base_url)
         page.goto(f"{base_url}/admin/events/1/poster")
         _wait_qr_loaded(page)
-        page.screenshot(path=str(shot))
+        screenshot(page, shot)
         return shot
     finally:
         page.close()
@@ -407,7 +425,7 @@ def capture_poster_print(base_url: str, out_dir: Path, browser) -> Path:
         page.emulate_media(media="print")
         page.goto(f"{base_url}/admin/events/1/poster")
         _wait_qr_loaded(page)
-        page.screenshot(path=str(shot))
+        screenshot(page, shot)
         print("poster print emulation ok (A4)")
         return shot
     finally:
@@ -432,7 +450,7 @@ def capture_checkout_done(base_url: str, out_dir: Path, width: int, browser) -> 
         page.get_by_text("Attendance recorded").wait_for()
         page.get_by_role("button", name="Check out").click()
         page.get_by_text("Checked out at").wait_for()
-        page.screenshot(path=str(shot))
+        screenshot(page, shot)
         print(f"checkout done ok at {width}px")
         return shot
     finally:
@@ -446,7 +464,7 @@ def capture_bulk_assign(base_url: str, out_dir: Path, width: int, browser) -> Pa
         admin_login(page, base_url)
         page.goto(f"{base_url}/admin/events/1/bulk-assign")
         page.get_by_text("Bulk assign students").wait_for()
-        page.screenshot(path=str(shot))
+        screenshot(page, shot)
         return shot
     finally:
         page.close()
@@ -465,7 +483,7 @@ def capture_bulk_preview(base_url: str, out_dir: Path, width: int, browser) -> P
     try:
         admin_login(page, base_url)
         _bulk_preview_bscs(page, base_url)
-        page.screenshot(path=str(shot))
+        screenshot(page, shot)
         print(f"bulk preview ok at {width}px")
         return shot
     finally:
@@ -483,6 +501,7 @@ def capture_bulk_applied(base_url: str, out_dir: Path, width: int, browser) -> P
         page.wait_for_url("**/admin/events/1")
         panel = page.locator("section.panel:has(h2:text-is('Participants'))")
         panel.wait_for()
+        assert_no_overflow(page, shot)
         panel.screenshot(path=str(shot))
         print(f"bulk applied ok at {width}px")
         return shot
@@ -506,6 +525,7 @@ def capture_event_participants(base_url: str, out_dir: Path, width: int, browser
             panel.locator(".table-wrap").evaluate(
                 "e => { e.scrollLeft = e.scrollWidth; }")
             page.wait_for_timeout(300)
+        assert_no_overflow(page, shot)
         panel.screenshot(path=str(shot))
         return shot
     finally:
@@ -527,7 +547,7 @@ def capture_backups(base_url: str, out_dir: Path, width: int, browser) -> Path:
         _create_backup(page, base_url)
         page.goto(f"{base_url}/admin/backups")
         page.get_by_text("Restore a backup").wait_for()
-        page.screenshot(path=str(shot))
+        screenshot(page, shot)
         print(f"backups list ok at {width}px")
         return shot
     finally:
@@ -543,7 +563,7 @@ def capture_backups_verify(base_url: str, out_dir: Path, width: int, browser) ->
         page.goto(f"{base_url}/admin/backups")
         page.get_by_role("button", name="Verify").first.click()
         page.get_by_text("Integrity check result: ok").wait_for()
-        page.screenshot(path=str(shot))
+        screenshot(page, shot)
         print(f"backup verify ok at {width}px")
         return shot
     finally:
