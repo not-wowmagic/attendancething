@@ -1,0 +1,810 @@
+{
+ "axe_version_file": "scripts/a11y/axe.min.js (axe-core 4.14.1)",
+ "pages": [
+  {
+   "page": "login",
+   "path": "/admin/login",
+   "axe": {
+    "critical": 0,
+    "serious": 0,
+    "moderate": 0,
+    "minor": 0
+   },
+   "violations": [],
+   "first_tab": {
+    "tag": "a",
+    "id": "",
+    "name": "",
+    "text": "Skip to content",
+    "outline": "solid 3px rgb(15, 95, 151)",
+    "href": "#main"
+   },
+   "tab_sequence_first6": [
+    "a# 'Skip to content' outline=solid 3px rgb(15, 95, 151)",
+    "a# 'Local Attendance' outline=solid 3px rgb(220, 174, 53)",
+    "input#username '' outline=solid 3px rgb(15, 95, 151)",
+    "input#password '' outline=solid 3px rgb(15, 95, 151)",
+    "button# 'Sign in' outline=solid 3px rgb(15, 95, 151)"
+   ],
+   "skip_link_target_focus": "main",
+   "touch_sub44": [],
+   "overflow_360": {
+    "sw": 360,
+    "iw": 360
+   },
+   "overflow_320": {
+    "sw": 320,
+    "iw": 320
+   },
+   "reduced_motion_transition": "0s",
+   "forced_colors_overflow": {
+    "sw": 1280,
+    "iw": 1280
+   },
+   "unlabelled": [],
+   "tables_no_scope": 0
+  },
+  {
+   "page": "public",
+   "path": "/",
+   "axe": {
+    "critical": 0,
+    "serious": 0,
+    "moderate": 0,
+    "minor": 0
+   },
+   "violations": [],
+   "first_tab": {
+    "tag": "a",
+    "id": "",
+    "name": "",
+    "text": "Skip to content",
+    "outline": "solid 3px rgb(15, 95, 151)",
+    "href": "#main"
+   },
+   "tab_sequence_first6": [
+    "a# 'Skip to content' outline=solid 3px rgb(15, 95, 151)",
+    "a# 'Local Attendance' outline=solid 3px rgb(220, 174, 53)",
+    "input#first-name '' outline=solid 3px rgb(15, 95, 151)",
+    "input#last-name '' outline=solid 3px rgb(15, 95, 151)",
+    "select#section 'Select your section\n1-1\n1-2' outline=solid 3px rgb(15, 95, 151)"
+   ],
+   "skip_link_target_focus": "main",
+   "touch_sub44": [],
+   "overflow_360": {
+    "sw": 360,
+    "iw": 360
+   },
+   "overflow_320": {
+    "sw": 320,
+    "iw": 320
+   },
+   "reduced_motion_transition": "0s",
+   "forced_colors_overflow": {
+    "sw": 1280,
+    "iw": 1280
+   },
+   "unlabelled": [],
+   "tables_no_scope": 0
+  },
+  {
+   "page": "public-locked",
+   "path": "/",
+   "axe": {
+    "critical": 0,
+    "serious": 0,
+    "moderate": 0,
+    "minor": 0
+   },
+   "violations": [],
+   "first_tab": {
+    "tag": "a",
+    "id": "",
+    "name": "",
+    "text": "Skip to content",
+    "outline": "solid 3px rgb(15, 95, 151)",
+    "href": "#main"
+   },
+   "tab_sequence_first6": [
+    "a# 'Skip to content' outline=solid 3px rgb(15, 95, 151)",
+    "a# 'Local Attendance' outline=solid 3px rgb(220, 174, 53)",
+    "a# 'Skip to content' outline=solid 3px rgb(15, 95, 151)",
+    "a# 'Local Attendance' outline=solid 3px rgb(220, 174, 53)"
+   ],
+   "skip_link_target_focus": "main",
+   "touch_sub44": [],
+   "overflow_360": {
+    "sw": 360,
+    "iw": 360
+   },
+   "overflow_320": {
+    "sw": 320,
+    "iw": 320
+   },
+   "reduced_motion_transition": "0s",
+   "unlabelled": [],
+   "tables_no_scope": 0
+  },
+  {
+   "page": "error",
+   "path": "/no-such-page",
+   "axe": {
+    "critical": 0,
+    "serious": 0,
+    "moderate": 0,
+    "minor": 0
+   },
+   "violations": [],
+   "first_tab": {
+    "tag": "a",
+    "id": "",
+    "name": "",
+    "text": "Skip to content",
+    "outline": "solid 3px rgb(15, 95, 151)",
+    "href": "#main"
+   },
+   "tab_sequence_first6": [
+    "a# 'Skip to content' outline=solid 3px rgb(15, 95, 151)",
+    "a# 'Local Attendance' outline=solid 3px rgb(220, 174, 53)",
+    "a# 'Skip to content' outline=solid 3px rgb(15, 95, 151)",
+    "a# 'Local Attendance' outline=solid 3px rgb(220, 174, 53)"
+   ],
+   "skip_link_target_focus": "main",
+   "touch_sub44": [],
+   "overflow_360": {
+    "sw": 360,
+    "iw": 360
+   },
+   "overflow_320": {
+    "sw": 320,
+    "iw": 320
+   },
+   "reduced_motion_transition": "0s",
+   "unlabelled": [],
+   "tables_no_scope": 0
+  },
+  {
+   "page": "dashboard",
+   "path": "/admin",
+   "axe": {
+    "critical": 0,
+    "serious": 0,
+    "moderate": 0,
+    "minor": 0
+   },
+   "violations": [],
+   "first_tab": {
+    "tag": "a",
+    "id": "",
+    "name": "",
+    "text": "Skip to content",
+    "outline": "solid 3px rgb(15, 95, 151)",
+    "href": "#main"
+   },
+   "tab_sequence_first6": [
+    "a# 'Skip to content' outline=solid 3px rgb(15, 95, 151)",
+    "a# 'Local Attendance' outline=solid 3px rgb(220, 174, 53)",
+    "a# 'Dashboard' outline=solid 3px rgb(220, 174, 53)",
+    "a# 'Events' outline=solid 3px rgb(220, 174, 53)",
+    "a# 'Students' outline=solid 3px rgb(220, 174, 53)"
+   ],
+   "skip_link_target_focus": "main",
+   "touch_sub44": [],
+   "overflow_360": {
+    "sw": 360,
+    "iw": 360
+   },
+   "overflow_320": {
+    "sw": 320,
+    "iw": 320
+   },
+   "reduced_motion_transition": "0s",
+   "forced_colors_overflow": {
+    "sw": 1280,
+    "iw": 1280
+   },
+   "unlabelled": [],
+   "tables_no_scope": 0
+  },
+  {
+   "page": "events",
+   "path": "/admin/events",
+   "axe": {
+    "critical": 0,
+    "serious": 0,
+    "moderate": 0,
+    "minor": 0
+   },
+   "violations": [],
+   "first_tab": {
+    "tag": "a",
+    "id": "",
+    "name": "",
+    "text": "Skip to content",
+    "outline": "solid 3px rgb(15, 95, 151)",
+    "href": "#main"
+   },
+   "tab_sequence_first6": [
+    "a# 'Skip to content' outline=solid 3px rgb(15, 95, 151)",
+    "a# 'Local Attendance' outline=solid 3px rgb(220, 174, 53)",
+    "a# 'Dashboard' outline=solid 3px rgb(220, 174, 53)",
+    "a# 'Events' outline=solid 3px rgb(220, 174, 53)",
+    "a# 'Students' outline=solid 3px rgb(220, 174, 53)"
+   ],
+   "skip_link_target_focus": "main",
+   "touch_sub44": [],
+   "overflow_360": {
+    "sw": 360,
+    "iw": 360
+   },
+   "overflow_320": {
+    "sw": 320,
+    "iw": 320
+   },
+   "reduced_motion_transition": "0s",
+   "unlabelled": [],
+   "tables_no_scope": 0
+  },
+  {
+   "page": "event-detail",
+   "path": "/admin/events/1",
+   "axe": {
+    "critical": 0,
+    "serious": 0,
+    "moderate": 0,
+    "minor": 0
+   },
+   "violations": [],
+   "first_tab": {
+    "tag": "a",
+    "id": "",
+    "name": "",
+    "text": "Skip to content",
+    "outline": "solid 3px rgb(15, 95, 151)",
+    "href": "#main"
+   },
+   "tab_sequence_first6": [
+    "a# 'Skip to content' outline=solid 3px rgb(15, 95, 151)",
+    "a# 'Local Attendance' outline=solid 3px rgb(220, 174, 53)",
+    "a# 'Dashboard' outline=solid 3px rgb(220, 174, 53)",
+    "a# 'Events' outline=solid 3px rgb(220, 174, 53)",
+    "a# 'Students' outline=solid 3px rgb(220, 174, 53)"
+   ],
+   "skip_link_target_focus": "main",
+   "touch_sub44": [],
+   "overflow_360": {
+    "sw": 360,
+    "iw": 360
+   },
+   "overflow_320": {
+    "sw": 320,
+    "iw": 320
+   },
+   "reduced_motion_transition": "0s",
+   "unlabelled": [],
+   "tables_no_scope": 0
+  },
+  {
+   "page": "event-edit",
+   "path": "/admin/events/1/edit",
+   "axe": {
+    "critical": 0,
+    "serious": 0,
+    "moderate": 0,
+    "minor": 0
+   },
+   "violations": [],
+   "first_tab": {
+    "tag": "a",
+    "id": "",
+    "name": "",
+    "text": "Skip to content",
+    "outline": "solid 3px rgb(15, 95, 151)",
+    "href": "#main"
+   },
+   "tab_sequence_first6": [
+    "a# 'Skip to content' outline=solid 3px rgb(15, 95, 151)",
+    "a# 'Local Attendance' outline=solid 3px rgb(220, 174, 53)",
+    "a# 'Dashboard' outline=solid 3px rgb(220, 174, 53)",
+    "a# 'Events' outline=solid 3px rgb(220, 174, 53)",
+    "a# 'Students' outline=solid 3px rgb(220, 174, 53)"
+   ],
+   "skip_link_target_focus": "main",
+   "touch_sub44": [],
+   "overflow_360": {
+    "sw": 360,
+    "iw": 360
+   },
+   "overflow_320": {
+    "sw": 320,
+    "iw": 320
+   },
+   "reduced_motion_transition": "0s",
+   "unlabelled": [],
+   "tables_no_scope": 0
+  },
+  {
+   "page": "bulk-assign",
+   "path": "/admin/events/1/bulk-assign",
+   "axe": {
+    "critical": 0,
+    "serious": 0,
+    "moderate": 0,
+    "minor": 0
+   },
+   "violations": [],
+   "first_tab": {
+    "tag": "a",
+    "id": "",
+    "name": "",
+    "text": "Skip to content",
+    "outline": "solid 3px rgb(15, 95, 151)",
+    "href": "#main"
+   },
+   "tab_sequence_first6": [
+    "a# 'Skip to content' outline=solid 3px rgb(15, 95, 151)",
+    "a# 'Local Attendance' outline=solid 3px rgb(220, 174, 53)",
+    "a# 'Dashboard' outline=solid 3px rgb(220, 174, 53)",
+    "a# 'Events' outline=solid 3px rgb(220, 174, 53)",
+    "a# 'Students' outline=solid 3px rgb(220, 174, 53)"
+   ],
+   "skip_link_target_focus": "main",
+   "touch_sub44": [],
+   "overflow_360": {
+    "sw": 360,
+    "iw": 360
+   },
+   "overflow_320": {
+    "sw": 320,
+    "iw": 320
+   },
+   "reduced_motion_transition": "0s",
+   "unlabelled": [],
+   "tables_no_scope": 0
+  },
+  {
+   "page": "students",
+   "path": "/admin/students?per_page=1",
+   "axe": {
+    "critical": 0,
+    "serious": 0,
+    "moderate": 0,
+    "minor": 0
+   },
+   "violations": [],
+   "first_tab": {
+    "tag": "a",
+    "id": "",
+    "name": "",
+    "text": "Skip to content",
+    "outline": "solid 3px rgb(15, 95, 151)",
+    "href": "#main"
+   },
+   "tab_sequence_first6": [
+    "a# 'Skip to content' outline=solid 3px rgb(15, 95, 151)",
+    "a# 'Local Attendance' outline=solid 3px rgb(220, 174, 53)",
+    "a# 'Dashboard' outline=solid 3px rgb(220, 174, 53)",
+    "a# 'Events' outline=solid 3px rgb(220, 174, 53)",
+    "a# 'Students' outline=solid 3px rgb(220, 174, 53)"
+   ],
+   "skip_link_target_focus": "main",
+   "touch_sub44": [],
+   "overflow_360": {
+    "sw": 360,
+    "iw": 360
+   },
+   "overflow_320": {
+    "sw": 320,
+    "iw": 320
+   },
+   "reduced_motion_transition": "0s",
+   "unlabelled": [],
+   "tables_no_scope": 0
+  },
+  {
+   "page": "students-empty",
+   "path": "/admin/students?q=zzzznomatch",
+   "axe": {
+    "critical": 0,
+    "serious": 0,
+    "moderate": 0,
+    "minor": 0
+   },
+   "violations": [],
+   "first_tab": {
+    "tag": "a",
+    "id": "",
+    "name": "",
+    "text": "Skip to content",
+    "outline": "solid 3px rgb(15, 95, 151)",
+    "href": "#main"
+   },
+   "tab_sequence_first6": [
+    "a# 'Skip to content' outline=solid 3px rgb(15, 95, 151)",
+    "a# 'Local Attendance' outline=solid 3px rgb(220, 174, 53)",
+    "a# 'Dashboard' outline=solid 3px rgb(220, 174, 53)",
+    "a# 'Events' outline=solid 3px rgb(220, 174, 53)",
+    "a# 'Students' outline=solid 3px rgb(220, 174, 53)"
+   ],
+   "skip_link_target_focus": "main",
+   "touch_sub44": [],
+   "overflow_360": {
+    "sw": 360,
+    "iw": 360
+   },
+   "overflow_320": {
+    "sw": 320,
+    "iw": 320
+   },
+   "reduced_motion_transition": "0s",
+   "unlabelled": [],
+   "tables_no_scope": 0
+  },
+  {
+   "page": "student-edit",
+   "path": "/admin/students/1/edit",
+   "axe": {
+    "critical": 0,
+    "serious": 0,
+    "moderate": 0,
+    "minor": 0
+   },
+   "violations": [],
+   "first_tab": {
+    "tag": "a",
+    "id": "",
+    "name": "",
+    "text": "Skip to content",
+    "outline": "solid 3px rgb(15, 95, 151)",
+    "href": "#main"
+   },
+   "tab_sequence_first6": [
+    "a# 'Skip to content' outline=solid 3px rgb(15, 95, 151)",
+    "a# 'Local Attendance' outline=solid 3px rgb(220, 174, 53)",
+    "a# 'Dashboard' outline=solid 3px rgb(220, 174, 53)",
+    "a# 'Events' outline=solid 3px rgb(220, 174, 53)",
+    "a# 'Students' outline=solid 3px rgb(220, 174, 53)"
+   ],
+   "skip_link_target_focus": "main",
+   "touch_sub44": [],
+   "overflow_360": {
+    "sw": 360,
+    "iw": 360
+   },
+   "overflow_320": {
+    "sw": 320,
+    "iw": 320
+   },
+   "reduced_motion_transition": "0s",
+   "unlabelled": [],
+   "tables_no_scope": 0
+  },
+  {
+   "page": "sessions",
+   "path": "/admin/sessions",
+   "axe": {
+    "critical": 0,
+    "serious": 0,
+    "moderate": 0,
+    "minor": 0
+   },
+   "violations": [],
+   "first_tab": {
+    "tag": "a",
+    "id": "",
+    "name": "",
+    "text": "Skip to content",
+    "outline": "solid 3px rgb(15, 95, 151)",
+    "href": "#main"
+   },
+   "tab_sequence_first6": [
+    "a# 'Skip to content' outline=solid 3px rgb(15, 95, 151)",
+    "a# 'Local Attendance' outline=solid 3px rgb(220, 174, 53)",
+    "a# 'Dashboard' outline=solid 3px rgb(220, 174, 53)",
+    "a# 'Events' outline=solid 3px rgb(220, 174, 53)",
+    "a# 'Students' outline=solid 3px rgb(220, 174, 53)"
+   ],
+   "skip_link_target_focus": "main",
+   "touch_sub44": [],
+   "overflow_360": {
+    "sw": 360,
+    "iw": 360
+   },
+   "overflow_320": {
+    "sw": 320,
+    "iw": 320
+   },
+   "reduced_motion_transition": "0s",
+   "unlabelled": [],
+   "tables_no_scope": 0
+  },
+  {
+   "page": "users",
+   "path": "/admin/users",
+   "axe": {
+    "critical": 0,
+    "serious": 0,
+    "moderate": 0,
+    "minor": 0
+   },
+   "violations": [],
+   "first_tab": {
+    "tag": "a",
+    "id": "",
+    "name": "",
+    "text": "Skip to content",
+    "outline": "solid 3px rgb(15, 95, 151)",
+    "href": "#main"
+   },
+   "tab_sequence_first6": [
+    "a# 'Skip to content' outline=solid 3px rgb(15, 95, 151)",
+    "a# 'Local Attendance' outline=solid 3px rgb(220, 174, 53)",
+    "a# 'Dashboard' outline=solid 3px rgb(220, 174, 53)",
+    "a# 'Events' outline=solid 3px rgb(220, 174, 53)",
+    "a# 'Students' outline=solid 3px rgb(220, 174, 53)"
+   ],
+   "skip_link_target_focus": "main",
+   "touch_sub44": [],
+   "overflow_360": {
+    "sw": 360,
+    "iw": 360
+   },
+   "overflow_320": {
+    "sw": 320,
+    "iw": 320
+   },
+   "reduced_motion_transition": "0s",
+   "unlabelled": [],
+   "tables_no_scope": 0
+  },
+  {
+   "page": "audit",
+   "path": "/admin/audit?action=admin_login",
+   "axe": {
+    "critical": 0,
+    "serious": 0,
+    "moderate": 0,
+    "minor": 0
+   },
+   "violations": [],
+   "first_tab": {
+    "tag": "a",
+    "id": "",
+    "name": "",
+    "text": "Skip to content",
+    "outline": "solid 3px rgb(15, 95, 151)",
+    "href": "#main"
+   },
+   "tab_sequence_first6": [
+    "a# 'Skip to content' outline=solid 3px rgb(15, 95, 151)",
+    "a# 'Local Attendance' outline=solid 3px rgb(220, 174, 53)",
+    "a# 'Dashboard' outline=solid 3px rgb(220, 174, 53)",
+    "a# 'Events' outline=solid 3px rgb(220, 174, 53)",
+    "a# 'Students' outline=solid 3px rgb(220, 174, 53)"
+   ],
+   "skip_link_target_focus": "main",
+   "touch_sub44": [],
+   "overflow_360": {
+    "sw": 360,
+    "iw": 360
+   },
+   "overflow_320": {
+    "sw": 320,
+    "iw": 320
+   },
+   "reduced_motion_transition": "0s",
+   "unlabelled": [],
+   "tables_no_scope": 0
+  },
+  {
+   "page": "account-password",
+   "path": "/admin/account/password",
+   "axe": {
+    "critical": 0,
+    "serious": 0,
+    "moderate": 0,
+    "minor": 0
+   },
+   "violations": [],
+   "first_tab": {
+    "tag": "a",
+    "id": "",
+    "name": "",
+    "text": "Skip to content",
+    "outline": "solid 3px rgb(15, 95, 151)",
+    "href": "#main"
+   },
+   "tab_sequence_first6": [
+    "a# 'Skip to content' outline=solid 3px rgb(15, 95, 151)",
+    "a# 'Local Attendance' outline=solid 3px rgb(220, 174, 53)",
+    "a# 'Dashboard' outline=solid 3px rgb(220, 174, 53)",
+    "a# 'Events' outline=solid 3px rgb(220, 174, 53)",
+    "a# 'Students' outline=solid 3px rgb(220, 174, 53)"
+   ],
+   "skip_link_target_focus": "main",
+   "touch_sub44": [],
+   "overflow_360": {
+    "sw": 360,
+    "iw": 360
+   },
+   "overflow_320": {
+    "sw": 320,
+    "iw": 320
+   },
+   "reduced_motion_transition": "0s",
+   "unlabelled": [],
+   "tables_no_scope": 0
+  },
+  {
+   "page": "backups",
+   "path": "/admin/backups",
+   "axe": {
+    "critical": 0,
+    "serious": 0,
+    "moderate": 0,
+    "minor": 0
+   },
+   "violations": [],
+   "first_tab": {
+    "tag": "a",
+    "id": "",
+    "name": "",
+    "text": "Skip to content",
+    "outline": "solid 3px rgb(15, 95, 151)",
+    "href": "#main"
+   },
+   "tab_sequence_first6": [
+    "a# 'Skip to content' outline=solid 3px rgb(15, 95, 151)",
+    "a# 'Local Attendance' outline=solid 3px rgb(220, 174, 53)",
+    "a# 'Dashboard' outline=solid 3px rgb(220, 174, 53)",
+    "a# 'Events' outline=solid 3px rgb(220, 174, 53)",
+    "a# 'Students' outline=solid 3px rgb(220, 174, 53)"
+   ],
+   "skip_link_target_focus": "main",
+   "touch_sub44": [],
+   "overflow_360": {
+    "sw": 360,
+    "iw": 360
+   },
+   "overflow_320": {
+    "sw": 320,
+    "iw": 320
+   },
+   "reduced_motion_transition": "0s",
+   "unlabelled": [],
+   "tables_no_scope": 0
+  },
+  {
+   "page": "prune-preview",
+   "path": "/admin/maintenance/prune-preview",
+   "axe": {
+    "critical": 0,
+    "serious": 0,
+    "moderate": 0,
+    "minor": 0
+   },
+   "violations": [],
+   "first_tab": {
+    "tag": "a",
+    "id": "",
+    "name": "",
+    "text": "Skip to content",
+    "outline": "solid 3px rgb(15, 95, 151)",
+    "href": "#main"
+   },
+   "tab_sequence_first6": [
+    "a# 'Skip to content' outline=solid 3px rgb(15, 95, 151)",
+    "a# 'Local Attendance' outline=solid 3px rgb(220, 174, 53)",
+    "a# 'Dashboard' outline=solid 3px rgb(220, 174, 53)",
+    "a# 'Events' outline=solid 3px rgb(220, 174, 53)",
+    "a# 'Students' outline=solid 3px rgb(220, 174, 53)"
+   ],
+   "skip_link_target_focus": "main",
+   "touch_sub44": [],
+   "overflow_360": {
+    "sw": 360,
+    "iw": 360
+   },
+   "overflow_320": {
+    "sw": 320,
+    "iw": 320
+   },
+   "reduced_motion_transition": "0s",
+   "unlabelled": [],
+   "tables_no_scope": 0
+  },
+  {
+   "page": "poster",
+   "path": "/admin/events/1/poster",
+   "axe": {
+    "critical": 0,
+    "serious": 0,
+    "moderate": 0,
+    "minor": 0
+   },
+   "violations": [],
+   "first_tab": {
+    "tag": "a",
+    "id": "",
+    "name": "",
+    "text": "Skip to content",
+    "outline": "solid 3px rgb(15, 95, 151)",
+    "href": "#main"
+   },
+   "tab_sequence_first6": [
+    "a# 'Skip to content' outline=solid 3px rgb(15, 95, 151)",
+    "a# 'Local Attendance' outline=solid 3px rgb(220, 174, 53)",
+    "a# 'Dashboard' outline=solid 3px rgb(220, 174, 53)",
+    "a# 'Events' outline=solid 3px rgb(220, 174, 53)",
+    "a# 'Students' outline=solid 3px rgb(220, 174, 53)"
+   ],
+   "skip_link_target_focus": "main",
+   "touch_sub44": [],
+   "overflow_360": {
+    "sw": 360,
+    "iw": 360
+   },
+   "overflow_320": {
+    "sw": 320,
+    "iw": 320
+   },
+   "reduced_motion_transition": "0s",
+   "unlabelled": [],
+   "tables_no_scope": 0
+  }
+ ],
+ "flows": {
+  "result": {
+   "axe": {
+    "critical": 0,
+    "serious": 0,
+    "moderate": 0,
+    "minor": 0
+   },
+   "violations": []
+  },
+  "result_first_tab": {
+   "tag": "a",
+   "id": "",
+   "name": "",
+   "text": "Skip to content",
+   "outline": "solid 3px rgb(15, 95, 151)",
+   "href": "#main"
+  },
+  "students-import-report": {
+   "axe": {
+    "critical": 0,
+    "serious": 0,
+    "moderate": 0,
+    "minor": 0
+   },
+   "violations": []
+  },
+  "student-pin": {
+   "axe": {
+    "critical": 0,
+    "serious": 0,
+    "moderate": 0,
+    "minor": 0
+   },
+   "violations": []
+  },
+  "dashboard_poll_focus": {
+   "before": "event-id",
+   "after": "event-id",
+   "stolen": false
+  }
+ },
+ "perf_ms": {
+  "public": {
+   "first-paint": 228,
+   "first-contentful-paint": 228,
+   "largest-contentful-paint": 228
+  },
+  "dashboard": {
+   "first-paint": 60,
+   "first-contentful-paint": 60,
+   "largest-contentful-paint": 60
+  }
+ }
+}
