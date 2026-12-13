@@ -313,8 +313,12 @@ legend { font-weight: 700; padding: 0 var(--space-1); }
 .manual-form label { font-weight: 600; font-size: var(--text-sm); }
 .students-table thead th { position: sticky; top: 0; background: var(--color-surface); z-index: 1; }
 /* Bound the students wrap so the sticky header has a scroll range
-   (sol-loop R1 S4: an unbounded wrap can never stick). */
-.students-wrap { max-height: 70vh; overflow-y: auto; }
+   (sol-loop R1 S4: an unbounded wrap can never stick). Screen-only and
+   desktop-width only (R2 S8): at phone widths the thead is hidden and
+   the stacked cards scroll with the page; print is never clipped. */
+@media screen and (min-width: 641px) {
+  .students-wrap { max-height: 70vh; overflow-y: auto; }
+}
 .manual-form select, .manual-form input, .manual-form button { min-height: 38px; padding: 6px 8px; border: 1px solid var(--color-border); border-radius: var(--radius-sm); font: inherit; width: 100%; min-width: 0; max-width: 100%; }
 .pin-value { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: clamp(2rem, 6vw, 3rem); letter-spacing: .18em; padding: 12px 0; }
 .one-time-secret { max-width: 560px; }
