@@ -41,6 +41,16 @@ func TestStaticFSContainsTokens(t *testing.T) {
 			t.Errorf("app.css still contains sub-44 touch target %q", bad)
 		}
 	}
+	// PR-12 item 106: reduced-motion kills transitions; forced-colors
+	// redraws meaning-bearing boundaries with system colours.
+	for _, want := range []string{
+		"@media (prefers-reduced-motion: reduce)", "transition: none !important",
+		"@media (forced-colors: active)", "Highlight", "CanvasText", "ButtonFace",
+	} {
+		if !strings.Contains(css, want) {
+			t.Errorf("app.css missing motion/forced-colors rule %q", want)
+		}
+	}
 }
 
 func TestLoginTemplatesRender(t *testing.T) {

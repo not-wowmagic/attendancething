@@ -347,3 +347,25 @@ legend { font-weight: 700; padding: 0 var(--space-1); }
   .poster-sheet .poster-qr { width: 70mm; }
   .poster-steps { text-align: left; }
 }
+
+/* PR-12 item 106: forced colors (Windows High Contrast). Backgrounds and
+   brand colours are stripped by the OS, so every boundary that carries
+   meaning is redrawn with system colours: CanvasText edges, ButtonFace/
+   ButtonText controls, Highlight focus. */
+@media (forced-colors: active) {
+  :focus-visible { outline-color: Highlight; }
+  a { color: LinkText; }
+  .admin-header, .site-header { background: Canvas; color: CanvasText; border-bottom: 1px solid CanvasText; forced-color-adjust: auto; }
+  .admin-header .brand, .site-header .brand, .admin-header nav a { color: CanvasText; }
+  .admin-header nav a[aria-current="page"] { border-bottom-color: Highlight; }
+  .button { border: 1px solid ButtonText; box-shadow: none; }
+  .button.primary, .button.danger { background: ButtonFace; color: ButtonText; forced-color-adjust: auto; }
+  .button.secondary, .button.ghost { background: ButtonFace; color: ButtonText; }
+  .panel, .error-card, fieldset, .alert, .status, .skip-link, .checkout-too-early, .checkout-closed {
+    border: 1px solid CanvasText; box-shadow: none;
+  }
+  input, select, textarea { border: 1px solid CanvasText; forced-color-adjust: auto; }
+  .bar-track { border: 1px solid CanvasText; }
+  .bar-fill { background: Highlight; forced-color-adjust: none; }
+  .panel th, .panel td, .bar-list div, .event-row { border-bottom-color: CanvasText; }
+}
