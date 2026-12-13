@@ -14,6 +14,28 @@ import (
 	"attendancething/internal/config"
 )
 
+func TestNewHTTPServerHardeningTimeouts(t *testing.T) {
+	srv := newHTTPServer("127.0.0.1:8000", stdhttp.HandlerFunc(func(w stdhttp.ResponseWriter, r *stdhttp.Request) {}))
+	if srv.Addr != "127.0.0.1:8000" || srv.Handler == nil {
+		t.Fatalf("server addr/handler = %q/%v", srv.Addr, srv.Handler)
+	}
+	if srv.ReadHeaderTimeout != 10*time.Second {
+		t.Errorf("ReadHeaderTimeout = %v, want 10s", srv.ReadHeaderTimeout)
+	}
+	if srv.ReadTimeout != 30*time.Second {
+		t.Errorf("ReadTimeout = %v, want 30s", srv.ReadTimeout)
+	}
+	if srv.WriteTimeout != 120*time.Second {
+		t.Errorf("WriteTimeout = %v, want 120s (argon2 import allowance)", srv.WriteTimeout)
+	}
+	if srv.IdleTimeout != 60*time.Second {
+		t.Errorf("IdleTimeout = %v, want 60s", srv.IdleTimeout)
+	}
+	if srv.MaxHeaderBytes != 32<<10 {
+		t.Errorf("MaxHeaderBytes = %d, want 32768", srv.MaxHeaderBytes)
+	}
+}
+
 func TestServeBadFlag(t *testing.T) {
 	var stdout, stderr bytes.Buffer
 	if code := runServe([]string{"--bogus"}, &stdout, &stderr); code != 2 {

@@ -4,8 +4,10 @@
 package http
 
 import (
+	"bytes"
 	"encoding/json"
 	"html/template"
+	"io"
 	"io/fs"
 	"log/slog"
 	stdhttp "net/http"
@@ -141,14 +143,66 @@ func pathID(r *stdhttp.Request) (int64, bool) {
 	return id, true
 }
 
+// Body-size caps for POST requests (PR-14 item 121, final documented
+// limits): every form post in this app is a handful of fields, so 64 KiB is
+// generous headroom; the roster import is a file upload and keeps its
+// phase-6 cap of 2 MiB (students_import.go). The bodyLimit middleware
+// enforces both before any handler reads the body and answers 413.
+const (
+	MaxFormBodyBytes   = 64 << 10
+	MaxImportBodyBytes = 2 << 20
+)
+
 // wrap applies the middleware chain. requestLog is outermost so panics
 // recovered below still emit a status=500 request line; recovery renders
 // the templated 500 page.
 func (s *Server) wrap(next stdhttp.Handler) stdhttp.Handler {
 	h := s.recoverPanic(next)
+	h = s.bodyLimit(h)
 	h = securityHeaders(h)
 	h = requestLog(s.logger, h)
 	return h
+}
+
+// bodyLimit caps POST bodies before routing: it reads at most limit+1
+// bytes (limit from the caps above, import route excepted), answers the
+// templated 413 when the body is larger — for chunked bodies too, where
+// ContentLength cannot be trusted — and otherwise replaces the body with
+// the buffered copy wrapped in MaxBytesReader as a second guard. Buffering
+// is safe here because both caps are small and the import handler already
+// buffered the whole file. The import route answers its domain-specific
+// 400 copy instead of 413 (see the over-limit branch).
+func (s *Server) bodyLimit(next stdhttp.Handler) stdhttp.Handler {
+	return stdhttp.HandlerFunc(func(w stdhttp.ResponseWriter, r *stdhttp.Request) {
+		if r.Method != stdhttp.MethodPost || r.Body == nil {
+			next.ServeHTTP(w, r)
+			return
+		}
+		limit := MaxFormBodyBytes
+		if r.URL.Path == "/admin/students/import" {
+			limit = MaxImportBodyBytes
+		}
+		data, err := io.ReadAll(io.LimitReader(r.Body, int64(limit)+1))
+		_ = r.Body.Close()
+		if err != nil {
+			s.writeError(w, stdhttp.StatusBadRequest, "Bad request", "The request body could not be read.")
+			return
+		}
+		if len(data) > limit {
+			if r.URL.Path == "/admin/students/import" {
+				// The import route keeps its domain-specific oversize copy
+				// (400 + msgImportTooLarge, pinned since PR-07) instead of
+				// the generic 413 every form route gets.
+				s.writeError(w, stdhttp.StatusBadRequest, "Bad request", msgImportTooLarge)
+				return
+			}
+			s.writeError(w, stdhttp.StatusRequestEntityTooLarge, "Request too large", "The submitted data is too large.")
+			return
+		}
+		r.Body = stdhttp.MaxBytesReader(w, io.NopCloser(bytes.NewReader(data)), int64(limit))
+		r.ContentLength = int64(len(data))
+		next.ServeHTTP(w, r)
+	})
 }
 
 // serveStatic serves embedded files, routing directories and missing files
