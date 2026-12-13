@@ -204,6 +204,8 @@ func Run(args []string, stdout, stderr io.Writer, versionInfo string) int {
 		return runRestore(args[1:], stdout, stderr)
 	case "prune":
 		return runPrune(args[1:], stdout, stderr)
+	case "loadcheck":
+		return runLoadcheck(args[1:], stdout, stderr)
 	default:
 		fmt.Fprintf(stderr, "unknown command %q\n", args[0])
 		fmt.Fprint(stderr, UsageText())
