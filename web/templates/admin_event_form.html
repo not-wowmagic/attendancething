@@ -5,26 +5,36 @@
   <a class="button secondary small" href="/admin/events/{{.EventID}}">Back to event</a>
 </div>
 <section class="panel">
+  {{if .Error}}<div class="alert error error-summary" role="alert"><strong>Check the event details:</strong> {{.Error}}</div>{{end}}
   <form method="post" action="/admin/events/{{.EventID}}/edit" class="stack">
     <input type="hidden" name="csrf" value="{{.CSRF}}">
-    <label for="name">Event name</label>
-    <input id="name" name="name" value="{{.Name}}" required maxlength="180">
-    <label for="venue">Venue</label>
-    <input id="venue" name="venue" value="{{.Venue}}" required maxlength="180">
-    <label for="description">Description <span class="muted">(optional)</span></label>
-    <textarea id="description" name="description" maxlength="2000" rows="2">{{.Description}}</textarea>
-    <label for="event-date">Event date</label>
-    <input id="event-date" type="date" name="event_date" value="{{.EventDate}}" required>
-    <div class="form-grid">
-      <label>Attendance opens<input type="datetime-local" step="1" name="attendance_open" value="{{.AttendanceOpen}}" required></label>
-      <label>Official start<input type="datetime-local" step="1" name="event_start" value="{{.EventStart}}" required></label>
-      <label>Late after<input type="datetime-local" step="1" name="late_after" value="{{.LateAfter}}" required></label>
-      <label>Attendance closes<input type="datetime-local" step="1" name="attendance_close" value="{{.AttendanceClose}}" required></label>
-    </div>
-    <div class="form-grid">
-      <label>Checkout opens <span class="muted">(optional)</span><input type="datetime-local" step="1" name="checkout_open" value="{{.CheckoutOpen}}"></label>
-      <label>Checkout closes <span class="muted">(optional)</span><input type="datetime-local" step="1" name="checkout_close" value="{{.CheckoutClose}}"></label>
-    </div>
+    <fieldset>
+      <legend>Event details</legend>
+      <label for="name">Event name</label>
+      <input id="name" name="name" value="{{.Name}}" required maxlength="180">
+      <label for="venue">Venue</label>
+      <input id="venue" name="venue" value="{{.Venue}}" required maxlength="180">
+      <label for="description">Description <span class="muted">(optional)</span></label>
+      <textarea id="description" name="description" maxlength="2000" rows="2">{{.Description}}</textarea>
+      <label for="event-date">Event date</label>
+      <input id="event-date" type="date" name="event_date" value="{{.EventDate}}" required>
+    </fieldset>
+    <fieldset>
+      <legend>Schedule windows</legend>
+      <div class="form-grid">
+        <label>Attendance opens<input type="datetime-local" step="1" name="attendance_open" value="{{.AttendanceOpen}}" required></label>
+        <label>Official start<input type="datetime-local" step="1" name="event_start" value="{{.EventStart}}" required></label>
+        <label>Late after<input type="datetime-local" step="1" name="late_after" value="{{.LateAfter}}" required></label>
+        <label>Attendance closes<input type="datetime-local" step="1" name="attendance_close" value="{{.AttendanceClose}}" required></label>
+      </div>
+    </fieldset>
+    <fieldset>
+      <legend>Checkout</legend>
+      <div class="form-grid">
+        <label>Checkout opens <span class="muted">(optional)</span><input type="datetime-local" step="1" name="checkout_open" value="{{.CheckoutOpen}}"></label>
+        <label>Checkout closes <span class="muted">(optional)</span><input type="datetime-local" step="1" name="checkout_close" value="{{.CheckoutClose}}"></label>
+      </div>
+    </fieldset>
     <p class="muted">Leave both checkout times blank to clear the checkout window; students can then check out any time during attendance.</p>
     <p class="muted">Editing an event never rotates or invalidates its event codes.</p>
     <button class="button primary" type="submit">Save event</button>

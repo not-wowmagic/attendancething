@@ -87,7 +87,7 @@ func TestBackupsListDownloadVerifyOK(t *testing.T) {
 		t.Fatalf("verify = %d Location %q want %q", rec.Code, rec.Header().Get("Location"), wantLoc)
 	}
 	rec = adminGet(s, wantLoc, adminCookie)
-	if !strings.Contains(rec.Body.String(), "Integrity check result: ok") || !strings.Contains(rec.Body.String(), "<td>ok</td>") {
+	if !strings.Contains(rec.Body.String(), "Integrity check result: ok") || !strings.Contains(rec.Body.String(), `data-label="Integrity">ok</td>`) {
 		t.Fatalf("verify flash missing: %.400q", rec.Body.String())
 	}
 	// Verify is not audited as a download/create (only download audits).
@@ -161,7 +161,7 @@ func TestBackupVerifyZeroBytePagerCarryAndSymlink(t *testing.T) {
 		t.Fatalf("pager verify = %d Location %q, want page=3&per_page=1 carried", rec.Code, loc)
 	}
 	rec = adminGet(s, loc, cookie)
-	if rec.Code != 200 || !strings.Contains(rec.Body.String(), "<td>ok</td>") {
+	if rec.Code != 200 || !strings.Contains(rec.Body.String(), `data-label="Integrity">ok</td>`) {
 		t.Fatalf("pager flash row verdict missing: %d %.300q", rec.Code, rec.Body.String())
 	}
 }

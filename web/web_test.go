@@ -12,8 +12,28 @@ func TestStaticFSContainsTokens(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ReadFile css/app.css: %v", err)
 	}
-	if !strings.Contains(string(b), "--color-primary: #123b5d") {
-		t.Fatal("app.css missing --color-primary token from Python palette")
+	css := strings.ReplaceAll(string(b), "\r\n", "\n")
+	for _, want := range []string{
+		"--color-primary: #123b5d", "--color-bg:", "--color-text:", "--color-surface:",
+		"--color-muted:", "--color-danger:", "--color-success:", "--color-warning:",
+		"--color-focus:", "--color-chart-1:", "--space-05: 0.25rem", "--space-6: 4rem",
+		"--radius-sm:", "--radius:", "--shadow:", "--font-sans:",
+	} {
+		if !strings.Contains(css, want) {
+			t.Errorf("app.css missing token %q", want)
+		}
+	}
+	// No hex colour outside the :root token block, and no external refs
+	// (fully offline: system font stack, self-hosted CSS/JS only).
+	rootEnd := strings.Index(css, "\n}\n")
+	if rootEnd < 0 {
+		t.Fatal("app.css missing :root block terminator")
+	}
+	rest := css[rootEnd:]
+	for _, bad := range []string{"#fff", "#999", "http://", "https://", "@import", "url(", "rgb("} {
+		if strings.Contains(rest, bad) {
+			t.Errorf("app.css component CSS contains %q outside :root (tokens only consume)", bad)
+		}
 	}
 }
 
@@ -78,6 +98,7 @@ func TestAttendanceAndResultTemplatesRender(t *testing.T) {
 		"Seed Event", "Gymnasium", `action="/attendance"`, `name="first_name"`, `name="last_name"`,
 		`name="section"`, `value="1-1" selected`, `name="attendance_pin"`, `name="event_code"`,
 		`name="csrf" value="csrf-token"`, "data-submit-form", "/static/js/form.js", "Submit attendance",
+		`pattern="[0-9]{6}"`, `autocomplete="one-time-code"`, `inputmode="numeric"`,
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("attendance page missing %q:\n%.400q", want, out)
@@ -163,7 +184,9 @@ func TestAdminTemplatesParseAndRender(t *testing.T) {
 		"Seed Event", "Gymnasium", `id="expected"`, `id="present"`, `id="late"`, `id="remaining"`,
 		`id="rate"`, "50.0", `id="recent-body"`, "Ana Cruz", `id="program-groups"`, "BSIT",
 		`id="server-time"`, `/static/js/dashboard.js`, `name="event_id"`, "Switch event",
+		`id="dashboard-live"`, `aria-live="polite"`, `data-label="Student"`,
 		`action="/admin/logout"`, `aria-current="page"`, `href="/admin/events"`,
+		`class="skip-link" href="#main"`, "<footer", `id="main"`, `tabindex="-1"`,
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("dashboard missing %q:\n%.400q", want, out)
@@ -184,6 +207,8 @@ func TestAdminTemplatesParseAndRender(t *testing.T) {
 		"Create event", `action="/admin/events"`, `name="event_date"`, `name="attendance_open"`,
 		`name="event_start"`, `name="late_after"`, `name="attendance_close"`,
 		`name="event_code"`, `name="assign_all"`, "All events", `href="/admin/events/1"`,
+		"<fieldset>", "<legend>Event details</legend>", "<legend>Schedule windows</legend>",
+		"<legend>Checkout</legend>", "<legend>Assignment</legend>",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("events page missing %q:\n%.400q", want, out)
@@ -201,6 +226,11 @@ func TestAdminTemplatesParseAndRender(t *testing.T) {
 	buf.Reset()
 	if err := pages.EventDetail.ExecuteTemplate(&buf, "base", map[string]any{
 		"User": user, "CSRF": "csrf-token", "Active": "events", "Event": event,
+		"Participants": []map[string]any{{
+			"StudentID": int64(2), "FullName": "Ana Cruz", "Number": "2026000002",
+			"Program": "BSIT", "YearSection": "1 / 1-1", "StatusTitle": "Active", "CheckedIn": false,
+		}},
+		"Pager": map[string]any{"Page": 1, "Pages": 1, "PerPage": 50, "Total": 1, "Label": "participants"},
 	}); err != nil {
 		t.Fatalf("detail render: %v", err)
 	}
@@ -209,6 +239,7 @@ func TestAdminTemplatesParseAndRender(t *testing.T) {
 		"Seed Event", "Schedule", "Attendance opens", "Edit event", "Event actions",
 		`action="/admin/events/1/assign-all"`, `action="/admin/events/1/rotate-code"`,
 		`action="/admin/events/1/close"`, "Times shown in the configured event timezone.",
+		"data-confirm=", "/static/js/confirm.js", `data-label="Student"`,
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("detail page missing %q:\n%.400q", want, out)
@@ -311,7 +342,8 @@ func TestDashboardJSStaticDiscipline(t *testing.T) {
 	}
 	body := string(js)
 	for _, want := range []string{"cache: 'no-store'", "5000", "textContent", "setInterval",
-		"URLSearchParams", "event_id", "encodeURIComponent", "time_out"} {
+		"URLSearchParams", "event_id", "encodeURIComponent", "time_out",
+		"dashboard-live", "30000", "data-label", "bar-fill"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("dashboard.js missing %q", want)
 		}
@@ -338,5 +370,13 @@ func TestTemplatesRenderBase(t *testing.T) {
 	out := buf.String()
 	if !strings.Contains(out, "<!doctype html>") || !strings.Contains(out, "404") || !strings.Contains(out, "/static/css/app.css") {
 		t.Fatalf("rendered = %.300q", out)
+	}
+	// App shell (PR-11 item 95): skip link to main, header/footer landmarks.
+	for _, want := range []string{
+		`class="skip-link" href="#main"`, `id="main"`, "<header", "<footer", `tabindex="-1"`,
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("base shell missing %q:\n%.400q", want, out)
+		}
 	}
 }

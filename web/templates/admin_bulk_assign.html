@@ -42,19 +42,19 @@
     <dt>To be added</dt><dd>{{.Preview.ToAdd}}</dd>
   </dl>
   {{if .Preview.ByProgram}}<h3>By program</h3>
-  <div class="table-wrap"><table>
+  <div class="table-wrap"><table class="stack-table">
     <thead><tr><th>Value</th><th>Matched</th><th>Already assigned</th><th>To be added</th></tr></thead>
-    <tbody>{{range .Preview.ByProgram}}<tr><td>{{.Value}}</td><td>{{.Matched}}</td><td>{{.AlreadyAssigned}}</td><td>{{.ToAdd}}</td></tr>{{end}}</tbody>
+    <tbody>{{range .Preview.ByProgram}}<tr><td data-label="Value">{{.Value}}</td><td data-label="Matched">{{.Matched}}</td><td data-label="Already assigned">{{.AlreadyAssigned}}</td><td data-label="To be added">{{.ToAdd}}</td></tr>{{end}}</tbody>
   </table></div>{{end}}
   {{if .Preview.ByYearLevel}}<h3>By year level</h3>
-  <div class="table-wrap"><table>
+  <div class="table-wrap"><table class="stack-table">
     <thead><tr><th>Value</th><th>Matched</th><th>Already assigned</th><th>To be added</th></tr></thead>
-    <tbody>{{range .Preview.ByYearLevel}}<tr><td>{{.Value}}</td><td>{{.Matched}}</td><td>{{.AlreadyAssigned}}</td><td>{{.ToAdd}}</td></tr>{{end}}</tbody>
+    <tbody>{{range .Preview.ByYearLevel}}<tr><td data-label="Value">{{.Value}}</td><td data-label="Matched">{{.Matched}}</td><td data-label="Already assigned">{{.AlreadyAssigned}}</td><td data-label="To be added">{{.ToAdd}}</td></tr>{{end}}</tbody>
   </table></div>{{end}}
   {{if .Preview.BySection}}<h3>By section</h3>
-  <div class="table-wrap"><table>
+  <div class="table-wrap"><table class="stack-table">
     <thead><tr><th>Value</th><th>Matched</th><th>Already assigned</th><th>To be added</th></tr></thead>
-    <tbody>{{range .Preview.BySection}}<tr><td>{{.Value}}</td><td>{{.Matched}}</td><td>{{.AlreadyAssigned}}</td><td>{{.ToAdd}}</td></tr>{{end}}</tbody>
+    <tbody>{{range .Preview.BySection}}<tr><td data-label="Value">{{.Value}}</td><td data-label="Matched">{{.Matched}}</td><td data-label="Already assigned">{{.AlreadyAssigned}}</td><td data-label="To be added">{{.ToAdd}}</td></tr>{{end}}</tbody>
   </table></div>{{end}}
   <form method="post" action="/admin/events/{{.EventID}}/bulk-assign/apply">
     <input type="hidden" name="csrf" value="{{.CSRF}}">

@@ -1,11 +1,13 @@
 {{define "title"}}New attendance PIN{{end}}
 {{define "content"}}
-<section class="panel one-time-secret">
+<section class="panel one-time-secret no-print">
   {{if .PIN}}
   <p class="school-kicker">DISPLAYED ONCE</p>
   <h1>New attendance PIN</h1>
   <p>Give this PIN privately to <strong>{{.StudentName}}</strong> ({{.StudentNumber}}).</p>
-  <div class="pin-value" aria-label="New PIN">{{.PIN}}</div>
+  <div class="pin-value" id="pin-value" aria-label="New PIN">{{.PIN}}</div>
+  <p class="no-print"><button class="button secondary" type="button" id="copy-pin">Copy PIN</button>
+  <span class="sr-only" id="copy-status" role="status" aria-live="polite"></span></p>
   <div class="alert notice" role="alert">This PIN is not stored in plaintext and cannot be shown again. Copy it now and hand it over privately.</div>
   {{else}}
   <h1>PIN already displayed</h1>
@@ -13,4 +15,5 @@
   {{end}}
   <a class="button primary" href="/admin/students?q={{.StudentNumber}}">Return to students</a>
 </section>
+{{if .PIN}}<script src="/static/js/clipboard.js" defer></script>{{end}}
 {{end}}

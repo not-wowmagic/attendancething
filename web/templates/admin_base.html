@@ -4,10 +4,11 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light">
-  <title>{{template "title" .}} — Local Attendance</title>
+  <meta name="theme-color" content="#edf3f6">
+  <title>{{template "title" .}} - Local Attendance</title>
   <link rel="stylesheet" href="/static/css/app.css">
 </head>
-<body>
+<body class="admin-body">
   <a class="skip-link" href="#main">Skip to content</a>
   <header class="admin-header">
     <a class="brand" href="/admin" aria-label="Local Attendance dashboard">Local Attendance</a>
@@ -26,9 +27,12 @@
       <button class="button ghost small" type="submit">Sign out</button>
     </form>
   </header>
-  <main id="main" class="admin-main">
+  <main id="main" class="admin-main" tabindex="-1">
     {{template "content" .}}
   </main>
+  <footer class="site-footer">
+    <p>Local Attendance runs on this local network. No data leaves the device.</p>
+  </footer>
 </body>
 </html>
 {{end}}

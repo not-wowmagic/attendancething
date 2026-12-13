@@ -43,6 +43,21 @@ type eventsPageData struct {
 	CSRF   string
 	Active string
 	Events []eventRow
+	// Error + preserved form values re-render the create form inline on
+	// validation failure (PR-11 item 99; status stays 400). The event
+	// code is never echoed back.
+	Error           string
+	Name            string
+	Venue           string
+	Description     string
+	EventDate       string
+	AttendanceOpen  string
+	EventStart      string
+	LateAfter       string
+	AttendanceClose string
+	CheckoutOpen    string
+	CheckoutClose   string
+	AssignAll       bool
 }
 
 // eventInput is the parsed create/edit form.
@@ -250,12 +265,12 @@ func (s *Server) eventsCreate(w stdhttp.ResponseWriter, r *stdhttp.Request) {
 	}
 	code, ok := validateEventCode(r.PostFormValue("event_code"))
 	if !ok {
-		s.writeError(w, stdhttp.StatusBadRequest, "Bad request", msgEventCode)
+		s.renderEventCreateError(w, r, user, msgEventCode)
 		return
 	}
 	in, msg := s.parseEventInput(r)
 	if msg != "" {
-		s.writeError(w, stdhttp.StatusBadRequest, "Bad request", msg)
+		s.renderEventCreateError(w, r, user, msg)
 		return
 	}
 	now := s.now()
@@ -290,6 +305,34 @@ func (s *Server) eventsCreate(w stdhttp.ResponseWriter, r *stdhttp.Request) {
 		return
 	}
 	stdhttp.Redirect(w, r, "/admin/events", stdhttp.StatusSeeOther)
+}
+
+// renderEventCreateError re-renders the events page at 400 with the
+// validation summary at the top and the submitted (non-secret) values
+// preserved (PR-11 item 99). The event list reloads exactly as the GET does.
+func (s *Server) renderEventCreateError(w stdhttp.ResponseWriter, r *stdhttp.Request, user repo.AdminUser, msg string) {
+	events, err := s.store.ListEvents(r.Context())
+	if err != nil {
+		s.logger.Error("list events", "error", err)
+		s.internalError(w)
+		return
+	}
+	rows := make([]eventRow, 0, len(events))
+	for _, ev := range events {
+		rows = append(rows, eventRow{
+			ID: ev.ID, Name: ev.Name, Venue: ev.Venue,
+			DateText: eventDateISO(ev), Status: ev.Status, StatusTitle: titleCase(ev.Status),
+		})
+	}
+	s.renderAdminStatus(w, s.adminTemplate(adminEventsPage), eventsPageData{
+		User: user, CSRF: rawCSRF(r), Active: "events", Events: rows, Error: msg,
+		Name: r.PostFormValue("name"), Venue: r.PostFormValue("venue"),
+		Description: r.PostFormValue("description"), EventDate: r.PostFormValue("event_date"),
+		AttendanceOpen: r.PostFormValue("attendance_open"), EventStart: r.PostFormValue("event_start"),
+		LateAfter: r.PostFormValue("late_after"), AttendanceClose: r.PostFormValue("attendance_close"),
+		CheckoutOpen: r.PostFormValue("checkout_open"), CheckoutClose: r.PostFormValue("checkout_close"),
+		AssignAll: r.PostFormValue("assign_all") == "true",
+	}, stdhttp.StatusBadRequest)
 }
 
 // errActiveEventMissing maps rotate-code's "not found or not active" branch
@@ -518,6 +561,7 @@ type eventFormPageData struct {
 	User            repo.AdminUser
 	CSRF            string
 	Active          string
+	Error           string
 	EventID         int64
 	Name            string
 	Venue           string
@@ -587,7 +631,16 @@ func (s *Server) eventEditPost(w stdhttp.ResponseWriter, r *stdhttp.Request) {
 	}
 	in, msg := s.parseEventInput(r)
 	if msg != "" {
-		s.writeError(w, stdhttp.StatusBadRequest, "Bad request", msg)
+		// Inline validation summary with preserved values (item 99);
+		// status stays 400 like the templated error before it.
+		s.renderAdminStatus(w, s.adminTemplate(adminEventFormPage), eventFormPageData{
+			User: user, CSRF: rawCSRF(r), Active: "events", Error: msg, EventID: id,
+			Name: r.PostFormValue("name"), Venue: r.PostFormValue("venue"),
+			Description: r.PostFormValue("description"), EventDate: r.PostFormValue("event_date"),
+			AttendanceOpen: r.PostFormValue("attendance_open"), EventStart: r.PostFormValue("event_start"),
+			LateAfter: r.PostFormValue("late_after"), AttendanceClose: r.PostFormValue("attendance_close"),
+			CheckoutOpen: r.PostFormValue("checkout_open"), CheckoutClose: r.PostFormValue("checkout_close"),
+		}, stdhttp.StatusBadRequest)
 		return
 	}
 	now := s.now()

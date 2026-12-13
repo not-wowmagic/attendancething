@@ -17,8 +17,8 @@
     <input type="hidden" name="csrf" value="{{.CheckoutCSRF}}">
     <button class="button primary" type="submit">Check out</button>
   </form>
-  {{else if eq .CheckoutState "too_early"}}<p class="checkout-note">{{.CheckoutMessage}}</p>
-  {{else if eq .CheckoutState "closed"}}<p class="checkout-note">{{.CheckoutMessage}}</p>
+  {{else if eq .CheckoutState "too_early"}}<p class="checkout-note checkout-too-early">{{.CheckoutMessage}}</p>
+  {{else if eq .CheckoutState "closed"}}<p class="checkout-note checkout-closed">{{.CheckoutMessage}}</p>
   {{else if eq .CheckoutState "done"}}<p class="checkout-done">Checked out at {{.TimeOutText}}.</p>{{end}}
   <p class="privacy-note">Keep this page as your confirmation. This device remains locked for {{.Event.Name}}.</p>
 </section>

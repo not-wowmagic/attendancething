@@ -34,7 +34,7 @@
 </div>
 <section class="panel">
   <h2>Check-in QR &amp; poster</h2>
-  <img class="poster-qr" src="/admin/events/{{.Event.ID}}/qr.png" alt="QR code linking to the check-in page for {{.Event.Name}}" width="256" height="256">
+  <img class="poster-qr" src="/admin/events/{{.Event.ID}}/qr.png" alt="QR code linking to the check-in page for {{.Event.Name}}" width="256" height="256" loading="lazy">
   <p class="muted">Students scan this code to open the check-in page for this event. The event code itself is never shown here.</p>
   <div class="action-stack">
     <a class="button secondary small" href="/admin/events/{{.Event.ID}}/poster">Printable poster</a>
@@ -44,17 +44,17 @@
 <section class="panel">
   <h2>Participants</h2>
   <div class="table-wrap">
-    <table>
+    <table class="stack-table">
       <thead><tr><th>Student</th><th>Program</th><th>Year / Section</th><th>Status</th><th>Action</th></tr></thead>
       <tbody>
         {{range .Participants}}
         <tr>
-          <td><strong>{{.FullName}}</strong><small>{{.Number}}</small></td>
-          <td>{{.Program}}</td>
-          <td>{{.YearSection}}</td>
-          <td><span class="status">{{.StatusTitle}}</span></td>
-          <td>{{if .CheckedIn}}<span class="muted">Checked in</span>{{else}}
-            <form method="post" action="/admin/events/{{$.Event.ID}}/participants/{{.StudentID}}/remove">
+          <td data-label="Student"><strong>{{.FullName}}</strong><small>{{.Number}}</small></td>
+          <td data-label="Program">{{.Program}}</td>
+          <td data-label="Year / Section">{{.YearSection}}</td>
+          <td data-label="Status"><span class="status">{{.StatusTitle}}</span></td>
+          <td data-label="Action">{{if .CheckedIn}}<span class="muted">Checked in</span>{{else}}
+            <form method="post" action="/admin/events/{{$.Event.ID}}/participants/{{.StudentID}}/remove" data-confirm="Remove this student from the event?">
               <input type="hidden" name="csrf" value="{{$.CSRF}}">
               <button class="button ghost small" type="submit">Remove</button>
             </form>{{end}}</td>
@@ -65,22 +65,23 @@
   </div>
   {{template "pager" .Pager}}
 </section>
+<script src="/static/js/confirm.js" defer></script>
 {{if eq .Event.Status "active"}}
 <section class="panel">
   <h2>Event actions</h2>
   <div class="action-stack">
-    <form method="post" action="/admin/events/{{.Event.ID}}/assign-all">
+    <form method="post" action="/admin/events/{{.Event.ID}}/assign-all" data-confirm="Assign every active student to this event?">
       <input type="hidden" name="csrf" value="{{.CSRF}}">
       <button class="button secondary small" type="submit">Assign all active students</button>
     </form>
     <a class="button secondary small" href="/admin/events/{{.Event.ID}}/bulk-assign">Bulk assign students</a>
-    <form method="post" action="/admin/events/{{.Event.ID}}/rotate-code" class="inline-code-form">
+    <form method="post" action="/admin/events/{{.Event.ID}}/rotate-code" class="inline-code-form" data-confirm="Rotate the event code? The old code stops working.">
       <input type="hidden" name="csrf" value="{{.CSRF}}">
       <label for="new-code">New event code</label>
-      <input id="new-code" name="event_code" inputmode="numeric" pattern="[0-9]{6,}" minlength="6" required>
+      <input id="new-code" name="event_code" inputmode="numeric" pattern="[0-9]{6,}" minlength="6" spellcheck="false" required>
       <button class="button secondary small" type="submit">Rotate code</button>
     </form>
-    <form method="post" action="/admin/events/{{.Event.ID}}/close">
+    <form method="post" action="/admin/events/{{.Event.ID}}/close" data-confirm="Close this event? Students can no longer check in.">
       <input type="hidden" name="csrf" value="{{.CSRF}}">
       <button class="button danger small" type="submit">Close event</button>
     </form>

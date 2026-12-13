@@ -25,8 +25,8 @@ func TestPrunePreviewZerosAndRoles(t *testing.T) {
 			t.Errorf("prune page missing %q", want)
 		}
 	}
-	// Empty tables → all zero counts (three "<td>0</td>" cells).
-	if n := strings.Count(body, "<td>0</td>"); n != 3 {
+	// Empty tables → all zero counts (three Rows cells).
+	if n := strings.Count(body, `data-label="Rows">0</td>`); n != 3 {
 		t.Fatalf("zero cells = %d, want 3; body %.400q", n, body)
 	}
 
@@ -90,10 +90,10 @@ func TestPrunePreviewBoundaryCountsRendered(t *testing.T) {
 	body := rec.Body.String()
 	// Counts are exactly failed=2, scrub=2 (blank old session included,
 	// Python rowcount), expired logins=1.
-	if n := strings.Count(body, "<td>2</td>"); n != 2 {
+	if n := strings.Count(body, `data-label="Rows">2</td>`); n != 2 {
 		t.Fatalf("count-2 cells = %d, want 2 (failed attempts + scrub); body %.500q", n, body)
 	}
-	if n := strings.Count(body, "<td>1</td>"); n != 1 {
+	if n := strings.Count(body, `data-label="Rows">1</td>`); n != 1 {
 		t.Fatalf("count-1 cells = %d, want 1 (expired logins); body %.500q", n, body)
 	}
 }

@@ -5,25 +5,27 @@
   <a class="button ghost" href="/admin/students">Back to students</a>
 </div>
 <section class="panel">
-  <table>
+  <div class="table-wrap">
+  <table class="stack-table">
     <thead><tr><th>Outcome</th><th>Rows</th></tr></thead>
     <tbody>
-      <tr><td>Created</td><td>{{.Created}}</td></tr>
-      <tr><td>Updated</td><td>{{.Updated}}</td></tr>
-      <tr><td>Skipped (already exist)</td><td>{{.Skipped}}</td></tr>
-      <tr><td>Rejected</td><td>{{.Rejected}}</td></tr>
+      <tr><td data-label="Outcome">Created</td><td data-label="Rows">{{.Created}}</td></tr>
+      <tr><td data-label="Outcome">Updated</td><td data-label="Rows">{{.Updated}}</td></tr>
+      <tr><td data-label="Outcome">Skipped (already exist)</td><td data-label="Rows">{{.Skipped}}</td></tr>
+      <tr><td data-label="Outcome">Rejected</td><td data-label="Rows">{{.Rejected}}</td></tr>
     </tbody>
   </table>
+  </div>
   <p class="muted">Accepted rows were committed together. Rejected rows were not applied; fix them and import again.</p>
 </section>
 {{if .Errors}}
 <section class="panel">
   <h2>Rejected rows</h2>
   <div class="table-wrap">
-    <table>
+    <table class="stack-table">
       <thead><tr><th>CSV row</th><th>Student number</th><th>Reason</th></tr></thead>
       <tbody>
-        {{range .Errors}}<tr><td>{{.Line}}</td><td>{{.Number}}</td><td>{{.Reason}}</td></tr>{{end}}
+        {{range .Errors}}<tr><td data-label="CSV row">{{.Line}}</td><td data-label="Student number">{{.Number}}</td><td data-label="Reason">{{.Reason}}</td></tr>{{end}}
       </tbody>
     </table>
   </div>

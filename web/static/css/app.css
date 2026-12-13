@@ -1,35 +1,66 @@
-/* Design tokens only (values reused from the Python app.css). Page redesign
-   lands later; this file carries the token custom properties and the minimal
-   layout the skeleton error pages need. No external fonts or requests. */
+/* Design tokens (PR-11). Palette/type identity comes from the Python app:
+   deep navy primary, restrained gold accent, light canvas. ENERGY 1 /
+   RHYTHM 1 / MOTION 1: a calm register, one navy band, gold only as the
+   active-nav underline and focus-adjacent accent. System font stack only;
+   no webfonts, no external requests. Component CSS consumes tokens only:
+   no hex outside this block (enforced in web/web_test.go). Contrast ratios
+   for every pair below are listed in docs/rewrite-ledger.md (PR-11). */
 :root {
   --color-ink: #10212d;
+  --color-text: #10212d;
   --color-muted: #566773;
   --color-primary: #123b5d;
   --color-primary-hover: #0b2d48;
+  --color-on-primary: #ffffff;
   --color-accent: #dcae35;
   --color-surface: #ffffff;
+  --color-bg: #edf3f6;
   --color-canvas: #edf3f6;
-  --color-border: #c9d5dc;
+  --color-border: #6e8593;
   --color-success: #17643a;
   --color-success-bg: #e5f5eb;
   --color-danger: #9e2f2f;
   --color-danger-bg: #fff0f0;
+  --color-warning: #654d0d;
   --color-notice: #654d0d;
   --color-notice-bg: #fff8df;
-  --color-focus: #1575b8;
+  --color-focus: #0f5f97;
+  --color-focus-tint: rgb(15 95 151 / 15%);
+  --color-on-primary-translucent: rgb(255 255 255 / 45%);
+  --color-chart-1: #123b5d;
+  --color-chart-2: #0f5f97;
+  --color-print-border: #767676;
+  --color-white: #ffffff;
 
   --font-sans: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Consolas, monospace;
   --font-size-base: 1rem;
+  --text-xs: 0.75rem;
+  --text-sm: 0.875rem;
+  --text-base: 1rem;
+  --text-lg: 1.125rem;
+  --text-xl: clamp(1.4rem, 3vw, 2rem);
   --line-height: 1.5;
 
+  /* 8pt grid steps: 4/8/12/16/24/32/48/64. */
+  --space-05: 0.25rem;
   --space-1: 0.5rem;
+  --space-15: 0.75rem;
   --space-2: 1rem;
   --space-3: 1.5rem;
   --space-4: 2rem;
+  --space-5: 3rem;
+  --space-6: 4rem;
 
   --radius-sm: 8px;
   --radius: 12px;
+  --border-width: 1px;
+  --border: var(--border-width) solid var(--color-border);
+  --shadow-sm: 0 2px 8px rgb(16 33 45 / 8%);
   --shadow: 0 12px 30px rgb(16 33 45 / 10%);
+  --content-max: 1180px;
+  --touch-min: 44px;
+  --touch-public: 56px;
 
   font-family: var(--font-sans);
 }
@@ -46,18 +77,55 @@ html {
 body { margin: 0; min-height: 100dvh; }
 
 a { color: var(--color-primary); }
+a:hover { color: var(--color-primary-hover); }
 :focus-visible { outline: 3px solid var(--color-focus); outline-offset: 2px; }
+/* Interaction affordances (antislop R-39): pointer on every enabled
+   control, not-allowed on disabled, distinct hover/active states. */
+a[href], button:not(:disabled), select:not(:disabled), summary,
+label[for], input[type="checkbox"], input[type="file"] { cursor: pointer; }
+button:disabled, select:disabled, input:disabled { cursor: not-allowed; }
+img { max-width: 100%; height: auto; }
+body { touch-action: manipulation; -webkit-tap-highlight-color: var(--color-focus-tint); }
+h1 { text-wrap: balance; }
+main { scroll-margin-top: var(--space-5); }
+select { background: var(--color-surface); color: var(--color-text); }
+table, .metrics, .pin-value { font-variant-numeric: tabular-nums; }
+.event-row > div, .bar-list div > span:first-of-type { min-width: 0; overflow-wrap: anywhere; }
+.poster-event-name { font-size: var(--text-xl); font-weight: 700; margin: var(--space-1) 0; }
+.page-heading-title { font-size: var(--text-xl); font-weight: 700; margin: 4px 0 6px; }
+pre { overflow-x: auto; }
+code { overflow-wrap: anywhere; }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation: none !important; transition: none !important; scroll-behavior: auto !important;
+  }
+}
 
 .skip-link {
-  position: fixed; left: 8px; top: -60px; z-index: 1000;
-  background: var(--color-surface); padding: var(--space-1) var(--space-2);
-  border-radius: var(--radius-sm);
+  position: fixed; left: var(--space-1); top: -60px; z-index: 1000;
+  background: var(--color-surface); color: var(--color-primary);
+  padding: var(--space-1) var(--space-2); border-radius: var(--radius-sm);
+  box-shadow: var(--shadow-sm); font-weight: 700;
 }
-.skip-link:focus { top: 8px; }
+.skip-link:focus, .skip-link:focus-visible { top: var(--space-1); }
+
+.public-body { display: flex; flex-direction: column; min-height: 100dvh; }
+.site-header {
+  background: var(--color-primary); color: var(--color-on-primary);
+  padding: calc(var(--space-2) + env(safe-area-inset-top)) var(--space-2) var(--space-2);
+}
+.site-header .brand { color: var(--color-on-primary); font-weight: 800; text-decoration: none; font-size: var(--text-lg); }
+.site-footer {
+  color: var(--color-muted); font-size: var(--text-sm); text-align: center;
+  padding: var(--space-2) var(--space-2) calc(var(--space-2) + env(safe-area-inset-bottom));
+}
+.site-footer p { margin: 0; }
 
 .public-main {
-  display: grid; place-items: center; min-height: 100dvh;
+  display: grid; place-items: center; flex: 1;
   padding: var(--space-4) var(--space-2);
+  padding-left: max(var(--space-2), env(safe-area-inset-left));
+  padding-right: max(var(--space-2), env(safe-area-inset-right));
 }
 
 .error-card {
@@ -70,9 +138,11 @@ a { color: var(--color-primary); }
 
 /* Minimal login form (values from the Python app.css; full redesign is
    PR-11). */
-.school-kicker { margin: 0; color: var(--color-primary); font-weight: 800; font-size: .75rem; letter-spacing: .14em; }
+.school-kicker { margin: 0; color: var(--color-primary); font-weight: 800; font-size: var(--text-xs); letter-spacing: .14em; }
 .login-card { text-align: left; }
 .login-card h1 { margin: 4px 0 8px; }
+.login-card input { min-height: 52px; font-size: var(--text-base); }
+.login-card .button.primary { width: 100%; min-height: 52px; }
 .stack { display: grid; gap: 8px; margin-top: 24px; }
 .stack label { font-weight: 600; }
 .stack input, .stack select {
@@ -85,7 +155,7 @@ a { color: var(--color-primary); }
   min-height: 44px; padding: 10px 16px; border: 1px solid transparent;
   border-radius: var(--radius-sm); font: inherit; font-weight: 750; cursor: pointer;
 }
-.button.primary { margin-top: 14px; color: #fff; background: var(--color-primary); }
+.button.primary { margin-top: 14px; color: var(--color-on-primary); background: var(--color-primary); }
 .button.primary:hover { background: var(--color-primary-hover); }
 .alert { margin: 20px 0; padding: 12px 14px; border-left: 4px solid; border-radius: 6px; text-align: left; }
 .alert.error { color: var(--color-danger); background: var(--color-danger-bg); border-color: var(--color-danger); }
@@ -103,23 +173,50 @@ a { color: var(--color-primary); }
 .result-grid { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-2); margin: var(--space-3) 0; }
 .result-grid dt { color: var(--color-muted); font-size: .875rem; }
 .result-grid dd { margin: 4px 0 0; font-weight: 600; }
-.status.present { color: var(--color-success); }
-.status.late { color: var(--color-notice); }
 .checkout-note { color: var(--color-notice); font-weight: 600; }
+.checkout-too-early {
+  background: var(--color-notice-bg); border: var(--border); border-color: var(--color-notice);
+  border-radius: var(--radius-sm); padding: var(--space-15);
+}
+.checkout-closed {
+  color: var(--color-muted); background: var(--color-surface);
+  border: var(--border); border-radius: var(--radius-sm); padding: var(--space-15);
+}
 .checkout-done { color: var(--color-success); font-weight: 700; }
+/* Public portal (item 96): 360-first, thumb-sized targets, 16px inputs so
+   iOS does not zoom on focus. PIN/code values are never echoed by handlers. */
+.attendance-form input, .attendance-form select { min-height: var(--touch-public); font-size: var(--text-base); }
+.attendance-form .button.primary { min-height: var(--touch-public); width: 100%; font-size: var(--text-lg); }
+.result-card .button.primary { min-height: var(--touch-public); width: 100%; font-size: var(--text-lg); }
+.error-summary { text-align: left; }
 
 /* Minimal admin shell, dashboard and events pages (values from the Python
    app.css; full redesign is PR-11). Everything wraps at 360px. */
 .admin-header {
-  display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center;
-  padding: var(--space-2); background: var(--color-primary); color: #fff;
+  display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-2); align-items: center;
+  padding: calc(var(--space-2) + env(safe-area-inset-top)) var(--space-2) var(--space-2);
+  padding-left: max(var(--space-2), env(safe-area-inset-left));
+  padding-right: max(var(--space-2), env(safe-area-inset-right));
+  background: var(--color-primary); color: var(--color-on-primary);
 }
-.admin-header .brand { color: #fff; font-weight: 800; text-decoration: none; }
-.admin-header nav { display: flex; flex-wrap: wrap; gap: var(--space-2); }
-.admin-header nav a { color: #fff; text-decoration: none; padding: 8px 4px; }
-.admin-header nav a[aria-current="page"] { border-bottom: 3px solid var(--color-accent); }
+.admin-header .brand { color: var(--color-on-primary); font-weight: 800; text-decoration: none; font-size: var(--text-lg); }
+/* Focus on navy (sol-loop R1 S1): the blue token is 1.72:1 on navy, below
+   the 3:1 non-text floor; gold is 5.61:1 on navy. */
+.admin-header :focus-visible, .site-header :focus-visible { outline-color: var(--color-accent); }
+.admin-header nav { display: flex; flex-wrap: wrap; gap: var(--space-05) var(--space-2); min-width: 0; }
+.admin-header nav a {
+  color: var(--color-on-primary); text-decoration: none; padding: var(--space-1) var(--space-05);
+  min-height: var(--touch-min); display: inline-flex; align-items: center; border-bottom: 3px solid transparent;
+}
+.admin-header nav a[aria-current="page"] { border-bottom-color: var(--color-accent); font-weight: 700; }
 .admin-header form { margin-left: auto; }
-.admin-main { width: min(100%, 1180px); margin: 0 auto; padding: var(--space-3) var(--space-2) var(--space-4); }
+.admin-body { display: flex; flex-direction: column; min-height: 100dvh; }
+.admin-main {
+  width: min(100%, var(--content-max)); margin: 0 auto; flex: 1;
+  padding: var(--space-3) var(--space-2) var(--space-4);
+  padding-left: max(var(--space-2), env(safe-area-inset-left));
+  padding-right: max(var(--space-2), env(safe-area-inset-right));
+}
 .page-heading { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: end; justify-content: space-between; margin-bottom: var(--space-3); }
 .page-heading h1 { margin: 4px 0 6px; font-size: clamp(1.4rem, 3vw, 2rem); overflow-wrap: anywhere; }
 .switcher { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; }
@@ -137,10 +234,29 @@ a { color: var(--color-primary); }
 .panel table { width: 100%; border-collapse: collapse; }
 .panel th, .panel td { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--color-border); vertical-align: top; }
 .panel td small { display: block; color: var(--color-muted); }
+.sr-only {
+  position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0;
+  overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+}
 .bar-list { display: grid; gap: 10px; }
-.bar-list div { display: flex; justify-content: space-between; gap: var(--space-2); border-bottom: 1px solid var(--color-border); padding-bottom: 6px; }
+.bar-list div { display: flex; justify-content: space-between; gap: var(--space-2); border-bottom: 1px solid var(--color-border); padding-bottom: 6px; align-items: baseline; }
+.bar-track { flex: 1; height: 8px; background: var(--color-bg); border-radius: var(--radius-sm); min-width: 40px; }
+.bar-fill { display: block; height: 100%; background: var(--color-chart-1); border-radius: var(--radius-sm); }
+/* Stacked tables at phone widths (item 98): the header row becomes
+   per-cell labels, rows become cards. Text values stay, never color-only. */
+@media (max-width: 640px) {
+  .stack-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  .stack-table, .stack-table tbody, .stack-table tr, .stack-table td { display: block; width: 100%; }
+  .stack-table tr { border: var(--border); border-radius: var(--radius-sm); padding: var(--space-15); margin-bottom: var(--space-15); }
+  .stack-table td { border-bottom: 0; padding: var(--space-05) 0; }
+  .stack-table td[data-label]::before {
+    content: attr(data-label); display: block; color: var(--color-muted);
+    font-size: var(--text-sm); font-weight: 600;
+  }
+}
 .split-layout { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: var(--space-2); align-items: start; }
 .form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 10px; }
+.form-grid > *, .form-grid input, .form-grid select { min-width: 0; }
 .form-grid label, .stack label { display: grid; gap: 6px; }
 .stack textarea { width: 100%; padding: 10px 12px; font: inherit; border: 1px solid var(--color-border); border-radius: var(--radius-sm); background: var(--color-surface); color: var(--color-ink); }
 .muted { color: var(--color-muted); font-size: .875rem; font-weight: 400; }
@@ -148,9 +264,11 @@ a { color: var(--color-primary); }
 .checkbox input { min-height: 0; width: auto; }
 .button.secondary { color: var(--color-primary); background: var(--color-surface); border-color: var(--color-primary); }
 .button.ghost { color: var(--color-primary); background: transparent; border-color: var(--color-border); text-decoration: none; }
-.button.danger { color: #fff; background: var(--color-danger); }
-.button.small { min-height: 38px; padding: 6px 12px; font-size: .9rem; }
-.admin-header .button.ghost { color: #fff; border-color: rgb(255 255 255 / 45%); }
+.button.danger { color: var(--color-on-primary); background: var(--color-danger); }
+.button.small { min-height: var(--touch-min); padding: 6px 12px; font-size: .9rem; }
+.button:active { transform: none; }
+.button:disabled { opacity: .65; }
+.admin-header .button.ghost { color: var(--color-on-primary); border-color: var(--color-on-primary-translucent); }
 .event-row { display: flex; flex-wrap: wrap; gap: var(--space-2); justify-content: space-between; align-items: center; padding: 12px 0; border-bottom: 1px solid var(--color-border); }
 .event-row span { display: block; color: var(--color-muted); font-size: .875rem; }
 .detail-list { display: grid; grid-template-columns: minmax(120px, 1fr) 2fr; gap: 6px 12px; }
@@ -161,7 +279,27 @@ a { color: var(--color-primary); }
 .inline-code-form input { min-height: 38px; width: min(180px, 100%); padding: 6px 10px; border: 1px solid var(--color-border); border-radius: var(--radius-sm); font: inherit; }
 .status.present, .status.late { font-weight: 700; }
 .status.closed { color: var(--color-muted); }
+/* Status badges (item 101): text always carries the meaning; colour and
+   border only reinforce it. Every pairing meets AA (ledger PR-11). */
+.status {
+  display: inline-block; padding: var(--space-05) var(--space-1);
+  border: var(--border-width) solid currentColor; border-radius: var(--radius-sm);
+  font-weight: 700;
+}
+.status.present { color: var(--color-success); background: var(--color-success-bg); }
+.status.late { color: var(--color-notice); background: var(--color-notice-bg); }
+.status.active { color: var(--color-success); background: var(--color-success-bg); }
+.status.inactive, .status.closed, .status.excused, .status.incomplete {
+  color: var(--color-muted); background: var(--color-surface);
+}
+details.auto-collapse summary { cursor: pointer; font-weight: 700; min-height: var(--touch-min); padding: var(--space-2) 0; }
+details.auto-collapse[open] summary { margin-bottom: var(--space-2); }
 
+fieldset {
+  border: var(--border); border-radius: var(--radius-sm); padding: var(--space-2);
+  display: grid; gap: var(--space-1); min-width: 0; margin: 0;
+}
+legend { font-weight: 700; padding: 0 var(--space-1); }
 .filter-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; }
 .filter-row label { font-weight: 600; font-size: .875rem; }
 .filter-row input, .filter-row select { min-height: 40px; padding: 6px 10px; border: 1px solid var(--color-border); border-radius: var(--radius-sm); font: inherit; max-width: 100%; min-width: 0; }
@@ -171,9 +309,18 @@ a { color: var(--color-primary); }
 .override-form, .reset-form { display: flex; flex-direction: column; gap: 6px; }
 .override-form { min-width: 180px; }
 .override-form input, .reset-form input { min-height: 38px; padding: 6px 8px; border: 1px solid var(--color-border); border-radius: var(--radius-sm); font: inherit; width: 100%; min-width: 0; max-width: 100%; }
-.manual-form { display: flex; flex-direction: column; gap: 6px; width: 220px; max-width: 100%; }
+.manual-form { display: flex; flex-direction: column; gap: 6px; width: 100%; min-width: 180px; max-width: 260px; }
+.manual-form label { font-weight: 600; font-size: var(--text-sm); }
+.students-table thead th { position: sticky; top: 0; background: var(--color-surface); z-index: 1; }
+/* Bound the students wrap so the sticky header has a scroll range
+   (sol-loop R1 S4: an unbounded wrap can never stick). Screen-only and
+   desktop-width only (R2 S8): at phone widths the thead is hidden and
+   the stacked cards scroll with the page; print is never clipped. */
+@media screen and (min-width: 641px) {
+  .students-wrap { max-height: 70vh; overflow-y: auto; }
+}
 .manual-form select, .manual-form input, .manual-form button { min-height: 38px; padding: 6px 8px; border: 1px solid var(--color-border); border-radius: var(--radius-sm); font: inherit; width: 100%; min-width: 0; max-width: 100%; }
-.pin-value { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: clamp(2rem, 6vw, 3rem); letter-spacing: .18em; padding: 12px 0; }
+.pin-value { font-family: var(--font-mono); font-size: clamp(2rem, 6vw, 3rem); letter-spacing: .18em; padding: 12px 0; }
 .one-time-secret { max-width: 560px; }
 .stack label.checkbox { display: flex; gap: 8px; align-items: center; }
 @media (max-width: 640px) {
@@ -188,8 +335,13 @@ a { color: var(--color-primary); }
 .poster-sheet { text-align: center; }
 @media print {
   @page { size: A4 portrait; margin: 12mm; }
-  body { background: #fff; min-height: 0; }
-  .admin-header, .skip-link, .no-print { display: none !important; }
-  .admin-main { width: 100%; padding: 0; }
-  .panel { box-shadow: none; border: 1px solid #999; }
+  body { background: var(--color-white); min-height: 0; }
+  .admin-header, .site-header, .site-footer, .skip-link, .no-print { display: none !important; }
+  .admin-main, .public-main { width: 100%; padding: 0; }
+  .panel { box-shadow: none; border: var(--border-width) solid var(--color-print-border); }
+  /* Poster sheet only (item 102): fixed QR size in millimetres so the
+     printed code stays scannable at A4, no interactive chrome. */
+  .poster-sheet { border: 0; }
+  .poster-sheet .poster-qr { width: 70mm; }
+  .poster-steps { text-align: left; }
 }

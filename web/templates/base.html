@@ -4,16 +4,23 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light">
-  <title>{{template "title" .}} — Local Attendance</title>
+  <meta name="theme-color" content="#edf3f6">
+  <title>{{template "title" .}} - Local Attendance</title>
   <link rel="stylesheet" href="/static/css/app.css">
 </head>
-<body>
+<body class="public-body">
   <a class="skip-link" href="#main">Skip to content</a>
-  <main id="main" class="public-main">
+  <header class="site-header">
+    <a class="brand" href="/">Local Attendance</a>
+  </header>
+  <main id="main" class="public-main" tabindex="-1">
     <div class="error-card">
       {{template "content" .}}
     </div>
   </main>
+  <footer class="site-footer">
+    <p>Local Attendance runs on this event network. Your check-in is recorded on this device only.</p>
+  </footer>
 </body>
 </html>
 {{end}}

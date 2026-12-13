@@ -22,14 +22,15 @@
   <article><span>Not checked in</span><strong id="remaining">{{.Remaining}}</strong></article>
   <article><span>Attendance rate</span><strong><span id="rate">{{.RateText}}</span>%</strong></article>
 </section>
+<p class="sr-only" id="dashboard-live" role="status" aria-live="polite"></p>
 <div class="dashboard-grid">
   <section class="panel">
     <h2>Recent check-ins</h2>
     <div class="table-wrap">
-      <table>
+      <table class="stack-table">
         <thead><tr><th>Student</th><th>Time In</th><th>Time Out</th><th>Status</th></tr></thead>
         <tbody id="recent-body">
-          {{range .Recent}}<tr><td><strong>{{.Name}}</strong><small>{{.Number}}</small></td><td>{{.TimeText}}</td><td>{{.TimeOutText}}</td><td><span class="status {{.Status}}">{{.StatusTitle}}</span></td></tr>{{else}}<tr><td colspan="4">No check-ins yet.</td></tr>{{end}}
+          {{range .Recent}}<tr><td data-label="Student"><strong>{{.Name}}</strong><small>{{.Number}}</small></td><td data-label="Time In">{{.TimeText}}</td><td data-label="Time Out">{{.TimeOutText}}</td><td data-label="Status"><span class="status {{.Status}}">{{.StatusTitle}}</span></td></tr>{{else}}<tr><td colspan="4">No check-ins yet.</td></tr>{{end}}
         </tbody>
       </table>
     </div>

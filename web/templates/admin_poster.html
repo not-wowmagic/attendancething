@@ -1,7 +1,7 @@
 {{define "title"}}Check-in poster — {{.Event.Name}}{{end}}
 {{define "content"}}
 <div class="page-heading no-print">
-  <div><p class="school-kicker">CHECK-IN POSTER</p><h1>Printable poster</h1></div>
+  <div><p class="school-kicker">CHECK-IN POSTER</p><p class="page-heading-title">Printable poster</p></div>
   <div>
     <a class="button secondary small" href="/admin/events/{{.Event.ID}}">Back to event</a>
     <button class="button secondary small" type="button" id="print-poster">Print poster</button>
@@ -9,9 +9,9 @@
 </div>
 <section class="panel poster-sheet">
   <p class="school-kicker">SCAN TO CHECK IN</p>
-  <h1>{{.Event.Name}}</h1>
+  <h1 class="poster-event-name">{{.Event.Name}}</h1>
   <p class="event-meta">{{.Event.Venue}} · {{.Event.DateText}}</p>
-  <img class="poster-qr" src="/admin/events/{{.Event.ID}}/qr.png" alt="QR code linking to the check-in page for {{.Event.Name}}" width="256" height="256">
+  <img class="poster-qr" src="/admin/events/{{.Event.ID}}/qr.png" alt="QR code linking to the check-in page for {{.Event.Name}}" width="256" height="256" fetchpriority="high">
   <ol class="poster-steps">
     <li>Scan the code with your phone camera.</li>
     <li>Enter your name and section.</li>
