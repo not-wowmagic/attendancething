@@ -40,7 +40,7 @@
 <section class="panel">
   <div class="table-wrap">
     <table>
-      <thead><tr><th>Student</th><th>Program</th><th>Year / Section</th><th>Status</th>{{if .CanManage}}<th>PIN</th>{{end}}</tr></thead>
+      <thead><tr><th>Student</th><th>Program</th><th>Year / Section</th><th>Status</th><th>Actions</th>{{if .CanManage}}<th>PIN</th>{{end}}{{if .Event}}<th>Manual attendance</th>{{end}}</tr></thead>
       <tbody>
         {{range .Students}}
         <tr>
@@ -48,10 +48,26 @@
           <td>{{.Program}}</td>
           <td>{{.YearSection}}</td>
           <td><span class="status {{.Status}}">{{.StatusTitle}}</span></td>
+          <td><a class="button ghost small" href="{{.EditURL}}">Edit</a></td>
           {{if $.CanManage}}<td>
             <form method="post" action="/admin/students/{{.ID}}/regenerate-pin">
               <input type="hidden" name="csrf" value="{{$.CSRF}}">
               <button class="button ghost small" type="submit">Regenerate PIN</button>
+            </form>
+          </td>{{end}}
+          {{if $.Event}}<td>
+            <form method="post" action="/admin/manual-attendance" class="manual-form">
+              <input type="hidden" name="csrf" value="{{$.CSRF}}">
+              <input type="hidden" name="student_id" value="{{.ID}}">
+              <input type="hidden" name="event_id" value="{{$.Event.ID}}">
+              <select name="status" aria-label="Attendance status">
+                <option value="present">Present</option>
+                <option value="late">Late</option>
+                <option value="excused">Excused</option>
+                <option value="incomplete">Incomplete</option>
+              </select>
+              <input name="reason" placeholder="Required reason" minlength="5" required aria-label="Reason">
+              <button class="button ghost small" type="submit">Save</button>
             </form>
           </td>{{end}}
         </tr>

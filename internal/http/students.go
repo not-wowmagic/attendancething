@@ -22,6 +22,7 @@ type studentRow struct {
 	YearSection string
 	Status      string
 	StatusTitle string
+	EditURL     string
 }
 
 type studentsPageData struct {
@@ -35,6 +36,7 @@ type studentsPageData struct {
 	Pager     pager
 	CanManage bool
 	Columns   int
+	Event     *eventOption
 }
 
 // studentsPage is GET /admin/students (app/main.py:309-317): search over
@@ -63,7 +65,19 @@ func (s *Server) studentsPage(w stdhttp.ResponseWriter, r *stdhttp.Request) {
 			return
 		}
 	}
-	sections, err := s.store.SectionOptions(r.Context(), 0)
+	event, err := s.currentEvent(r)
+	if err != nil {
+		s.logger.Error("current event", "error", err)
+		s.internalError(w)
+		return
+	}
+	var eventID int64
+	eventOpt := (*eventOption)(nil)
+	if event != nil {
+		eventID = event.ID
+		eventOpt = &eventOption{ID: event.ID, Name: event.Name, DateText: eventDateISO(*event)}
+	}
+	sections, err := s.store.SectionOptions(r.Context(), eventID)
 	if err != nil {
 		s.logger.Error("student section options", "error", err)
 		s.internalError(w)
@@ -75,12 +89,16 @@ func (s *Server) studentsPage(w stdhttp.ResponseWriter, r *stdhttp.Request) {
 			ID: st.ID, Number: st.StudentNumber, FullName: st.FullName(),
 			Program: st.Program, YearSection: st.YearLevel + " / " + st.Section,
 			Status: st.Status, StatusTitle: titleCase(st.Status),
+			EditURL: studentEditURL(st.ID),
 		})
 	}
 	canManage := user.Role == auth.RoleEventAdmin || user.Role == auth.RoleSuperAdmin
-	columns := 4
+	columns := 5
 	if canManage {
-		columns = 5
+		columns++
+	}
+	if eventOpt != nil {
+		columns++
 	}
 	s.renderAdmin(w, s.adminTemplate(adminStudentsPage), studentsPageData{
 		User: user, CSRF: rawCSRF(r), Active: "students",
@@ -89,6 +107,7 @@ func (s *Server) studentsPage(w stdhttp.ResponseWriter, r *stdhttp.Request) {
 		Pager:     newPager(p, total, "/admin/students", q),
 		CanManage: canManage,
 		Columns:   columns,
+		Event:     eventOpt,
 	})
 }
 
@@ -99,6 +118,17 @@ func pathID(r *stdhttp.Request) (int64, bool) {
 		return 0, false
 	}
 	return id, true
+}
+
+// currentEvent resolves the page's event the same way the public form does
+// (PR-05 resolver, no pin): in-window first, else the earliest upcoming.
+func (s *Server) currentEvent(r *stdhttp.Request) (*repo.Event, error) {
+	now := s.now()
+	events, err := s.store.ListActiveEventsOnDate(r.Context(), todayText(now, s.locationOrUTC()))
+	if err != nil {
+		return nil, err
+	}
+	return resolveCurrentEvent(events, "", now), nil
 }
 
 // studentError renders Python's "Student not found" 404 for a missing row and
