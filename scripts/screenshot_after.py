@@ -714,7 +714,14 @@ def main() -> int:
         binary = Path(args.binary) if args.binary else build_binary(Path(tmp))
         print(f"using Go binary: {binary}")
         with sync_playwright() as pw:
-            browser = pw.chromium.launch()
+            try:
+                browser = pw.chromium.launch()
+            except Exception:
+                # Installed browser revision may differ from the pip pin;
+                # fall back to any local Playwright chromium build.
+                import glob as _glob
+                exes = sorted(_glob.glob(str(Path.home() / "AppData/Local/ms-playwright/chromium-*/chrome-win64/chrome.exe")))
+                browser = pw.chromium.launch(executable_path=exes[-1])
             try:
                 for width in VIEWPORTS:
                     written.extend(run_one_width(width, args.port,
