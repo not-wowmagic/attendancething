@@ -123,6 +123,48 @@ func (s *Store) ListAdminUsers(ctx context.Context) ([]AdminUser, error) {
 	return out, rows.Err()
 }
 
+// ListAdminUsersPage returns one page of users (username order) plus the
+// unpaginated total.
+func (s *Store) ListAdminUsersPage(ctx context.Context, limit, offset int) ([]AdminUser, int, error) {
+	var total int
+	if err := s.sqldb.QueryRowContext(ctx, "SELECT COUNT(*) FROM admin_users").Scan(&total); err != nil {
+		return nil, 0, fmt.Errorf("count admin users: %w", err)
+	}
+	if limit <= 0 {
+		limit = 50
+	}
+	if offset < 0 {
+		offset = 0
+	}
+	rows, err := s.sqldb.QueryContext(ctx,
+		"SELECT "+adminUserCols+" FROM admin_users ORDER BY username, id LIMIT ? OFFSET ?", limit, offset)
+	if err != nil {
+		return nil, 0, fmt.Errorf("list admin users page: %w", err)
+	}
+	defer rows.Close()
+	var out []AdminUser
+	for rows.Next() {
+		u, err := scanAdminUser(rows)
+		if err != nil {
+			return nil, 0, opErr("list admin users page", err)
+		}
+		out = append(out, u)
+	}
+	return out, total, rows.Err()
+}
+
+// CountActiveSuperAdmins counts active super_admin accounts (the
+// last-super-admin deactivation guard).
+func (s *Store) CountActiveSuperAdmins(ctx context.Context) (int, error) {
+	var n int
+	err := s.sqldb.QueryRowContext(ctx,
+		"SELECT COUNT(*) FROM admin_users WHERE role = 'super_admin' AND active = 1").Scan(&n)
+	if err != nil {
+		return 0, fmt.Errorf("count active super admins: %w", err)
+	}
+	return n, nil
+}
+
 // --- Login sessions ---------------------------------------------------------
 
 // LoginSession mirrors app/models.py LoginSession. Token/CSRF are stored as
@@ -193,6 +235,23 @@ func (s *Store) DeleteLoginSession(ctx context.Context, id int64) error {
 		return ErrNotFound
 	}
 	return nil
+}
+
+// DeleteLoginSessionsForUser removes every login session of a user except
+// keepSessionID (pass 0 to remove all). Used after password changes/resets
+// and deactivation so stale sessions cannot survive a credential change.
+func (s *Store) DeleteLoginSessionsForUser(ctx context.Context, userID, keepSessionID int64) (int64, error) {
+	var res sql.Result
+	var err error
+	if keepSessionID > 0 {
+		res, err = s.exec(ctx, "DELETE FROM login_sessions WHERE admin_user_id = ? AND id <> ?", userID, keepSessionID)
+	} else {
+		res, err = s.exec(ctx, "DELETE FROM login_sessions WHERE admin_user_id = ?", userID)
+	}
+	if err != nil {
+		return 0, wrap("delete login sessions for user", err)
+	}
+	return res.RowsAffected()
 }
 
 // DeleteExpiredLoginSessions removes sessions expired at or before now.
@@ -274,19 +333,21 @@ func (s *Store) AppendAudit(ctx context.Context, a AuditLog) (int64, error) {
 	return id, nil
 }
 
-// AuditFilter filters ListAudit; empty strings and nil ids mean "any".
+// AuditFilter filters ListAudit/SearchAuditPage; empty strings and nil
+// ids mean "any". From is inclusive and UntilExclusive is exclusive; the
+// HTTP layer converts configured-zone date inputs into these UTC bounds
+// (date-to becomes next-day start, exclusive).
 type AuditFilter struct {
-	Action      string
-	Result      string
-	AdminUserID *int64
-	EventID     *int64
-	StudentID   *int64
+	Action         string
+	Result         string
+	AdminUserID    *int64
+	EventID        *int64
+	StudentID      *int64
+	From           *time.Time
+	UntilExclusive *time.Time
 }
 
-// ListAudit returns rows newest-first (Python /admin/audit order) with
-// optional exact-match filters and limit/offset pagination. limit<=0 means
-// unlimited (offset still applies via LIMIT -1).
-func (s *Store) ListAudit(ctx context.Context, f AuditFilter, limit, offset int) ([]AuditLog, error) {
+func auditWhere(f AuditFilter) (string, []any) {
 	var conds []string
 	args := []any{}
 	if f.Action != "" {
@@ -309,10 +370,27 @@ func (s *Store) ListAudit(ctx context.Context, f AuditFilter, limit, offset int)
 		conds = append(conds, "student_id = ?")
 		args = append(args, *f.StudentID)
 	}
-	query := "SELECT " + auditCols + " FROM audit_logs"
-	if len(conds) > 0 {
-		query += " WHERE " + strings.Join(conds, " AND ")
+	if f.From != nil {
+		conds = append(conds, "timestamp >= ?")
+		args = append(args, db.FormatTime(*f.From))
 	}
+	if f.UntilExclusive != nil {
+		conds = append(conds, "timestamp < ?")
+		args = append(args, db.FormatTime(*f.UntilExclusive))
+	}
+	where := ""
+	if len(conds) > 0 {
+		where = " WHERE " + strings.Join(conds, " AND ")
+	}
+	return where, args
+}
+
+// ListAudit returns rows newest-first (Python /admin/audit order) with
+// optional exact-match filters and limit/offset pagination. limit<=0 means
+// unlimited (offset still applies via LIMIT -1).
+func (s *Store) ListAudit(ctx context.Context, f AuditFilter, limit, offset int) ([]AuditLog, error) {
+	where, args := auditWhere(f)
+	query := "SELECT " + auditCols + " FROM audit_logs" + where
 	query += " ORDER BY timestamp DESC, id DESC"
 	switch {
 	case limit > 0:
@@ -339,6 +417,66 @@ func (s *Store) ListAudit(ctx context.Context, f AuditFilter, limit, offset int)
 			return nil, opErr("list audit", err)
 		}
 		out = append(out, a)
+	}
+	return out, rows.Err()
+}
+
+// SearchAuditPage returns one page of audit rows (newest first) plus the
+// unpaginated total for the same filter set.
+func (s *Store) SearchAuditPage(ctx context.Context, f AuditFilter, limit, offset int) ([]AuditLog, int, error) {
+	where, args := auditWhere(f)
+	var total int
+	if err := s.sqldb.QueryRowContext(ctx, "SELECT COUNT(*) FROM audit_logs"+where, args...).Scan(&total); err != nil {
+		return nil, 0, fmt.Errorf("count audit: %w", err)
+	}
+	if limit <= 0 {
+		limit = 50
+	}
+	if offset < 0 {
+		offset = 0
+	}
+	rows, err := s.sqldb.QueryContext(ctx,
+		"SELECT "+auditCols+" FROM audit_logs"+where+" ORDER BY timestamp DESC, id DESC LIMIT ? OFFSET ?",
+		append(args, limit, offset)...)
+	if err != nil {
+		return nil, 0, fmt.Errorf("search audit: %w", err)
+	}
+	defer rows.Close()
+	var out []AuditLog
+	for rows.Next() {
+		a, err := scanAudit(rows)
+		if err != nil {
+			return nil, 0, opErr("search audit", err)
+		}
+		out = append(out, a)
+	}
+	return out, total, rows.Err()
+}
+
+// DistinctAuditActions returns every audit action present, sorted (filter
+// dropdown source for the audit page).
+func (s *Store) DistinctAuditActions(ctx context.Context) ([]string, error) {
+	return s.distinctAuditColumn(ctx, "action")
+}
+
+// DistinctAuditResults returns every audit result present, sorted.
+func (s *Store) DistinctAuditResults(ctx context.Context) ([]string, error) {
+	return s.distinctAuditColumn(ctx, "result")
+}
+
+func (s *Store) distinctAuditColumn(ctx context.Context, column string) ([]string, error) {
+	rows, err := s.sqldb.QueryContext(ctx, "SELECT DISTINCT "+column+" FROM audit_logs ORDER BY "+column)
+	if err != nil {
+		return nil, fmt.Errorf("distinct audit %s: %w", column, err)
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var v string
+		if err := rows.Scan(&v); err != nil {
+			return nil, opErr("distinct audit "+column, err)
+		}
+		out = append(out, v)
 	}
 	return out, rows.Err()
 }
