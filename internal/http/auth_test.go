@@ -39,6 +39,7 @@ var routeMinimums = []struct {
 	{"GET", "/admin/events", "event_admin"},                      // app/main.py:228
 	{"GET", "/admin/events/1", "event_admin"},                    // new route (PR-06 §9)
 	{"GET", "/admin/events/1/qr.png", "event_admin"},             // new route (PR-09 §9)
+	{"GET", "/admin/events/1/poster", "event_admin"},             // new route (PR-09 §9)
 	{"GET", "/admin/events/1/edit", "event_admin"},               // new route (PR-06 §9)
 	{"POST", "/admin/events/1/edit", "event_admin"},              // new route (PR-06 §9)
 	{"GET", "/admin/sessions", "event_admin"},                    // app/main.py:456

@@ -344,6 +344,7 @@ const (
 	adminEventsPage
 	adminEventDetailPage
 	adminEventFormPage
+	adminPosterPage
 	adminStudentsPage
 	adminStudentsImportPage
 	adminStudentPINPage
@@ -367,6 +368,8 @@ func (s *Server) adminTemplate(page adminPage) *template.Template {
 		return s.admin.EventDetail
 	case adminEventFormPage:
 		return s.admin.EventForm
+	case adminPosterPage:
+		return s.admin.Poster
 	case adminStudentsPage:
 		return s.admin.Students
 	case adminStudentsImportPage:

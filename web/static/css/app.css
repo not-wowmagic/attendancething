@@ -177,3 +177,17 @@ a { color: var(--color-primary); }
 @media (max-width: 640px) {
   .filter-row label, .filter-row input, .filter-row select { flex: 1 1 100%; }
 }
+
+/* PR-09 QR/poster: the detail QR and the printable A4-portrait poster
+   sheet. Print hides the admin chrome and backgrounds; the poster is the
+   only content that reaches paper. */
+.poster-qr { width: min(320px, 80vw); height: auto; display: block; margin: var(--space-3) auto; }
+.poster-steps { text-align: left; }
+.poster-sheet { text-align: center; }
+@media print {
+  @page { size: A4 portrait; margin: 12mm; }
+  body { background: #fff; min-height: 0; }
+  .admin-header, .skip-link, .no-print { display: none !important; }
+  .admin-main { width: 100%; padding: 0; }
+  .panel { box-shadow: none; border: 1px solid #999; }
+}

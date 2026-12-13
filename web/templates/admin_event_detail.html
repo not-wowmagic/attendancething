@@ -30,6 +30,15 @@
     <a class="button secondary small" href="/admin/events/{{.Event.ID}}/edit">Edit event</a>
   </section>
 </div>
+<section class="panel">
+  <h2>Check-in QR &amp; poster</h2>
+  <img class="poster-qr" src="/admin/events/{{.Event.ID}}/qr.png" alt="QR code linking to the check-in page for {{.Event.Name}}" width="256" height="256">
+  <p class="muted">Students scan this code to open the check-in page for this event. The event code itself is never shown here.</p>
+  <div class="action-stack">
+    <a class="button secondary small" href="/admin/events/{{.Event.ID}}/poster">Printable poster</a>
+    <a class="button secondary small" href="/admin/events/{{.Event.ID}}/qr.png">QR image (PNG)</a>
+  </div>
+</section>
 {{if eq .Event.Status "active"}}
 <section class="panel">
   <h2>Event actions</h2>

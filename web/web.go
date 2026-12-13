@@ -53,6 +53,7 @@ type AdminPages struct {
 	Events          *template.Template
 	EventDetail     *template.Template
 	EventForm       *template.Template
+	Poster          *template.Template
 	Students        *template.Template
 	StudentsImport  *template.Template
 	StudentPIN      *template.Template
@@ -74,6 +75,7 @@ func AdminTemplates() (*AdminPages, error) {
 		{"admin_events.html", &pages.Events},
 		{"admin_event_detail.html", &pages.EventDetail},
 		{"admin_event_form.html", &pages.EventForm},
+		{"admin_poster.html", &pages.Poster},
 		{"admin_students.html", &pages.Students},
 		{"admin_students_import.html", &pages.StudentsImport},
 		{"admin_student_pin.html", &pages.StudentPIN},
