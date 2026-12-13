@@ -1,5 +1,5 @@
 {
- "axe_version_file": "scripts/a11y/axe.min.js (axe-core 4.14.1)",
+ "axe_version_file": "tools/a11y/axe.min.js (axe-core 4.14.1)",
  "pages": [
   {
    "page": "login",
@@ -210,7 +210,7 @@
    "tab_walk_wrapped": true,
    "tab_outline_exceptions": [],
    "tab_no_outline": [],
-   "tab_stop_count": 14,
+   "tab_stop_count": 16,
    "tab_sequence_first6": [
     "a# 'Skip to content' outline=solid 3px rgb(15, 95, 151)",
     "a# 'Local Attendance' outline=solid 3px rgb(220, 174, 53)",
@@ -325,7 +325,7 @@
    "tab_walk_wrapped": true,
    "tab_outline_exceptions": [],
    "tab_no_outline": [],
-   "tab_stop_count": 22,
+   "tab_stop_count": 24,
    "tab_sequence_first6": [
     "a# 'Skip to content' outline=solid 3px rgb(15, 95, 151)",
     "a# 'Local Attendance' outline=solid 3px rgb(220, 174, 53)",
@@ -1064,14 +1064,14 @@
  },
  "perf_ms": {
   "public": {
-   "first-paint": 192,
-   "first-contentful-paint": 192,
-   "largest-contentful-paint": 192
+   "first-paint": 220,
+   "first-contentful-paint": 220,
+   "largest-contentful-paint": 220
   },
   "dashboard": {
-   "first-paint": 40,
-   "first-contentful-paint": 40,
-   "largest-contentful-paint": 40
+   "first-paint": 48,
+   "first-contentful-paint": 48,
+   "largest-contentful-paint": 48
   }
  }
 }

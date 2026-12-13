@@ -1,15 +1,15 @@
-"""PR-12 accessibility audit harness (dev-only, never runtime).
+"""Accessibility audit harness (dev-only, never runtime).
 
-Runs axe-core (vendored scripts/a11y/axe.min.js, axe-core 4.14.1) on every
+Runs axe-core (vendored tools/a11y/axe.min.js, axe-core 4.14.1) on every
 page/state, plus Playwright checks: keyboard traversal/focus visibility,
 touch-target bounding boxes at 360px, overflow at 320px (WCAG 1.4.10
 reflow), prefers-reduced-motion and forced-colors emulation screenshots,
 and FCP/LCP performance entries for public + dashboard.
 
 Usage:
-    python -m scripts.a11y_audit [--output docs/a11y-results.json]
-                                  [--shots-dir docs/screenshots/after]
-                                  [--port 18768] [--binary PATH]
+    python tools/a11y/audit.py [--output docs/a11y-results.json]
+                               [--shots-dir docs/screenshots/after]
+                               [--port 18768] [--binary PATH]
 Exits 1 when any critical/serious axe violation exists (after fixing) --
 pass --baseline to only record and exit 0.
 """
@@ -23,9 +23,9 @@ import tempfile
 import time
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT))
-AXE = ROOT / "scripts" / "a11y" / "axe.min.js"
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "tools" / "screenshots"))
+AXE = ROOT / "tools" / "a11y" / "axe.min.js"
 
 # (name, path, seed_kwargs, window, login)
 PAGES = [
@@ -33,7 +33,7 @@ PAGES = [
     ("public", "/", {}, "open", False),
     ("public-locked", "/", {}, "upcoming", False),
     ("error", "/no-such-page", {}, "open", False),
-    ("dashboard", "/admin", {"with_used_session": True}, "open", True),
+    ("dashboard", "/admin", {"used_session": True}, "open", True),
     ("events", "/admin/events", {}, "open", True),
     ("event-detail", "/admin/events/1", {}, "open", True),
     ("event-edit", "/admin/events/1/edit", {}, "open", True),
@@ -41,7 +41,7 @@ PAGES = [
     ("students", "/admin/students?per_page=1", {}, "open", True),
     ("students-empty", "/admin/students?q=zzzznomatch", {}, "open", True),
     ("student-edit", "/admin/students/1/edit", {}, "open", True),
-    ("sessions", "/admin/sessions", {"with_used_session": True}, "open", True),
+    ("sessions", "/admin/sessions", {"used_session": True}, "open", True),
     ("users", "/admin/users", {}, "open", True),
     ("audit", "/admin/audit?action=admin_login", {}, "open", True),
     ("account-password", "/admin/account/password", {}, "open", True),
@@ -110,7 +110,7 @@ def audit_page(browser, base, name, path, login, shots_dir):
     result = {"page": name, "path": path}
     try:
         if login:
-            from scripts.screenshot_after import admin_login
+            from run import admin_login
             admin_login(page, base)
         page.goto(f"{base}{path}")
         page.locator("main").first.wait_for()
@@ -258,8 +258,9 @@ def flow_pages(browser, base):
     """Result/checkout/error states, import report, PIN page, backups verify,
     dashboard poll focus (item 109: every page AND state)."""
     out = {}
-    from tests.seed_copy import STUDENTS, ADMIN_USERS
-    number, first, _m, last, _p, _y, section, pin = STUDENTS[0]
+    from run import STUDENT, EVENT_CODE
+    first, last = STUDENT["first"], STUDENT["last"]
+    section, pin = STUDENT["section"], STUDENT["pin"]
     # Login error re-render (generic credential error, role=alert summary)
     page = browser.new_page(viewport={"width": 1280, "height": 900})
     try:
@@ -279,12 +280,12 @@ def flow_pages(browser, base):
         page.get_by_label("Last name").fill(last)
         page.get_by_label("Section").select_option(section)
         page.get_by_label("Attendance PIN").fill("000000")
-        page.get_by_label("Event code").fill("741926")
+        page.get_by_label("Event code").fill(EVENT_CODE)
         page.get_by_role("button", name="Submit attendance").click()
         page.get_by_text("PIN or event code").wait_for()
         out["public-error"] = _axe_entry(page)
         page.get_by_label("Attendance PIN").fill(pin)
-        page.get_by_label("Event code").fill("741926")  # never echoed on errors
+        page.get_by_label("Event code").fill(EVENT_CODE)  # never echoed on errors
         page.get_by_role("button", name="Submit attendance").click()
         page.get_by_text("Attendance recorded").wait_for()
         out["result"] = _axe_entry(page)
@@ -299,7 +300,7 @@ def flow_pages(browser, base):
     # Import report + PIN (admin)
     page = browser.new_page(viewport={"width": 1280, "height": 900})
     try:
-        from scripts.screenshot_after import admin_login
+        from run import admin_login
         admin_login(page, base)
         csv = Path(tempfile.mkstemp(suffix=".csv")[1])
         csv.write_text("student_number,first_name,last_name,program,year_level,section,pin\n"
@@ -373,7 +374,7 @@ def perf_entries(browser, base):
                     window.__paint['largest-contentful-paint'] = Math.round(e.startTime); }).observe({type:'largest-contentful-paint', buffered:true});
                 """})
             if login:
-                from scripts.screenshot_after import admin_login
+                from run import admin_login
                 admin_login(page, base)
             page.goto(f"{base}{path}", wait_until="load")
             page.wait_for_timeout(500)
@@ -383,11 +384,14 @@ def perf_entries(browser, base):
     return perf
 
 
-def with_server(binary, port, window, seed_kwargs, fn):
-    from tests.seed_copy import build_seed_db
-    from scripts.screenshot_after import wait_for_health
+def with_server(binary, fixture, port, window, seed_kwargs, fn):
+    from run import wait_for_health
     with tempfile.TemporaryDirectory(prefix="a11y-seed-", ignore_cleanup_errors=True) as tmp:
-        db = build_seed_db(Path(tmp) / "seed.db", event_window=window, **seed_kwargs)
+        db = Path(tmp) / "seed.db"
+        cmd = [str(fixture), "-out", str(db), "-window", window or "open"]
+        if seed_kwargs.get("used_session"):
+            cmd.append("-used-session")
+        subprocess.run(cmd, cwd=str(ROOT), check=True)
         proc = subprocess.Popen([str(binary), "serve", "--host", "127.0.0.1",
                                  "--port", str(port), "--db", str(db)],
                                 cwd=str(ROOT), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -411,30 +415,31 @@ def main() -> int:
     ap.add_argument("--baseline", action="store_true", help="record only, exit 0")
     args = ap.parse_args()
     from playwright.sync_api import sync_playwright
-    from scripts.screenshot_after import build_binary
+    from run import build_binary, build_fixture
     shots_dir = Path(args.shots_dir)
     shots_dir.mkdir(parents=True, exist_ok=True)
     results = []
     with tempfile.TemporaryDirectory(prefix="a11y-bin-") as tmp:
         binary = Path(args.binary) if args.binary else build_binary(Path(tmp))
+        fixture = build_fixture(Path(tmp))
         with sync_playwright() as pw:
-            from scripts.screenshot_after import launch_chromium
+            from run import launch_chromium
             browser = launch_chromium(pw)
             try:
                 for name, path, seed, window, login in PAGES:
-                    r = with_server(binary, args.port, window, seed,
+                    r = with_server(binary, fixture, args.port, window, seed,
                                     lambda base, n=name, p=path, l=login:
                                     audit_page(browser, base, n, p, l, shots_dir))
                     results.append(r)
                     print(name, r["axe"], "sub44:", len(r["touch_sub44"]),
                           "320:", r["overflow_320"], "unlabelled:", r["unlabelled"])
-                flows = with_server(binary, args.port, "open", {},
+                flows = with_server(binary, fixture, args.port, "open", {},
                                     lambda base: flow_pages(browser, base))
-                perf = with_server(binary, args.port, "open", {"with_used_session": True},
+                perf = with_server(binary, fixture, args.port, "open", {"used_session": True},
                                    lambda base: perf_entries(browser, base))
             finally:
                 browser.close()
-    payload = {"axe_version_file": "scripts/a11y/axe.min.js (axe-core 4.14.1)",
+    payload = {"axe_version_file": "tools/a11y/axe.min.js (axe-core 4.14.1)",
                "pages": results, "flows": flows, "perf_ms": perf}
     Path(args.output).write_text(json.dumps(payload, indent=1), encoding="utf-8")
     print(f"wrote {args.output}")

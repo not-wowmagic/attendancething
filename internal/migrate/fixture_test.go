@@ -5,22 +5,21 @@ import (
 	"database/sql"
 	"encoding/hex"
 	"fmt"
-	"os"
 	"path/filepath"
 	"sort"
 	"strings"
 	"testing"
 
 	"attendancething/internal/db"
+	"attendancething/internal/fixture"
 	"attendancething/internal/migrate"
 )
 
-// Fixture mechanism (PR-03 §9 decision, reused by PR-14): runtime generation.
-// scripts/make_fixture_db.py builds a synthetic Python-shaped DB via
-// tests.seed_copy.build_seed_db; CI generates it and exports its path as
-// ATTENDANCE_FIXTURE_DB. Locally, generate it the same way. When the env var
-// is absent these tests skip with a clear message. The fixture file is NEVER
-// mutated: tests copy it into t.TempDir() first.
+// The Python-shaped fixture is generated in Go from a verbatim capture of a
+// Python-created database's sqlite_master (internal/fixture/python_schema.sql,
+// no schema_version table). PR-16 replaced the PR-03 Python generator
+// (scripts/make_fixture_db.py + ATTENDANCE_FIXTURE_DB) and its skip path, so
+// these tests always run: a fresh Python-shaped DB per test, never mutated.
 
 var baselineTables = []string{
 	"students", "admin_users", "events", "event_participants", "event_codes",
@@ -28,27 +27,10 @@ var baselineTables = []string{
 	"audit_logs", "backups",
 }
 
-func fixturePath(t *testing.T) string {
+func pythonFixture(t *testing.T) (*sql.DB, string) {
 	t.Helper()
-	p := os.Getenv("ATTENDANCE_FIXTURE_DB")
-	if p == "" {
-		t.Skip("ATTENDANCE_FIXTURE_DB not set: generate with `python scripts/make_fixture_db.py <path>` (CI does this)")
-	}
-	if _, err := os.Stat(p); err != nil {
-		t.Skipf("ATTENDANCE_FIXTURE_DB %q not readable: %v", p, err)
-	}
-	return p
-}
-
-func copyFixture(t *testing.T) (*sql.DB, string) {
-	t.Helper()
-	src := fixturePath(t)
-	data, err := os.ReadFile(src)
-	if err != nil {
-		t.Fatal(err)
-	}
-	path := filepath.Join(t.TempDir(), "fixture-copy.db")
-	if err := os.WriteFile(path, data, 0o600); err != nil {
+	path := filepath.Join(t.TempDir(), "python-shape.db")
+	if err := fixture.Build(path, fixture.Options{}); err != nil {
 		t.Fatal(err)
 	}
 	sqldb, err := db.Open(path)
@@ -96,7 +78,7 @@ func tableChecksum(t *testing.T, sqldb *sql.DB, table string) (string, int) {
 }
 
 func TestPythonFixtureInPlaceCompat(t *testing.T) {
-	sqldb, _ := copyFixture(t)
+	sqldb, _ := pythonFixture(t)
 	before := map[string]string{}
 	counts := map[string]int{}
 	for _, tbl := range baselineTables {
@@ -105,6 +87,9 @@ func TestPythonFixtureInPlaceCompat(t *testing.T) {
 	}
 	if counts["students"] == 0 || counts["admin_users"] == 0 {
 		t.Fatalf("fixture unexpectedly empty: %v", counts)
+	}
+	if _, found, err := migrate.Version(testCtx, sqldb); err != nil || found {
+		t.Fatalf("fixture should be a version-less Python shape: found=%v err=%v", found, err)
 	}
 	if err := migrate.Apply(testCtx, sqldb); err != nil {
 		t.Fatal(err)
@@ -163,7 +148,7 @@ func normalizeSQL(s string) string {
 }
 
 func TestSchemaEquivalence(t *testing.T) {
-	pyDB, _ := copyFixture(t)
+	pyDB, _ := pythonFixture(t)
 	pySchema := readSchema(t, pyDB)
 	pyNorm := map[string]string{}
 	for _, r := range pySchema {

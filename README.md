@@ -122,10 +122,9 @@ The backups directory is a sibling of the database's directory
 The Go binary reads the Python application's SQLite schema as-is. Stop the Python server,
 keep a copy of `data/attendance.db`, and start the Go binary against the same data directory
 (or run `attendancething migrate --db data/attendance.db` first). Existing rows are
-preserved and `schema_version` becomes `2`; `GET /health` reports readiness. The Python app
-under `app/` and `scripts/` is no longer the supported runtime and is removed in the next
-release; the tag `v0.1.0-python-final` keeps the rollback. The full checklist, verified
-commands, and rollback steps are in
+preserved and `schema_version` becomes `2`; `GET /health` reports readiness. The Python
+application was removed in this release (v0.2.0); the tag `v0.1.0-python-final` keeps the
+rollback. The full checklist, verified commands, and rollback steps are in
 [MIGRATION_PYTHON_TO_GO.md](docs/MIGRATION_PYTHON_TO_GO.md).
 
 ## Operations
@@ -165,12 +164,16 @@ commands, and rollback steps are in
 CI runs the same gate locally:
 
 ```powershell
-.\scripts\check.ps1   # Windows: gofmt, vet, go test -cover, govulncheck, both OS builds
+.\tools\check.ps1   # Windows: gofmt, vet, go test -cover, govulncheck, both OS builds
 ```
 
 ```bash
-./scripts/check.sh    # Linux/macOS equivalent
+./tools/check.sh    # Linux/macOS equivalent
 ```
+
+Dev-only harnesses (screenshots, accessibility, the Go fixture writer) live in `tools/`; see
+[tools/README.md](tools/README.md). They need Go and Playwright for Python, never a Python
+runtime for the app itself.
 
 ## Security and limits
 

@@ -1,8 +1,8 @@
-"""Screenshot harness: capture the Go UI 'after' set at 360/768/1280.
+"""Screenshot harness: capture the Go UI 'after' set at 320/360/768/1280.
 
-Sibling of scripts/screenshot_before.py (smallest extension of the PR-01
-harness: same viewport/health-wait pattern, fresh seed DB per viewport).
-Captures, per viewport, against the built Go binary:
+Captures, per viewport, against the built Go binary and a deterministic
+fixture database produced by ``tools/screenshots/fixture`` (Go, never the
+Python tree):
 
 - ``login``            GET /admin/login (PR-04), plus a seeded-admin
                        round-trip check landing on /admin with both cookies.
@@ -54,8 +54,9 @@ Playwright is a dev-only harness dependency, not in requirements.txt:
     pip install playwright && python -m playwright install chromium
 
 Usage:
-    python -m scripts.screenshot_after [--output-dir docs/screenshots/after]
-                                       [--port 18767] [--binary PATH]
+    python tools/screenshots/run.py [--output-dir docs/screenshots/after]
+                                    [--port 18767] [--binary PATH]
+                                    [--only dashboard,event-detail]
 """
 from __future__ import annotations
 
@@ -69,8 +70,16 @@ import time
 import urllib.request
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
+
+# Deterministic fixture constants (tools/screenshots/fixture/main.go). The
+# PINs are synthetic test values; the admin pair and event code are the
+# documented demo credentials, seed-only either way.
+ADMIN = {"username": "admin", "password": "ChangeMeNow!2026"}
+STUDENT = {"number": "2026000001", "first": "Gabriel", "last": "Wong",
+           "section": "1-1", "pin": "582193"}
+EVENT_CODE = "741926"
 
 # PR-12 item 108: 320px is the WCAG 1.4.10 reflow width (200% zoom on a
 # 640px viewport / 400% on 1280px). The overflow assertion in screenshot()
@@ -109,27 +118,38 @@ def wait_for_health(port: int, proc: subprocess.Popen, timeout: float = 60.0) ->
     raise RuntimeError("server did not become healthy in time")
 
 
-def build_binary(tmp: Path) -> Path:
+def go_tool() -> str:
     go = shutil.which("go") or os.environ.get("GO_BINARY") or r"C:\Program Files\Go\bin\go.exe"
     if not Path(go).exists() and shutil.which(go) is None:
         raise RuntimeError(f"go toolchain not found (looked for {go!r}); pass --binary")
+    return go
+
+
+def build_binary(tmp: Path) -> Path:
     exe = tmp / ("attendancething.exe" if os.name == "nt" else "attendancething")
     env = {**os.environ, "CGO_ENABLED": "0"}
-    subprocess.run([go, "build", "-trimpath", "-o", str(exe), "."], cwd=str(ROOT),
+    subprocess.run([go_tool(), "build", "-trimpath", "-o", str(exe), "."], cwd=str(ROOT),
                    env=env, check=True)
+    return exe
+
+
+def build_fixture(tmp: Path) -> Path:
+    """Build the Go fixture writer (tools/screenshots/fixture)."""
+    exe = tmp / ("fixture.exe" if os.name == "nt" else "fixture")
+    env = {**os.environ, "CGO_ENABLED": "0"}
+    subprocess.run([go_tool(), "build", "-trimpath", "-o", str(exe),
+                    "./tools/screenshots/fixture"], cwd=str(ROOT), env=env, check=True)
     return exe
 
 
 def admin_login(page, base_url: str, login_shot: Path | None = None) -> None:
     """Sign in with the seeded demo admin and prove both cookies landed."""
-    from tests.seed_copy import ADMIN_USERS
-
     page.goto(f"{base_url}/admin/login")
     page.get_by_text("Admin sign in").first.wait_for()
     if login_shot is not None:
         screenshot(page, login_shot)
     page.get_by_label("Username").fill("admin")
-    page.get_by_label("Password").fill(ADMIN_USERS["admin"][2])
+    page.get_by_label("Password").fill(ADMIN["password"])
     page.get_by_role("button", name="Sign in").click()
     page.wait_for_url("**/admin")
     names = {c["name"] for c in page.context.cookies()}
@@ -186,17 +206,14 @@ def capture_admin_page(path: str, name: str, base_url: str, out_dir: Path,
 
 
 def capture_public(base_url: str, out_dir: Path, width: int, browser) -> list[Path]:
-    from tests.seed_copy import STUDENTS
-
-    number, first, _middle, last, _program, _year, section, pin = STUDENTS[0]
     page = browser.new_page(viewport=VIEWPORTS[width])
     try:
         page.goto(f"{base_url}/")
-        page.get_by_label("First name").fill(first)
-        page.get_by_label("Last name").fill(last)
-        page.get_by_label("Section").select_option(section)
-        page.get_by_label("Attendance PIN").fill(pin)
-        page.get_by_label("Event code").fill("741926")  # seed_copy synthetic code
+        page.get_by_label("First name").fill(STUDENT["first"])
+        page.get_by_label("Last name").fill(STUDENT["last"])
+        page.get_by_label("Section").select_option(STUDENT["section"])
+        page.get_by_label("Attendance PIN").fill(STUDENT["pin"])
+        page.get_by_label("Event code").fill(EVENT_CODE)
         shots = []
         shot = out_dir / f"public-{width}.png"
         screenshot(page, shot)
@@ -206,7 +223,7 @@ def capture_public(base_url: str, out_dir: Path, width: int, browser) -> list[Pa
         shot = out_dir / f"result-{width}.png"
         screenshot(page, shot)
         shots.append(shot)
-        print(f"check-in round-trip ok at {width}px ({number})")
+        print(f"check-in round-trip ok at {width}px ({STUDENT['number']})")
         page.goto(f"{base_url}/")
         page.get_by_text("Attendance recorded").wait_for()
         print(f"revisit shows prior result at {width}px")
@@ -229,8 +246,8 @@ def capture_locked(base_url: str, out_dir: Path, width: int, browser) -> Path:
 
 
 def capture_used(base_url: str, out_dir: Path, width: int, browser) -> Path:
-    """The used-device result page, via the seed's synthetic session cookies
-    (build_seed_db(with_used_session=True): token "seed-session-token",
+    """The used-device result page, via the fixture's synthetic session cookies
+    (tools/screenshots/fixture -used-session: token "seed-session-token",
     csrf "seed-csrf-token", attendance already recorded for Ana)."""
     page = browser.new_page(viewport=VIEWPORTS[width])
     try:
@@ -479,18 +496,15 @@ def capture_student_pin_print(base_url: str, out_dir: Path, browser) -> Path:
 
 def capture_checkout_done(base_url: str, out_dir: Path, width: int, browser) -> Path:
     """Check in (seed code/PIN), then click Check out: the done result page."""
-    from tests.seed_copy import STUDENTS
-
-    _number, first, _middle, last, _program, _year, section, pin = STUDENTS[0]
     page = browser.new_page(viewport=VIEWPORTS[width])
     shot = out_dir / f"checkout-done-{width}.png"
     try:
         page.goto(f"{base_url}/")
-        page.get_by_label("First name").fill(first)
-        page.get_by_label("Last name").fill(last)
-        page.get_by_label("Section").select_option(section)
-        page.get_by_label("Attendance PIN").fill(pin)
-        page.get_by_label("Event code").fill("741926")  # seed_copy synthetic code
+        page.get_by_label("First name").fill(STUDENT["first"])
+        page.get_by_label("Last name").fill(STUDENT["last"])
+        page.get_by_label("Section").select_option(STUDENT["section"])
+        page.get_by_label("Attendance PIN").fill(STUDENT["pin"])
+        page.get_by_label("Event code").fill(EVENT_CODE)
         page.get_by_role("button", name="Submit attendance").click()
         page.get_by_text("Attendance recorded").wait_for()
         page.get_by_role("button", name="Check out").click()
@@ -619,7 +633,7 @@ def capture_prune_preview(base_url: str, out_dir: Path, width: int, browser) -> 
 
 
 STATES = [
-    ("open", capture_dashboard, {"with_used_session": True}),
+    ("open", capture_dashboard, {"used_session": True}),
     (None, capture_dashboard_zero, {}),
     ("open", capture_events, {}),
     ("open", capture_event_detail, {}),
@@ -632,7 +646,7 @@ STATES = [
     ("open", capture_student_pin, {}),
     ("open", capture_student_edit, {}),
     ("open", capture_manual_form, {}),
-    ("open", capture_sessions, {"with_used_session": True}),
+    ("open", capture_sessions, {"used_session": True}),
     ("open", capture_users, {}),
     ("open", capture_audit, {}),
     ("open", capture_account_password, {}),
@@ -641,28 +655,30 @@ STATES = [
     ("open", capture_bulk_assign, {}),
     ("open", capture_bulk_preview, {}),
     ("open", capture_bulk_applied, {}),
-    ("open", capture_event_participants, {"with_used_session": True}),
+    ("open", capture_event_participants, {"used_session": True}),
     ("open", capture_backups, {}),
     ("open", capture_backups_verify, {}),
     ("open", capture_prune_preview, {}),
     ("open", capture_public, {}),
     ("upcoming", capture_locked, {}),
-    ("open", capture_used, {"with_used_session": True}),
+    ("open", capture_used, {"used_session": True}),
 ]
 
 
-def with_fresh_server(window, port: int, binary: Path, capture, seed_kwargs=None):
-    """Run `capture(base_url)` against a fresh seed DB + server for `window`.
+def with_fresh_server(window, port: int, binary: Path, capture,
+                      fixture: Path, used_session: bool = False):
+    """Run `capture(base_url)` against a fresh fixture DB + server.
 
     Returns the capture's list of written paths. A fresh DB per state is
-    required: a public check-in consumes the device session (§9-4 in the
-    ledger).
+    required: a public check-in consumes the device session (ledger 9-4).
     """
-    from tests.seed_copy import build_seed_db
-
     with tempfile.TemporaryDirectory(prefix="screenshot-go-seed-",
                                      ignore_cleanup_errors=True) as tmp:
-        db_path = build_seed_db(Path(tmp) / "seed.db", event_window=window, **(seed_kwargs or {}))
+        db_path = Path(tmp) / "seed.db"
+        cmd = [str(fixture), "-out", str(db_path), "-window", window or "open"]
+        if used_session:
+            cmd.append("-used-session")
+        subprocess.run(cmd, cwd=str(ROOT), check=True)
         proc = subprocess.Popen(
             [str(binary), "serve", "--host", "127.0.0.1", "--port", str(port),
              "--db", str(db_path)],
@@ -680,32 +696,36 @@ def with_fresh_server(window, port: int, binary: Path, capture, seed_kwargs=None
 
 
 def run_one_width(width: int, port: int, out_dir: Path, browser, binary: Path,
-                  only: set[str] | None = None) -> list[Path]:
+                  fixture: Path, only: set[str] | None = None) -> list[Path]:
     written: list[Path] = []
     # Login first on a plain open-window DB (no submission side effects).
     written.extend(with_fresh_server(
-        "open", port, binary, lambda base: capture_login(base, out_dir, width, browser)))
+        "open", port, binary, lambda base: capture_login(base, out_dir, width, browser),
+        fixture))
     for window, capture, seed_kwargs in STATES:
         if only is not None and capture.__name__.removeprefix("capture_").replace("_", "-") not in only:
             continue
         written.extend(with_fresh_server(
             window, port, binary,
-            lambda base, c=capture: c(base, out_dir, width, browser), seed_kwargs))
+            lambda base, c=capture: c(base, out_dir, width, browser), fixture,
+            seed_kwargs.get("used_session", False)))
     return written
 
 
-def run_poster_print(port: int, out_dir: Path, browser, binary: Path) -> list[Path]:
+def run_poster_print(port: int, out_dir: Path, browser, binary: Path,
+                     fixture: Path) -> list[Path]:
     """The single print-emulated capture (not per-width)."""
     return with_fresh_server(
         "open", port, binary,
-        lambda base: capture_poster_print(base, out_dir, browser))
+        lambda base: capture_poster_print(base, out_dir, browser), fixture)
 
 
-def run_pin_print(port: int, out_dir: Path, browser, binary: Path) -> list[Path]:
+def run_pin_print(port: int, out_dir: Path, browser, binary: Path,
+                  fixture: Path) -> list[Path]:
     """The single PIN print-suppression capture (not per-width)."""
     return with_fresh_server(
         "open", port, binary,
-        lambda base: capture_student_pin_print(base, out_dir, browser))
+        lambda base: capture_student_pin_print(base, out_dir, browser), fixture)
 
 
 def main() -> int:
@@ -722,7 +742,7 @@ def main() -> int:
     try:
         import playwright  # noqa: F401
     except ImportError:
-        print("playwright is not installed; run: pip install playwright "
+        print("playwright is not installed; run: python -m pip install playwright "
               "&& python -m playwright install chromium", file=sys.stderr)
         return 2
 
@@ -732,19 +752,22 @@ def main() -> int:
     with tempfile.TemporaryDirectory(prefix="screenshot-go-bin-",
                                      ignore_cleanup_errors=True) as tmp:
         binary = Path(args.binary) if args.binary else build_binary(Path(tmp))
+        fixture = build_fixture(Path(tmp))
         print(f"using Go binary: {binary}")
+        print(f"using Go fixture writer: {fixture}")
         with sync_playwright() as pw:
             browser = launch_chromium(pw)
             only = {n.strip() for n in args.only.split(",") if n.strip()} or None
             try:
                 for width in VIEWPORTS:
                     written.extend(run_one_width(width, args.port,
-                                                 Path(args.output_dir), browser, binary, only))
+                                                 Path(args.output_dir), browser, binary,
+                                                 fixture, only))
                 if only is None:
                     written.extend(run_poster_print(args.port, Path(args.output_dir),
-                                                    browser, binary))
+                                                    browser, binary, fixture))
                     written.extend(run_pin_print(args.port, Path(args.output_dir),
-                                                 browser, binary))
+                                                 browser, binary, fixture))
             finally:
                 browser.close()
     for path in written:

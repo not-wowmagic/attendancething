@@ -24,16 +24,8 @@ jobs:
         with:
           go-version-file: go.mod
           cache: true
-      - uses: actions/setup-python@v7
-        with:
-          python-version: "3.11"
-      - name: Generate Python fixture DB for migration tests
-        run: |
-          pip install -r requirements.txt
-          python scripts/make_fixture_db.py "$RUNNER_TEMP/fixture.db"
-          echo "ATTENDANCE_FIXTURE_DB=$RUNNER_TEMP/fixture.db" >> "$GITHUB_ENV"
-      - name: Gate (scripts/check.sh)
-        run: ./scripts/check.sh
+      - name: Gate (tools/check.sh)
+        run: ./tools/check.sh
       - name: Tests with race detector
         run: go test -race -coverprofile=coverage.out ./...
       - name: Coverage report
@@ -57,6 +49,13 @@ jobs:
             ls -l dist-ci
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload Linux artifact (merge to main)
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: actions/upload-artifact@v4
+        with:
+          name: attendancething-linux-amd64
+          path: dist-ci/attendancething
+          retention-days: 14
 
   go-windows:
     name: Go (Windows)
@@ -68,20 +67,9 @@ jobs:
         with:
           go-version-file: go.mod
           cache: true
-      - uses: actions/setup-python@v7
-        with:
-          python-version: "3.11"
-      - name: Generate Python fixture DB for migration tests
+      - name: Gate (tools/check.ps1)
         shell: pwsh
-        run: |
-          pip install -r requirements.txt
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          python scripts/make_fixture_db.py "$env:RUNNER_TEMP\fixture.db"
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          "ATTENDANCE_FIXTURE_DB=$env:RUNNER_TEMP\fixture.db" >> $env:GITHUB_ENV
-      - name: Gate (scripts/check.ps1)
-        shell: pwsh
-        run: ./scripts/check.ps1
+        run: ./tools/check.ps1
       - name: Coverage report
         shell: pwsh
         run: |
@@ -99,3 +87,10 @@ jobs:
           $env:GOOS = "linux"; go build -trimpath -o dist-ci/attendancething .
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Get-ChildItem dist-ci | Select-Object Name, Length
+      - name: Upload Windows artifact (merge to main)
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: actions/upload-artifact@v4
+        with:
+          name: attendancething-windows-amd64
+          path: dist-ci/attendancething.exe
+          retention-days: 14

@@ -1764,6 +1764,7 @@ PR-16 commits (branch `phase-16-release`; running total from `git log`):
 1. `04174d4 feat: [P16] link the CSV/PDF exports from the dashboard and event detail (D45)`
 2. `3e75929 feat: [P16] confirm and pin the process-environment-only configuration contract (D46)`
 3. `test: [P16] prove the Python characterization matrices in Go and guard the role matrix (item 135)`
+4. `chore: [P16] delete the Python tree and relocate the dev harnesses to Go-native tools`
 
 **D45 - report export links (decided: add the minimal links).** PR-15's docs
 verification proved both export routes work (`report.csv` 200 text/csv,
@@ -1845,6 +1846,61 @@ filters. At 360 the Python dashboard clips the nav horizontally (visible cut
 `scrollWidth == innerWidth` on every capture. No page lost a Python control;
 the differences are the redesign, the spec-mandated new features, or a
 `D`-numbered behaviour.
+
+**Python deletion + Go-native dev tooling (item 136).** `app/`, `tests/`,
+`scripts/`, `requirements.txt`, `pyproject.toml` and the Python CI job
+(`.github/workflows/ci.yml`) are gone; the Python history stays at tag
+`v0.1.0-python-final` (`416d69c`) and in this ledger. The last run of that
+suite on this tree was green (`153 passed, 2746 warnings in 45.05s`), and its
+contract is mapped in [docs/parity-matrix.md](parity-matrix.md). The two things
+that lived under `scripts/` and had to survive were relocated *before* the
+deletion:
+
+- **Dev tooling** now lives in `tools/` (documented in [tools/README.md](../tools/README.md)):
+  `tools/check.ps1` / `tools/check.sh` (the same gate, same steps, now invoked
+  from there by README, CI and every later run), `tools/screenshots/run.py`
+  (screenshot harness), `tools/a11y/{audit.py,axe.min.js}` (axe-core 4.14.1)
+  and `tools/screenshots/fixture` (fixture writer). The harnesses are still
+  Python + Playwright, but only as dev tools: they no longer import the Python
+  app or its test package, and the runtime binary is untouched. They build the
+  Go binary + Go fixture themselves and write PNGs / JSON.
+- **The Python-shaped fixture is now generated in Go.** `internal/fixture`
+  embeds `python_schema.sql` - 42 schema objects captured verbatim from a
+  Python-created database's `sqlite_master` before `app/` was deleted - plus
+  the argon2id PHC strings Python itself produced for the demo PINs/admin
+  passwords, and seeds the demo rows (4 admins, 3 students, one open event with
+  code `741926`, participants, one audit row, one backups row, optional used
+  session + attendance). It deliberately has no `schema_version` table, so the
+  tests exercise the stamp-v1-then-migrate path. The migrate fixture tests and
+  the storage tests therefore lost their `ATTENDANCE_FIXTURE_DB` skip and now
+  always run: `TestPythonFixtureInPlaceCompat` (checksums unchanged across
+  `Apply`), `TestSchemaEquivalence` (45 schema objects compared after
+  normalization), `TestPythonStoredPINAndCodeVerifyAfterMigration`,
+  `TestDisabledPythonCodeNoLongerVerifies`, plus 4 new `internal/fixture`
+  tests (shape, four windows + no-event, used-session state, embedded Python
+  PHCs verify).
+
+CI/CD: `go.yml` drops `setup-python` and the fixture-generation steps, runs
+`tools/check.*`, and uploads both binaries as artifacts on a merge to `main`
+(14-day retention). New `release.yml` is **tag-triggered only** (`v*.*.*`,
+`contents: write`, no environment/deploy): builds `windows/amd64` and
+`linux/amd64` with `-trimpath -ldflags "-s -w -X main.version=<tag> ..."`,
+writes `SHA256SUMS.txt`, extracts the final scorecard from this ledger into the
+release notes and publishes with the runner's `gh` + `GITHUB_TOKEN` (re-runs
+upload with `--clobber`). Both workflow files pass `actionlint` (v1.7.12 via
+`go run`) and parse as YAML.
+
+Repository hygiene: `.github/dependabot.yml` drops the `pip` ecosystem,
+`.gitignore` drops `.venv`/`__pycache__`/`.pytest_cache`, the CLI's user-facing
+help no longer cites removed Python script paths, and the screenshot set was
+regenerated from the Go-only harness (126 PNGs, every `scrollWidth ==
+innerWidth` assertion green) so no committed capture depends on the deleted
+fixture. The accessibility harness was re-run green on the relocated tree (19
+pages, 0 axe violations, 0 sub-44 targets, no 320px overflow) and rewrote
+`docs/a11y-results.json` with the new vendor path. Python script paths still
+appear inside Go comments as parity provenance (the tag preserves the files);
+they are citations, not live paths, and the ledger records that convention
+here.
 
 PR-03 commits (branch `phase-03-db-migrations`):
 
@@ -2619,6 +2675,12 @@ body for the exact final run). Existing tests were not modified or weakened;
 | 2026-12-13 | PR-16 screenshot diff review (item 135) | 1280px pairs for the 9 Python pages (login/public/result/dashboard/events/students/sessions/users/audit) plus 360px reflow, inspected one page at a time; findings in the PR-16 section. Python's 360 dashboard clips the nav; the Go capture wraps and the harness asserts `scrollWidth == innerWidth` at 320/360/768/1280. |
 | 2026-12-13 | PR-16 local gate + Python suite (D45/D46/parity commits) | `scripts/check.ps1` ALL PASS on every commit (plain win 24,157,696 B / linux 23,999,897 B, unchanged by the two template links and one test file); `.venv\Scripts\python.exe -m pytest -q` -> `153 passed, 2746 warnings in 45.43s`. |
 
+| 2026-12-13 | PR-16 last Python run + deletion (item 136) | `.venv\Scripts\python.exe -m pytest -q` -> `153 passed, 2746 warnings in 45.05s` on the tree before `git rm`; then `app/`, `tests/`, `scripts/`, `requirements.txt`, `pyproject.toml`, `.github/workflows/ci.yml` deleted (`git ls-files app tests scripts requirements.txt pyproject.toml` -> empty). `go.mod`/`go.sum` untouched; `git status` shows no DB/PIN/env files. |
+| 2026-12-13 | Go-native Python fixture (item 136) | Captured `sqlite_master` (42 objects) from a Python-created DB and Python's argon2id PHCs for the demo PINs/admins (one-off `tmp/pyfix/capture.py`, run before deletion) into `internal/fixture`. `go test ./internal/fixture ./internal/migrate ./internal/http -run 'TestBuild|TestPython|TestSchemaEquivalence'` PASS; the four migrate/storage tests that used to skip now run (45 schema objects compared). |
+| 2026-12-13 | Harness relocation proof (item 136) | `python tools/screenshots/run.py` -> 126 PNGs written to `docs/screenshots/after/`, every line `scrollWidth == innerWidth` (320/360/768/1280); public check-in, checkout, import report, PIN and backup flows all printed their round-trip confirmations. `python tools/a11y/audit.py --baseline` -> 19 pages, 0 axe violations of any impact, 0 sub-44 targets, no 320 overflow, `docs/a11y-results.json` rewritten with `axe_version_file: tools/a11y/axe.min.js`. |
+| 2026-12-13 | Workflow validation (items 136/138) | `go run github.com/rhysd/actionlint/cmd/actionlint@latest .github/workflows/go.yml .github/workflows/release.yml` -> no findings (exit 0); both files also parsed with `yaml.safe_load`. `release.yml` triggers only on `v*.*.*` (verified by reading its `on:` block; no branch/workflow_dispatch trigger, no deploy step). |
+
+
 ## §9 defaults invoked
 
 | # | Decision | Why / evidence |
@@ -2768,6 +2830,9 @@ body for the exact final run). Existing tests were not modified or weakened;
 | 149 | D45: export links are two `button secondary small` anchors on the dashboard and event detail, not a new export screen or per-row list buttons | Item 135/tasking asks for "minimal export links ... using the redesigned tokens". The dashboard serves every role that can export (viewer+) and follows the selected event; the detail page carries the same pair beside `Back to events`. Adding Python's per-row buttons to the list would duplicate the detail surface and require a count/date column the list view does not render; a dedicated export panel would be new surface for two existing routes. The routes, filenames and audit rows stay exactly as shipped. |
 | 150 | D46: `.env` stays unparsed, documented and tested rather than supported by a loader | A single deployed binary takes configuration from its launcher's environment; supporting `.env` would add a dependency and a second, cwd-relative configuration source that behaves differently under a service manager. The contract is now stated in README, `.env.example` and DEPLOYMENT (with the Python difference on the upgrade path) and pinned by `TestDotEnvFileIsNotRead` (a planted `.env` leaves the defaults intact), so the "my .env is ignored" failure is documented before it is experienced. |
 | 151 | Item 135 parity gate: map each Python contract onto an existing Go test (`docs/parity-matrix.md`) instead of porting 153 tests a second time; add a route coverage guard where no test existed | The tasking prefers proof over duplication. Reading each Go test body showed an owner for every characterization matrix, so a parallel Go copy would duplicate assertions and double their maintenance; the two real holes were fixed instead - the role matrix had no completeness guard (new `TestRouteMinimumsCoverEveryAdminRoute`, negative-verified) and the fixture tests skipped without the Python generator (replaced with a Go-native fixture in the deletion commit). The HTML goldens alone have no twin, because the redesigned markup replaced the pages they pinned; the screenshot sets plus overflow assertions are the replacement evidence. |
+| 152 | Python-shaped fixture becomes an embedded capture (`internal/fixture/python_schema.sql`) + Python-generated PHCs, built in Go, instead of a committed binary DB or a Python generator | A committed DB would be non-reviewable and version-frozen; regenerating with Python after deletion is impossible. The captured DDL keeps the schema-equivalence test independent of `migrations/0001_baseline.sql`, and storing Python's own PHC strings keeps the storage test a cross-runtime proof. The fixture has no `schema_version`, so it exercises the real upgrade path, and no DB file is committed (the capture is text). |
+| 153 | Dev harnesses stay Python + Playwright under `tools/`, while the shipped runtime stays Python-free | The harnesses exist to drive a browser; Playwright is the sanctioned tool from PR-01/PR-12 and rewriting them in Go (chromedp) would be new surface and a new dependency for zero runtime value. They are documented in `tools/README.md`, are never imported by the binary, and the shipped-docs grep gate excludes them by scope (they are not operator instructions). |
+| 154 | Release workflow publishes with the runner's `gh` CLI + `GITHUB_TOKEN`, not a third-party release action; CI uploads artifacts on merge only | One fewer action to audit/pin (and dependabot already tracks actions); `gh release upload --clobber` makes a re-run idempotent. Artifacts on merge are 14-day CI build outputs, not releases: the only publish path is a `v*.*.*` tag, created by hand from green main. |
 
 ## Known divergences found (Python actual vs spec inventory)
 

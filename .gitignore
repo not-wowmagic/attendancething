@@ -1,6 +1,8 @@
+# dev-only Python tooling (browser harnesses); the app itself has no Python runtime
 .venv/
 __pycache__/
 .pytest_cache/
+
 .env
 data/*.db*
 demo_pins.csv

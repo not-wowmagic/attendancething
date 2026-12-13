@@ -1,0 +1,85 @@
+name: Release
+
+# Tag-triggered only: this workflow never runs on a branch push and never
+# deploys anywhere. The tag is created by hand from green main after the
+# release PR merges (see docs/rewrite-ledger.md).
+on:
+  push:
+    tags:
+      - "v*.*.*"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Build release binaries
+        run: |
+          set -eu
+          mkdir -p dist
+          version="${GITHUB_REF_NAME}"
+          commit="${GITHUB_SHA}"
+          built="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          ldflags="-s -w -X main.version=${version} -X main.commit=${commit} -X main.date=${built}"
+          CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -ldflags "${ldflags}" \
+            -o dist/attendancething.exe .
+          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags "${ldflags}" \
+            -o dist/attendancething .
+          ls -l dist
+
+      - name: Checksums and build stamps
+        run: |
+          set -eu
+          cd dist
+          sha256sum attendancething attendancething.exe > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+          ./attendancething version
+
+      - name: Release notes from the ledger
+        run: |
+          set -eu
+          {
+            echo "Single-binary release ${GITHUB_REF_NAME} (Windows and Linux, amd64)."
+            echo
+            echo "Verify a download with \`sha256sum -c SHA256SUMS.txt\` (or \`Get-FileHash\`)."
+            echo
+            awk '/^## Final scorecard/ {on=1} on && /^## / && !/^## Final scorecard/ {exit} on {print}' \
+              docs/rewrite-ledger.md > ledger-excerpt.md || true
+            if [ -s ledger-excerpt.md ]; then
+              cat ledger-excerpt.md
+            else
+              echo "See docs/rewrite-ledger.md in the repository for the phase ledger."
+            fi
+          } > release-notes.md
+          cat release-notes.md
+
+      - name: Publish the GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          if gh release view "${GITHUB_REF_NAME}" >/dev/null 2>&1; then
+            gh release upload "${GITHUB_REF_NAME}" \
+              dist/attendancething dist/attendancething.exe dist/SHA256SUMS.txt --clobber
+            gh release edit "${GITHUB_REF_NAME}" --notes-file release-notes.md
+          else
+            gh release create "${GITHUB_REF_NAME}" \
+              dist/attendancething dist/attendancething.exe dist/SHA256SUMS.txt \
+              --title "attendancething ${GITHUB_REF_NAME}" \
+              --notes-file release-notes.md
+          fi
