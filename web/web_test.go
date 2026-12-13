@@ -380,3 +380,56 @@ func TestTemplatesRenderBase(t *testing.T) {
 		}
 	}
 }
+
+// PR-12 items 105/109: every table header carries scope="col", and form
+// error summaries are associated with their fields (aria-invalid +
+// aria-describedby="form-error") with a link into the form.
+func TestA11yScopeAndErrorAssociation(t *testing.T) {
+	pages, err := AdminTemplates()
+	if err != nil {
+		t.Fatalf("AdminTemplates: %v", err)
+	}
+	user := map[string]any{"Role": "event_admin", "FullName": "Test Event Admin"}
+	var buf bytes.Buffer
+	if err := pages.Dashboard.ExecuteTemplate(&buf, "base", map[string]any{
+		"User": user, "CSRF": "csrf-token", "Active": "dashboard",
+		"Event": nil, "Events": []map[string]any{}, "SelectedID": int64(0),
+		"Expected": 0, "Present": 0, "Late": 0, "Remaining": 0,
+		"RateText": "0", "ServerTime": "08:00:00 AM",
+		"Recent": []map[string]any{{"Name": "Ana Cruz", "Number": "2026000002", "TimeText": "08:00:00 AM", "TimeOutText": "", "Status": "present", "StatusTitle": "Present"}},
+		"Groups": []map[string]any{},
+	}); err != nil {
+		t.Fatalf("dashboard render: %v", err)
+	}
+	if !strings.Contains(buf.String(), `<th scope="col">Student</th>`) {
+		t.Errorf("dashboard thead missing scope=col:\n%.400q", buf.String())
+	}
+	buf.Reset()
+	if err := pages.Events.ExecuteTemplate(&buf, "base", map[string]any{
+		"User": user, "CSRF": "csrf-token", "Active": "events",
+		"Error": "Check the schedule order.", "Events": []map[string]any{},
+	}); err != nil {
+		t.Fatalf("events render: %v", err)
+	}
+	out := buf.String()
+	for _, want := range []string{
+		`id="form-error"`, `aria-invalid="true" aria-describedby="form-error"`,
+		`href="#name"`, `name="attendance_open"`,
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("events error render missing %q:\n%.400q", want, out)
+		}
+	}
+	buf.Reset()
+	if err := pages.BulkAssign.ExecuteTemplate(&buf, "base", map[string]any{
+		"User": user, "CSRF": "csrf-token", "Active": "events", "EventID": int64(1),
+		"EventName": "Seed Event", "Error": "Pick at least one criterion.",
+		"Programs": []string{"BSIT"}, "Years": []string{"1"}, "Sections": []string{"1-1"},
+		"Selected": map[string]any{"Program": "", "YearLevel": "", "Section": "", "WholeRoster": false},
+	}); err != nil {
+		t.Fatalf("bulk render: %v", err)
+	}
+	if !strings.Contains(buf.String(), `id="program" aria-invalid="true" aria-describedby="form-error"`) {
+		t.Errorf("bulk error render missing field association:\n%.400q", buf.String())
+	}
+}

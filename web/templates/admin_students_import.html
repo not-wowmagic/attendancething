@@ -7,7 +7,7 @@
 <section class="panel">
   <div class="table-wrap">
   <table class="stack-table">
-    <thead><tr><th>Outcome</th><th>Rows</th></tr></thead>
+    <thead><tr><th scope="col">Outcome</th><th scope="col">Rows</th></tr></thead>
     <tbody>
       <tr><td data-label="Outcome">Created</td><td data-label="Rows">{{.Created}}</td></tr>
       <tr><td data-label="Outcome">Updated</td><td data-label="Rows">{{.Updated}}</td></tr>
@@ -23,7 +23,7 @@
   <h2>Rejected rows</h2>
   <div class="table-wrap">
     <table class="stack-table">
-      <thead><tr><th>CSV row</th><th>Student number</th><th>Reason</th></tr></thead>
+      <thead><tr><th scope="col">CSV row</th><th scope="col">Student number</th><th scope="col">Reason</th></tr></thead>
       <tbody>
         {{range .Errors}}<tr><td data-label="CSV row">{{.Line}}</td><td data-label="Student number">{{.Number}}</td><td data-label="Reason">{{.Reason}}</td></tr>{{end}}
       </tbody>
