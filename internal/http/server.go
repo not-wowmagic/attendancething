@@ -259,7 +259,7 @@ func (s *Server) health(w stdhttp.ResponseWriter, r *stdhttp.Request) {
 		w.WriteHeader(code)
 		_ = json.NewEncoder(w).Encode(body)
 	}
-	if s.store == nil || s.store.DB() == nil || s.expectedSchemaVersion <= 0 {
+	if s.store == nil || s.expectedSchemaVersion <= 0 {
 		body.Detail = "database unavailable"
 		write(stdhttp.StatusServiceUnavailable)
 		return

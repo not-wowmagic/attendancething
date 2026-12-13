@@ -109,6 +109,9 @@ func (s *smoker) run(ctx context.Context) int {
 	if err != nil {
 		return s.fail("health", fmt.Errorf("embedded migrations: %w", err))
 	}
+	if len(migs) == 0 {
+		return s.fail("health", fmt.Errorf("embedded migrations: none"))
+	}
 	if want := migs[len(migs)-1].Version; health.SchemaVersion != want {
 		return s.fail("health", fmt.Errorf("GET /health schema_version %d, want %d", health.SchemaVersion, want))
 	}

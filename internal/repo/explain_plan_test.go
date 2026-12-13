@@ -14,10 +14,11 @@ import (
 
 // TestExplainQueryPlansTopFiveQueries pins the PR-14 item 119 evidence: the
 // EXPLAIN QUERY PLAN shape of the five hot queries on a migrated database.
-// Full plan text and timings are recorded in docs/rewrite-ledger.md; this
-// test fails if a future query edit silently turns an indexed SEARCH into a
-// scan (or, for students search, if the documented leading-wildcard scan
-// changes shape without a ledger revisit).
+// Full plan text and timings are recorded in docs/rewrite-ledger.md. The
+// dashboard case EXPLAINs the production dashboardQuery const directly; the
+// other four replicate the repo methods' SQL as of PR-14 (sol-loop R1 S1:
+// they are planner-evidence snapshots, not drift-proof bindings - if a repo
+// method's SQL changes shape, update the matching case deliberately here).
 func TestExplainQueryPlansTopFiveQueries(t *testing.T) {
 	ctx := context.Background()
 	sqldb, err := db.Open(filepath.Join(t.TempDir(), "t.db"))

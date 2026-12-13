@@ -20,7 +20,7 @@ Baseline numbers: [docs/baseline-metrics.md](baseline-metrics.md).
 | PR-11 | Phase 10 — UI redesign (tokens, shell, public/admin pages, print, guidelines audit) | 19 | 188 |
 | PR-12 | Phase 11 — A11y + responsive hardening (keyboard, SR semantics, motion/forced-colors, touch, reflow, axe, Lighthouse) | 12 | 200 |
 | PR-13 | Phase 12 — CLI parity (seed/backup/restore/prune/loadcheck/smoke/migrate, help + exit codes) | 13 | 213 |
-| PR-14 | Phase 13 — Perf hardening (EXPLAIN evidence + audit index, import timings, HTTP hardening, panic audit, /health readiness, duplicate storm, loadcheck budget, govulncheck/tidy) | 8 | 221 |
+| PR-14 | Phase 13 — Perf hardening (EXPLAIN evidence + audit index, import timings, HTTP hardening, panic audit, /health readiness, duplicate storm, loadcheck budget, govulncheck/tidy) | 9 | 222 |
 
 PR-07 commits (branch `phase-07-students-import`; running total from `git log`):
 
@@ -1209,7 +1209,8 @@ PR-14 commits (branch `phase-14-perf-hardening`; running total from `git log`):
 5. `3d25db9 feat: [P14] make /health a readiness probe with DB ping and schema version`
 6. `5dea53b test: [P14] prove 50-way duplicate storm records exactly one row`
 7. `df5a65f test: [P14] add opt-in 10000-row argon2 import measurement`
-8. this commit (ledger; running total 213 + 8 = 221)
+8. `d45def5 docs: [P14] record PR-14 ledger: EXPLAIN plans, import timings, loadcheck, sizes, defaults`
+9. this commit (sol-loop R1 fixes; running total 213 + 9 = 222)
 
 Every commit was verified with the full gate before committing (`scripts/check.ps1`
 ALL PASS: gofmt, vet, tests, govulncheck, both `CGO_ENABLED=0` builds; commits 5-7
@@ -1409,6 +1410,7 @@ unchanged (margin at the final tree ≈0.85 MB plain, ≈8.4 MB stripped).
 | `ab7632d` HTTP hardening | 24,145,920 | 23,994,588 | 16,580,608 | 16,392,352 |
 | `c916b02` panic audit | 24,147,456 | 23,993,623 | 16,581,632 | 16,392,352 |
 | `3d25db9`+`5dea53b`+`df5a65f` (binary = 3d25db9) | 24,154,112 | 23,999,081 | 16,587,264 | 16,396,448 |
+| commit 9 (sol-loop fixes) | 24,156,160 | 24,000,217 | 16,587,264 | 16,396,448 |
 
 **§9 defaults (PR-14).**
 - §9-131: the add-index migration is file **0002**, not 0003: the runner
@@ -1433,11 +1435,22 @@ unchanged (margin at the final tree ≈0.85 MB plain, ≈8.4 MB stripped).
   p95 change and was removed); expected schema version is computed once
   in `New`. Readiness failures always re-probe.
 
-Coverage (final gate): `internal/http` 82.0%, `internal/repo` 82.0%,
+Coverage (final gate): `internal/http` 82.0%, `internal/repo` 81.9%,
 `web` 86.7%, `internal/auth` 97.4%, `internal/migrate` 83.3%,
 `internal/config` 95.7%, `internal/db` 68.1%, `internal/backup` 78.8%,
-`internal/cli` 78.6%, `attendancething` (main) 61.0%. §6 bar met for
+`internal/cli` 78.5%, `attendancething` (main) 61.0%. §6 bar met for
 http/repo/auth/migrate; no padding tests.
+
+**Review dispositions.** sol-loop R1 (session-default model): APPROVE with
+4 nits. S2 fixed: dropped the redundant exported `Store.DB()` (Ping/
+SchemaVersion already fail cleanly on a nil pool; health relies on that).
+S3 fixed: smoke guards `len(migs)==0` instead of panicking on an empty
+embedded list. S4 fixed: migration 0002 comment corrected to the real
+non-covering SEARCH wording (54.3 → 0.22 ms). S1 partially declined: the
+explain test's four hand-copied queries were not refactored into shared
+builders (invasive for a pin test); the comment now states their snapshot
+status honestly, dashboard remaining drift-proof via the production const.
+Fix commit re-gated ALL PASS (sizes in the table above).
 
 PR-03 commits (branch `phase-03-db-migrations`):
 

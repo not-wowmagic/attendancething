@@ -11,10 +11,7 @@ import (
 )
 
 func TestPingAndSchemaVersion(t *testing.T) {
-	store, sqldb := newStore(t) // migrated by newStore
-	if store.DB() != sqldb {
-		t.Fatalf("DB() = %v, want the pool from New", store.DB())
-	}
+	store, _ := newStore(t) // migrated by newStore
 	if err := store.Ping(context.Background()); err != nil {
 		t.Fatalf("Ping migrated: %v", err)
 	}
@@ -35,10 +32,6 @@ func TestPingAndSchemaVersion(t *testing.T) {
 	if _, err := nilStore.SchemaVersion(context.Background()); err == nil {
 		t.Fatal("SchemaVersion on nil pool: want error")
 	}
-	if nilStore.DB() != nil {
-		t.Fatalf("DB() on nil pool = %v, want nil", nilStore.DB())
-	}
-
 	// Unmigrated DB: Ping answers, SchemaVersion errors (no table).
 	raw, err := db.Open(filepath.Join(t.TempDir(), "raw.db"))
 	if err != nil {

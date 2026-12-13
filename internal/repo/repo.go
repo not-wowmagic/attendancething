@@ -41,11 +41,6 @@ type Store struct {
 // New builds a Store over a database handle.
 func New(sqldb *sql.DB) *Store { return &Store{sqldb: sqldb, base: sqldb} }
 
-// DB returns the underlying pool (nil for a Tx-bound store). The health
-// readiness probe needs it to read the migration version without a second
-// handle.
-func (s *Store) DB() *sql.DB { return s.base }
-
 // Ping checks the database pool answers (health readiness, PR-14 item 123).
 func (s *Store) Ping(ctx context.Context) error {
 	if s.base == nil {
