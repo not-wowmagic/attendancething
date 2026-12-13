@@ -54,7 +54,7 @@
           <td data-label="Year / Section">{{.YearSection}}</td>
           <td data-label="Status"><span class="status">{{.StatusTitle}}</span></td>
           <td data-label="Action">{{if .CheckedIn}}<span class="muted">Checked in</span>{{else}}
-            <form method="post" action="/admin/events/{{$.Event.ID}}/participants/{{.StudentID}}/remove">
+            <form method="post" action="/admin/events/{{$.Event.ID}}/participants/{{.StudentID}}/remove" data-confirm="Remove this student from the event?">
               <input type="hidden" name="csrf" value="{{$.CSRF}}">
               <button class="button ghost small" type="submit">Remove</button>
             </form>{{end}}</td>
@@ -65,12 +65,12 @@
   </div>
   {{template "pager" .Pager}}
 </section>
-{{if eq .Event.Status "active"}}
 <script src="/static/js/confirm.js" defer></script>
+{{if eq .Event.Status "active"}}
 <section class="panel">
   <h2>Event actions</h2>
   <div class="action-stack">
-    <form method="post" action="/admin/events/{{.Event.ID}}/assign-all">
+    <form method="post" action="/admin/events/{{.Event.ID}}/assign-all" data-confirm="Assign every active student to this event?">
       <input type="hidden" name="csrf" value="{{.CSRF}}">
       <button class="button secondary small" type="submit">Assign all active students</button>
     </form>

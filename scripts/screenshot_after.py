@@ -134,6 +134,11 @@ def screenshot(page, shot: Path) -> None:
     page.screenshot(path=str(shot))
 
 
+def screenshot_element(page, element, shot: Path) -> None:
+    assert_no_overflow(page, shot)
+    element.screenshot(path=str(shot))
+
+
 def capture_login(base_url: str, out_dir: Path, width: int, browser) -> Path:
     page = browser.new_page(viewport=VIEWPORTS[width])
     shot = out_dir / f"login-{width}.png"
@@ -282,8 +287,7 @@ def capture_students_import(base_url: str, out_dir: Path, width: int, browser) -
         page.goto(f"{base_url}/admin/students")
         panel = page.locator("section.panel:has(form[action='/admin/students/import'])")
         panel.wait_for()
-        assert_no_overflow(page, shot)
-        panel.screenshot(path=str(shot))
+        screenshot_element(page, panel, shot)
         return shot
     finally:
         page.close()
@@ -352,8 +356,7 @@ def capture_manual_form(base_url: str, out_dir: Path, width: int, browser) -> Pa
         page.goto(f"{base_url}/admin/students")
         form = page.locator("form[action='/admin/manual-attendance']").first
         form.wait_for()
-        assert_no_overflow(page, shot)
-        form.screenshot(path=str(shot))
+        screenshot_element(page, form, shot)
         return shot
     finally:
         page.close()
@@ -432,6 +435,30 @@ def capture_poster_print(base_url: str, out_dir: Path, browser) -> Path:
         page.close()
 
 
+def capture_event_edit(base_url: str, out_dir: Path, width: int, browser) -> Path:
+    return capture_admin_page("/admin/events/1/edit", "event-edit", base_url, out_dir, width, browser)
+
+
+def capture_student_pin_print(base_url: str, out_dir: Path, browser) -> Path:
+    """PR-11 item 102: the one-time PIN page under print media must hide
+    the PIN (section carries no-print, section 9-112)."""
+    page = browser.new_page(viewport={"width": 794, "height": 1123})  # A4 @96dpi
+    shot = out_dir / "student-pin-print.png"
+    try:
+        admin_login(page, base_url)
+        page.goto(f"{base_url}/admin/students")
+        page.get_by_role("button", name="Regenerate PIN").first.click()
+        page.wait_for_url("**/pin")
+        page.locator(".pin-value").wait_for()
+        page.emulate_media(media="print")
+        assert not page.locator(".pin-value").is_visible(), "PIN visible in print media"
+        screenshot(page, shot)
+        print("student PIN print suppression ok (A4)")
+        return shot
+    finally:
+        page.close()
+
+
 def capture_checkout_done(base_url: str, out_dir: Path, width: int, browser) -> Path:
     """Check in (seed code/PIN), then click Check out: the done result page."""
     from tests.seed_copy import STUDENTS
@@ -501,8 +528,7 @@ def capture_bulk_applied(base_url: str, out_dir: Path, width: int, browser) -> P
         page.wait_for_url("**/admin/events/1")
         panel = page.locator("section.panel:has(h2:text-is('Participants'))")
         panel.wait_for()
-        assert_no_overflow(page, shot)
-        panel.screenshot(path=str(shot))
+        screenshot_element(page, panel, shot)
         print(f"bulk applied ok at {width}px")
         return shot
     finally:
@@ -525,8 +551,7 @@ def capture_event_participants(base_url: str, out_dir: Path, width: int, browser
             panel.locator(".table-wrap").evaluate(
                 "e => { e.scrollLeft = e.scrollWidth; }")
             page.wait_for_timeout(300)
-        assert_no_overflow(page, shot)
-        panel.screenshot(path=str(shot))
+        screenshot_element(page, panel, shot)
         return shot
     finally:
         page.close()
@@ -580,6 +605,7 @@ STATES = [
     (None, capture_dashboard_zero, {}),
     ("open", capture_events, {}),
     ("open", capture_event_detail, {}),
+    ("open", capture_event_edit, {}),
     ("open", capture_students, {}),
     ("open", capture_students_search, {}),
     ("open", capture_students_empty, {}),
@@ -654,6 +680,13 @@ def run_poster_print(port: int, out_dir: Path, browser, binary: Path) -> list[Pa
         lambda base: capture_poster_print(base, out_dir, browser))
 
 
+def run_pin_print(port: int, out_dir: Path, browser, binary: Path) -> list[Path]:
+    """The single PIN print-suppression capture (not per-width)."""
+    return with_fresh_server(
+        "open", port, binary,
+        lambda base: capture_student_pin_print(base, out_dir, browser))
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output-dir", default=str(ROOT / "docs" / "screenshots" / "after"))
@@ -684,6 +717,8 @@ def main() -> int:
                                                  Path(args.output_dir), browser, binary))
                 written.extend(run_poster_print(args.port, Path(args.output_dir),
                                                 browser, binary))
+                written.extend(run_pin_print(args.port, Path(args.output_dir),
+                                             browser, binary))
             finally:
                 browser.close()
     for path in written:

@@ -15,8 +15,8 @@
     if (el) { el.textContent = value; }
   }
 
-  function cell(row, text, tag, label) {
-    var td = document.createElement(tag || 'td');
+  function cell(row, text, label) {
+    var td = document.createElement('td');
     td.textContent = text;
     if (label) { td.setAttribute('data-label', label); }
     row.appendChild(td);
@@ -45,8 +45,8 @@
       nameCell.appendChild(strong);
       nameCell.appendChild(small);
       tr.appendChild(nameCell);
-      cell(tr, entry.time, null, 'Time In');
-      cell(tr, entry.time_out || '', null, 'Time Out');
+      cell(tr, entry.time, 'Time In');
+      cell(tr, entry.time_out || '', 'Time Out');
       var statusCell = document.createElement('td');
       statusCell.setAttribute('data-label', 'Status');
       var badge = document.createElement('span');

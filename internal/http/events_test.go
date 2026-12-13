@@ -226,6 +226,16 @@ func TestCreateEventCodeValidation(t *testing.T) {
 		if rec.Code != 400 || !strings.Contains(rec.Body.String(), msgEventCode) {
 			t.Errorf("code %q: status %d body %.160q, want 400 + %q", code, rec.Code, rec.Body.String(), msgEventCode)
 		}
+		// Inline summary (PR-11 item 99): the create form re-renders at 400
+		// with the error at the top and submitted values preserved; the
+		// submitted code itself is never echoed back.
+		body := rec.Body.String()
+		if !strings.Contains(body, `role="alert"`) || !strings.Contains(body, `value="Characterization Event"`) {
+			t.Errorf("code %q: inline summary/preserved value missing: %.300q", code, body)
+		}
+		if code != "" && strings.Contains(body, `value="`+code+`"`) {
+			t.Errorf("code %q: submitted event code must not be echoed", code)
+		}
 		if _, ok := eventByName(t, store, "Characterization Event"); ok {
 			t.Errorf("code %q: invalid event must not be stored", code)
 		}

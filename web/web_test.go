@@ -30,7 +30,7 @@ func TestStaticFSContainsTokens(t *testing.T) {
 		t.Fatal("app.css missing :root block terminator")
 	}
 	rest := css[rootEnd:]
-	for _, bad := range []string{"#fff", "#999", "http://", "https://", "@import", "url("} {
+	for _, bad := range []string{"#fff", "#999", "http://", "https://", "@import", "url(", "rgb("} {
 		if strings.Contains(rest, bad) {
 			t.Errorf("app.css component CSS contains %q outside :root (tokens only consume)", bad)
 		}
