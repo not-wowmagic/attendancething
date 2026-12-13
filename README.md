@@ -172,8 +172,8 @@ CI runs the same gate locally:
 ```
 
 Dev-only harnesses (screenshots, accessibility, the Go fixture writer) live in `tools/`; see
-[tools/README.md](tools/README.md). They need Go and Playwright for Python, never a Python
-runtime for the app itself.
+[tools/README.md](tools/README.md). They are repository tooling, not part of the shipped
+runtime.
 
 ## Security and limits
 

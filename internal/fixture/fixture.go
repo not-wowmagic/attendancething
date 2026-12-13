@@ -1,12 +1,9 @@
-// Package fixture builds the Python-created-shaped demo database the Go
-// migration/storage tests and the dev harnesses run against. It is dev/test
-// support only: no shipped code path imports it, so it never reaches the
-// binary.
+// Package fixture builds the Python-created-shaped demo database the
+// migration/storage tests and dev harnesses use. No shipped code imports it.
 //
-// The schema is a verbatim capture of a Python-created database's
-// sqlite_master (python_schema.sql) and deliberately has no schema_version
-// table, so opening it through the app exercises the "stamp v1, then apply
-// later migrations" path on a database the Python app really created.
+// python_schema.sql is a verbatim capture of a Python database's sqlite_master
+// and has no schema_version table, so opening it exercises the real
+// "stamp v1, then migrate" upgrade path.
 package fixture
 
 import (
@@ -24,9 +21,8 @@ import (
 //go:embed python_schema.sql
 var pythonSchema string
 
-// Demo constants shared with the docs and the harness. The admin pair is the
-// documented demo credential and the event code is the seed-only demo code;
-// the PINs and admin test passwords are synthetic fixtures.
+// Demo credentials from the docs (seed-only event code); the PINs and admin
+// test passwords are synthetic fixtures.
 const (
 	AdminUsername = "admin"
 	AdminPassword = "ChangeMeNow!2026"
@@ -37,9 +33,8 @@ const (
 	UsedCSRF      = "seed-csrf-token"
 )
 
-// Python-generated argon2id PHC strings (t=2, m=19456, p=1), captured from
-// app/security.hash_password before the Python tree was deleted. Storing
-// Python's own hashes is what makes the storage tests prove cross-runtime
+// Python-generated argon2id PHC strings (t=2, m=19456, p=1) captured before
+// the Python tree was deleted, so the storage tests prove cross-runtime
 // verification rather than a Go round trip.
 const (
 	adminPHC      = "$argon2id$v=19$m=19456,t=2,p=1$kQ9avFH0EmEJiq/g3RTw1Q$nfcYSTYlBXCszwpERWXmkKFcB9QGmdXp4drreFFbodw"

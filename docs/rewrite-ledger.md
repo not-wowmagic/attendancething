@@ -22,6 +22,7 @@ Baseline numbers: [docs/baseline-metrics.md](baseline-metrics.md).
 | PR-13 | Phase 12 — CLI parity (seed/backup/restore/prune/loadcheck/smoke/migrate, help + exit codes) | 13 | 213 |
 | PR-14 | Phase 13 — Perf hardening (EXPLAIN evidence + audit index, import timings, HTTP hardening, panic audit, /health readiness, duplicate storm, loadcheck budget, govulncheck/tidy) | 10 | 223 |
 | PR-15 | Phase 14 - Docs + cutover prep (README, deployment, network, runbook, user guide, security, migration, env vars) | 12 | 235 |
+| PR-16 | Phase 15 - Python removal + release (D45/D46, parity proof, deletion, release workflow, clean machine, scorecard) | 7 | 242 |
 
 PR-07 commits (branch `phase-07-students-import`; running total from `git log`):
 
@@ -1763,9 +1764,11 @@ PR-16 commits (branch `phase-16-release`; running total from `git log`):
 
 1. `04174d4 feat: [P16] link the CSV/PDF exports from the dashboard and event detail (D45)`
 2. `3e75929 feat: [P16] confirm and pin the process-environment-only configuration contract (D46)`
-3. `test: [P16] prove the Python characterization matrices in Go and guard the role matrix (item 135)`
-4. `chore: [P16] delete the Python tree and relocate the dev harnesses to Go-native tools`
-5. `docs: [P16] record the clean-machine, binary-size and startup proof; release v0.2.0`
+3. `afa8939 test: [P16] prove the Python characterization matrices in Go and guard the role matrix (item 135)`
+4. `d961ff5 chore: [P16] delete the Python tree and relocate the dev harnesses to Go-native tools`
+5. `995a291 docs: [P16] record the clean-machine, binary-size and startup proof; release v0.2.0`
+6. `docs: [P16] run the dead-claim grep gate and keep pip out of the shipped docs`
+7. this commit (final scorecard: commits, coverage, sizes, boot, p95, §9 inventory)
 
 **D45 - report export links (decided: add the minimal links).** PR-15's docs
 verification proved both export routes work (`report.csv` 200 text/csv,
@@ -1941,6 +1944,39 @@ pre-restore safety copy -> `/health` 520 ms -> `smoke` 7/7 PASS
 (`dashboard_expected=1000 pdf_bytes=118166`). No repo database was opened.
 `grep -rn "https\?://" web/` finds no external URL in any template or static
 asset (only test fixtures), and the app makes no outbound request.
+
+**Dead-claim grep gate (item 137).** The shipped docs describe only the Go
+runtime now. Exact gate (PowerShell, CD to the repo root; `base64` lines are
+excluded because the user guide embeds screenshots as data URIs, where random
+image bytes can spell "pip"):
+
+```powershell
+$files = "README.md","SECURITY.md",".env.example","docs/DEPLOYMENT.md",
+  "docs/NETWORK.md","docs/CAPTIVE_PORTAL.md","docs/EVENT_RUNBOOK.md",
+  "docs/MIGRATION_PYTHON_TO_GO.md","docs/USER_GUIDE.html",
+  "docs/parity-matrix.md","docs/clean-machine-proof.md"
+Select-String -Path $files -Pattern "\b(pip|uvicorn|FastAPI|fastapi)\b" -CaseSensitive:$false |
+  Where-Object { $_.Line -notmatch "base64" }
+# -> 0 hits
+```
+
+Running the same pattern over every doc, including the historical records,
+leaves 15 hits in exactly two files: `docs/baseline-metrics.md` (3, now
+prefixed with a "Historical record (Phase 0)" banner because the tasking
+permits clearly marked historical mentions) and `docs/rewrite-ledger.md`
+(12, all past-tense entries such as "no pip/uvicorn/FastAPI command line
+remains"). `docs/MIGRATION_PYTHON_TO_GO.md` keeps the rollback instructions to
+the preserved Python tag - that is a live, correct procedure, not a claim about
+the shipped runtime - and it has no pip/uvicorn/FastAPI mention. Markdown links
+to deleted paths are zero:
+`Select-String -Path README.md,SECURITY.md,docs/*.md,tools/README.md -Pattern
+"\]\((\.\./)?(app|tests|scripts)/"` -> 0 hits. The CLI's user-facing help
+texts lost their "scripts/*.py" parentheticals in the deletion commit; the
+remaining `scripts/...` strings are Go source comments documenting parity
+provenance (the tag preserves the files), recorded here as citations rather
+than links. `tools/README.md` is the one place that mentions installing
+Playwright, and it is repository tooling excluded from the shipped-docs scope;
+the README links to it without repeating the installer line.
 
 PR-03 commits (branch `phase-03-db-migrations`):
 
@@ -2722,6 +2758,7 @@ body for the exact final run). Existing tests were not modified or weakened;
 | 2026-12-13 | Binary size + cold start + load (item 140) | Plain win/linux 24,157,184 / 23,999,897 B; stripped 16,587,776 / 16,396,448 B (under the 25 MB plain budget); stripped `attendancething v0.2.0` cold start to `/health` 200 on a fresh DB: 712/580/533 ms (3 runs); `loadcheck --requests 200 --workers 20` -> `p50=2.6ms p95=50.8ms max=80.3ms`. Machine AMD Ryzen 5 3550H / 14.97 GB / Windows 11 10.0.26100 / go1.27.5. |
 | 2026-12-13 | Clean-machine proof (item 139) | `%TEMP%\pr16-clean-machine`, binary only (16,587,776 B stripped v0.2.0), `PATH=C:\WINDOWS\System32;C:\WINDOWS` (python/node absent): seed 53.6 s, cold start 550 ms, PIN+code check-in 98 ms, checkout 48 ms, login 77 ms, CSV 57 ms (57,998 B, 1,001 lines), PDF 90 ms (118,166 B, `%PDF-`), backup 76 ms, restore 66 ms (safety copy), post-restore health 520 ms, smoke 7/7 PASS. Transcript: docs/clean-machine-proof.md. No repo DB touched. |
 | 2026-12-13 | No-network static check (item 139) | `grep -rn "https\?://" web/` -> only `web_test.go` fixtures (`http://example.com/?e=1`, and the CSS audit's forbidden-token list). No template or static asset references an external host; every clean-machine request was `http://127.0.0.1:18830`. |
+| 2026-12-13 | Dead-claim grep gate (item 137) | Operator docs: 0 hits for `\b(pip|uvicorn|FastAPI|fastapi)\b` (base64 image lines excluded). All docs incl. historical: 15 hits in `docs/baseline-metrics.md` (3, banner-marked historical) and `docs/rewrite-ledger.md` (12, past tense). Markdown links to `app/`/`tests/`/`scripts/`: 0. Exact commands and output in the PR-16 section above. |
 
 
 ## §9 defaults invoked
@@ -2877,6 +2914,7 @@ body for the exact final run). Existing tests were not modified or weakened;
 | 153 | Dev harnesses stay Python + Playwright under `tools/`, while the shipped runtime stays Python-free | The harnesses exist to drive a browser; Playwright is the sanctioned tool from PR-01/PR-12 and rewriting them in Go (chromedp) would be new surface and a new dependency for zero runtime value. They are documented in `tools/README.md`, are never imported by the binary, and the shipped-docs grep gate excludes them by scope (they are not operator instructions). |
 | 154 | Release workflow publishes with the runner's `gh` CLI + `GITHUB_TOKEN`, not a third-party release action; CI uploads artifacts on merge only | One fewer action to audit/pin (and dependabot already tracks actions); `gh release upload --clobber` makes a re-run idempotent. Artifacts on merge are 14-day CI build outputs, not releases: the only publish path is a `v*.*.*` tag, created by hand from green main. |
 | 155 | Final version is v0.2.0 (not v1.0.0) | The Go phases stamped `0.2.0-test`, and `v0.1.0-python-final` is the predecessor series, so 0.2.0 names the first Go release without claiming a compatibility promise the project has only exercised in one venue deployment. v1.0.0 was considered and rejected for that reason (logged here, not silently chosen). The tag is created from green main after this PR merges. |
+| 156 | The shipped-docs grep gate excludes `docs/baseline-metrics.md` (banner-marked historical), `docs/rewrite-ledger.md` (past-tense log) and `tools/README.md` (dev tooling) | `baseline-metrics` is the scorecard's frozen baseline and its exact commands are the evidence; rewriting them would falsify the record the tasking asks to keep. The ledger is a historical log by definition, and every hit there states what was removed. `tools/README.md` documents dev harnesses only. The gate therefore asserts zero on every operator-facing document and reports the historical hits explicitly instead of hiding them. |
 
 ## Known divergences found (Python actual vs spec inventory)
 
@@ -2962,3 +3000,46 @@ not fixed in Python.
 | PR-08 CI round 1: mutual-toggle race 500 on both Go jobs | The loser's whole-transaction retry was immediate (no backoff) and re-collided with the winner's write lock, surfacing a templated 500 instead of the guard's 400. Fixed with `db.WithRetry` (5 attempts, 20→500 ms backoff) around the toggle transaction (`86f9ef0`); local `-count=10` green, CI round 2 green on both OSes. CI fix round 1 of max 3. |
 | PR-08: PR watcher (PR-07 precedent) | `pr-wait` needs the known Windows `fcntl` patch (unavailable), and OpenChamber's `wait.start` PR source was refused (no GitHub account connected for github.com), so this PR used the logged precedent instead: background shells running `gh pr checks 19 --watch`, re-armed after the CI-fix push. No polling loop and no second watcher. |
 | PR-09: runbook overwritten by new-file write | Root cause (code-review Spec): `docs/EVENT_RUNBOOK.md` already existed on main (Before/During/After operations sections); the PR-09 docs commit replaced it wholesale with a fresh QR/checkout file, deleting requested-to-keep content (§9-99). Fixed in `20223ff`: original text restored byte-for-byte, PR-09 sections appended; `git diff origin/main -- docs/EVENT_RUNBOOK.md` is now pure additions plus one Before-list pointer bullet. |
+
+## Final scorecard (PR-16)
+
+Baseline = the frozen Python application at `v0.1.0-python-final` (`416d69c`,
+[docs/baseline-metrics.md](baseline-metrics.md)); final = this tree at the
+`v0.2.0` release. Every number below is measured in this ledger, not estimated.
+
+| Metric | Python baseline | Go final (v0.2.0) |
+| --- | --- | --- |
+| Application code | 1,008 lines `app/*.py` + 246 `scripts/*.py` | 11,361 lines `internal/**` (non-test) + 223 `main.go`/`serve.go` |
+| Templates + static | 334 lines (`app/templates` 172 + `app/static` 162) | 1,466 lines (`web/templates` + `web/static`, embedded) |
+| Tests | 150 lines, 153 pytest tests | 15,056 lines, 355 top-level Go test functions (table-driven cases add more) |
+| Migrations | n/a (SQLAlchemy `create_all`) | 201 lines of SQL, 2 ordered migrations |
+| Runtime dependencies | 11 requirements / 9 runtime packages / 41 installed packages | 4 runtime modules (`modernc.org/sqlite`, `golang.org/x/crypto`, `github.com/jung-kurt/gofpdf/v2`, `github.com/skip2/go-qrcode`; `gozxing` is test-only) |
+| Installed size | 89.16 MiB `.venv` + interpreter | one binary: 24,157,184 B plain / 16,587,776 B stripped (Windows; Linux 23,999,897 / 16,396,448 B) - no runtime install |
+| Coverage | not measured in the Python project | auth 97.4%, config 95.7%, web 86.7%, migrate 83.3%, http 81.9%, repo 81.9%, backup 78.8%, cli 78.5%, fixture 77.5%, db 68.1%, main 61.0% |
+| Boot to `/health` 200 | uvicorn 2,462 ms | 533-712 ms (stripped, fresh DB, three runs) |
+| `/health` p95 (200 req / 20 workers) | 80.5 ms | 50.8 ms (p50 2.6 ms, max 80.3 ms) |
+| Dashboard queries per poll | 8 | 4 |
+| Pages screenshot-checked | 9 pages x 3 widths = 27 PNGs (before set) | 30 states x 4 widths (320/360/768/1280) + 2 print captures = 150 PNGs, all `scrollWidth == innerWidth` |
+| Accessibility | not audited | axe-core 4.14.1: 19 pages, 0 violations of any impact, 0 sub-44 targets, no 320 overflow |
+| Commits | 235 on `main` before PR-16 | 235 + 7 phase commits = 242 on the branch, 243 on `main` with the merge commit |
+| Pull requests | 15 merged | 16 merged (this phase is #16) |
+
+Deliverable checks:
+
+- **Parity** - all 153 Python contracts mapped to Go tests in
+  [docs/parity-matrix.md](parity-matrix.md); the migration/storage fixture tests
+  now run unconditionally against a captured Python schema.
+- **Clean machine** - [docs/clean-machine-proof.md](clean-machine-proof.md):
+  binary only, no Python/Node on PATH, seed -> check-in (PIN + code) ->
+  checkout -> CSV (57,998 B) + PDF (118,166 B) -> backup/restore -> smoke 7/7.
+- **Release** - tag `v0.2.0` from green `main`; GitHub Release
+  <https://github.com/not-wowmagic/attendancething/releases/tag/v0.2.0> with
+  `attendancething`, `attendancething.exe` and `SHA256SUMS.txt`, built by
+  `.github/workflows/release.yml` (tag-triggered only, no deploy).
+- **Carried defects** - D45 (export links) fixed with before/after pairs under
+  `docs/screenshots/d45/`; D46 (`.env`) resolved as accepted-by-design and
+  pinned by `TestDotEnvFileIsNotRead`.
+- **§9 defaults** - 149 numbered decisions invoked across PR-01..PR-16 (the
+  table above numbers them 1-156; 36-38 and 119-122 were never used).
+- **§10 hard stops** - none. No data-loss risk was left open; the plain binary
+  stayed under the 25 MB budget; no §1 library fallback was exhausted.
