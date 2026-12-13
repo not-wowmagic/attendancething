@@ -27,9 +27,9 @@
     <h2>Recent check-ins</h2>
     <div class="table-wrap">
       <table>
-        <thead><tr><th>Student</th><th>Time</th><th>Status</th></tr></thead>
+        <thead><tr><th>Student</th><th>Time In</th><th>Time Out</th><th>Status</th></tr></thead>
         <tbody id="recent-body">
-          {{range .Recent}}<tr><td><strong>{{.Name}}</strong><small>{{.Number}}</small></td><td>{{.TimeText}}</td><td><span class="status {{.Status}}">{{.StatusTitle}}</span></td></tr>{{else}}<tr><td colspan="3">No check-ins yet.</td></tr>{{end}}
+          {{range .Recent}}<tr><td><strong>{{.Name}}</strong><small>{{.Number}}</small></td><td>{{.TimeText}}</td><td>{{.TimeOutText}}</td><td><span class="status {{.Status}}">{{.StatusTitle}}</span></td></tr>{{else}}<tr><td colspan="4">No check-ins yet.</td></tr>{{end}}
         </tbody>
       </table>
     </div>

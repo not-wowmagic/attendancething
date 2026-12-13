@@ -27,7 +27,7 @@
     if (!rows.length) {
       var empty = document.createElement('tr');
       var td = cell(empty, 'No check-ins yet.');
-      td.colSpan = 3;
+      td.colSpan = 4;
       body.appendChild(empty);
       return;
     }
@@ -42,6 +42,7 @@
       nameCell.appendChild(small);
       tr.appendChild(nameCell);
       cell(tr, entry.time);
+      cell(tr, entry.time_out || '');
       var statusCell = document.createElement('td');
       var badge = document.createElement('span');
       badge.className = 'status ' + String(entry.status).toLowerCase();

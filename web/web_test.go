@@ -148,7 +148,7 @@ func TestAdminTemplatesParseAndRender(t *testing.T) {
 		"Event": event, "Events": []map[string]any{{"ID": int64(1), "Name": "Seed Event", "DateText": "2026-12-13"}},
 		"SelectedID": int64(1), "Expected": 2, "Present": 1, "Late": 0, "Remaining": 1,
 		"RateText": "50.0", "ServerTime": "08:00:00 AM",
-		"Recent": []map[string]any{{"Name": "Ana Cruz", "Number": "2026000002", "TimeText": "08:00:00 AM", "Status": "present", "StatusTitle": "Present"}},
+		"Recent": []map[string]any{{"Name": "Ana Cruz", "Number": "2026000002", "TimeText": "08:00:00 AM", "TimeOutText": "08:30:00 AM", "Status": "present", "StatusTitle": "Present"}},
 		"Groups": []map[string]any{{"Name": "BSIT", "Count": 1}},
 	}
 	var buf bytes.Buffer
@@ -278,7 +278,7 @@ func TestDashboardJSStaticDiscipline(t *testing.T) {
 	}
 	body := string(js)
 	for _, want := range []string{"cache: 'no-store'", "5000", "textContent", "setInterval",
-		"URLSearchParams", "event_id", "encodeURIComponent"} {
+		"URLSearchParams", "event_id", "encodeURIComponent", "time_out"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("dashboard.js missing %q", want)
 		}
