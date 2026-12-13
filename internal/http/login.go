@@ -190,8 +190,12 @@ func (s *Server) clearAdminCookies(w stdhttp.ResponseWriter) {
 }
 
 // audit appends one audit row; failures are logged, never surfaced to the
-// client (the auth response must stay generic).
+// client (the auth response must stay generic). A nil store (test servers)
+// skips silently instead of panicking inside a handler.
 func (s *Server) audit(ctx context.Context, action, result string, userID *int64, ip, metadata string) {
+	if s.store == nil {
+		return
+	}
 	if _, err := s.store.AppendAudit(ctx, repo.AuditLog{
 		Timestamp: s.now(), AdminUserID: userID, IPAddress: ip,
 		Action: action, Result: result, MetadataJSON: metadata,

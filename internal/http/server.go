@@ -5,6 +5,7 @@ package http
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"html/template"
 	"io"
@@ -316,14 +317,28 @@ func requestLog(logger *slog.Logger, next stdhttp.Handler) stdhttp.Handler {
 	})
 }
 
+// auditActionInternalError is the audit action for a recovered panic
+// (PR-14 item 122). Result is "error"; metadata carries only method+path.
+const auditActionInternalError = "internal_error"
+
 // recoverPanic renders the templated 500 page when a handler panics before
-// anything was written.
+// anything was written. It logs the panic value server-side only (never in
+// the response: no stack, no goroutine dump, no panic text) and appends an
+// internal_error audit row with method+path metadata — no secrets, no
+// query string. The audit runs even when a partial response was already
+// written (status line already sent); rendering is skipped only then.
 func (s *Server) recoverPanic(next stdhttp.Handler) stdhttp.Handler {
 	return stdhttp.HandlerFunc(func(w stdhttp.ResponseWriter, r *stdhttp.Request) {
 		rec := &recorder{ResponseWriter: w}
 		defer func() {
 			if v := recover(); v != nil {
-				s.logger.Error("panic", "error", v, "path", r.URL.Path)
+				s.logger.Error("panic", "error", v, "method", r.Method, "path", r.URL.Path)
+				if s.store != nil {
+					ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+					s.audit(ctx, auditActionInternalError, "error", nil, clientIP(r),
+						metadataJSON(map[string]string{"method": r.Method, "path": r.URL.Path}))
+					cancel()
+				}
 				if !rec.wrote {
 					s.internalError(w)
 				}
