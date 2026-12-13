@@ -23,20 +23,22 @@ type eventOption struct {
 }
 
 type eventView struct {
-	ID          int64
-	Name        string
-	Venue       string
-	Description string
-	DateText    string
-	Status      string
-	StatusTitle string
-	OpenText    string
-	StartText   string
-	LateText    string
-	CloseText   string
-	Expected    int
-	Present     int
-	Late        int
+	ID                int64
+	Name              string
+	Venue             string
+	Description       string
+	DateText          string
+	Status            string
+	StatusTitle       string
+	OpenText          string
+	StartText         string
+	LateText          string
+	CloseText         string
+	CheckoutOpenText  string
+	CheckoutCloseText string
+	Expected          int
+	Present           int
+	Late              int
 }
 
 type recentView struct {
@@ -246,6 +248,12 @@ func eventViewOf(ev repo.Event, loc *time.Location) eventView {
 		StartText: localTimeText(ev.EventStart, loc),
 		LateText:  localTimeText(ev.LateAfter, loc),
 		CloseText: localTimeText(ev.AttendanceClose, loc),
+	}
+	if ev.CheckoutOpen != nil {
+		v.CheckoutOpenText = localTimeText(*ev.CheckoutOpen, loc)
+	}
+	if ev.CheckoutClose != nil {
+		v.CheckoutCloseText = localTimeText(*ev.CheckoutClose, loc)
 	}
 
 	return v

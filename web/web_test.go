@@ -246,6 +246,7 @@ func TestAdminTemplatesParseAndRender(t *testing.T) {
 		"Name": "Seed Event", "Venue": "Gymnasium", "Description": "", "EventDate": "2026-12-13",
 		"AttendanceOpen": "2026-12-13T08:00", "EventStart": "2026-12-13T09:00",
 		"LateAfter": "2026-12-13T09:15", "AttendanceClose": "2026-12-13T12:00",
+		"CheckoutOpen": "2026-12-13T12:00", "CheckoutClose": "2026-12-13T13:00",
 	}); err != nil {
 		t.Fatalf("form render: %v", err)
 	}
@@ -253,6 +254,7 @@ func TestAdminTemplatesParseAndRender(t *testing.T) {
 	for _, want := range []string{
 		"Edit event", `action="/admin/events/1/edit"`, `value="Seed Event"`, `value="Gymnasium"`,
 		`value="2026-12-13T08:00"`, "never rotates or invalidates its event codes",
+		`name="checkout_open" value="2026-12-13T12:00"`, `name="checkout_close" value="2026-12-13T13:00"`,
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("event form missing %q:\n%.400q", want, out)

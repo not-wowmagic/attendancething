@@ -802,21 +802,33 @@ func TestEventEditPreservesStoredSeconds(t *testing.T) {
 	}
 }
 
-func TestEventsCreateFormLeavesCheckoutToPR09(t *testing.T) {
+func TestEventsCreateFormSurfacesCheckoutInputs(t *testing.T) {
 	s, store := newAuthServer(t)
 	cookie := seedAdminToken(t, store, "eventadmin", auth.RoleEventAdmin, eventAdminToken)
 	body := adminGet(s, "/admin/events", cookie).Body.String()
-	if strings.Contains(body, `name="checkout_open"`) || strings.Contains(body, `name="checkout_close"`) {
-		t.Fatal("checkout inputs belong to PR-09; create form must not surface them yet")
+	if !strings.Contains(body, `name="checkout_open"`) || !strings.Contains(body, `name="checkout_close"`) {
+		t.Fatal("PR-09: create form must surface the checkout inputs")
 	}
-	// The backend still accepts and round-trips dormant checkout fields.
+	// A filled pair round-trips (backend since PR-06, UI since PR-09).
 	form := baseEventForm()
 	if rec := adminPost(s, "/admin/events", cookie, form); rec.Code != 303 {
 		t.Fatalf("create = %d %.160q", rec.Code, rec.Body.String())
 	}
 	ev, ok := eventByName(t, store, "Characterization Event")
 	if !ok || ev.CheckoutOpen == nil || ev.CheckoutClose == nil {
-		t.Fatalf("dormant checkout fields did not round-trip: %+v", ev)
+		t.Fatalf("checkout fields did not round-trip: %+v", ev)
+	}
+	// A blank pair stores a null window (fallback semantics, item 79).
+	form = baseEventForm()
+	form.Set("name", "No Checkout Event")
+	form.Set("checkout_open", "")
+	form.Set("checkout_close", "")
+	if rec := adminPost(s, "/admin/events", cookie, form); rec.Code != 303 {
+		t.Fatalf("blank-pair create = %d %.160q", rec.Code, rec.Body.String())
+	}
+	ev, ok = eventByName(t, store, "No Checkout Event")
+	if !ok || ev.CheckoutOpen != nil || ev.CheckoutClose != nil {
+		t.Fatalf("blank pair must store nulls: %+v", ev)
 	}
 }
 

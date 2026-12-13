@@ -21,6 +21,11 @@
       <label>Late after<input type="datetime-local" step="1" name="late_after" value="{{.LateAfter}}" required></label>
       <label>Attendance closes<input type="datetime-local" step="1" name="attendance_close" value="{{.AttendanceClose}}" required></label>
     </div>
+    <div class="form-grid">
+      <label>Checkout opens <span class="muted">(optional)</span><input type="datetime-local" step="1" name="checkout_open" value="{{.CheckoutOpen}}"></label>
+      <label>Checkout closes <span class="muted">(optional)</span><input type="datetime-local" step="1" name="checkout_close" value="{{.CheckoutClose}}"></label>
+    </div>
+    <p class="muted">Leave both checkout times blank to clear the checkout window; students can then check out any time during attendance.</p>
     <p class="muted">Editing an event never rotates or invalidates its event codes.</p>
     <button class="button primary" type="submit">Save event</button>
   </form>

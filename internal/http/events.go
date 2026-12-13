@@ -26,6 +26,7 @@ const (
 	msgEventInvalidTime   = "Enter a valid event date and times."
 	msgCheckoutPair       = "Provide both checkout times or neither."
 	msgCheckoutOrder      = "Checkout times must be in opening, closing order."
+	msgCheckoutBeforeOpen = "Checkout must start at or after attendance opens."
 )
 
 type eventRow struct {
@@ -142,6 +143,14 @@ func (s *Server) parseEventInput(r *stdhttp.Request) (eventInput, string) {
 		}
 		if open.After(close) {
 			return in, msgCheckoutOrder
+		}
+		// PR-09 (item 79): checkout cannot open before check-in opens.
+		// No upper relation to the attendance window is imposed —
+		// checkout legitimately runs past attendance_close (students
+		// leave after check-in ends), and a null pair falls back to the
+		// event window at checkout time (§9).
+		if open.Before(in.AttendanceOpen) {
+			return in, msgCheckoutBeforeOpen
 		}
 		in.CheckoutOpen, in.CheckoutClose = &open, &close
 	}
@@ -467,6 +476,17 @@ type eventFormPageData struct {
 	EventStart      string
 	LateAfter       string
 	AttendanceClose string
+	CheckoutOpen    string
+	CheckoutClose   string
+}
+
+// localInputValuePtr renders an optional stored instant for a form field;
+// nil (no checkout window) renders blank, which posts back as a null pair.
+func localInputValuePtr(t *time.Time, loc *time.Location) string {
+	if t == nil {
+		return ""
+	}
+	return localInputValue(*t, loc)
 }
 
 // localInputValue renders a stored naive-UTC instant as the datetime-local
@@ -508,6 +528,8 @@ func (s *Server) eventEditPage(w stdhttp.ResponseWriter, r *stdhttp.Request) {
 		EventStart:      localInputValue(ev.EventStart, loc),
 		LateAfter:       localInputValue(ev.LateAfter, loc),
 		AttendanceClose: localInputValue(ev.AttendanceClose, loc),
+		CheckoutOpen:    localInputValuePtr(ev.CheckoutOpen, loc),
+		CheckoutClose:   localInputValuePtr(ev.CheckoutClose, loc),
 	}
 
 	s.renderAdmin(w, s.adminTemplate(adminEventFormPage), data)
@@ -528,11 +550,13 @@ func (s *Server) eventEditPost(w stdhttp.ResponseWriter, r *stdhttp.Request) {
 		return
 	}
 	now := s.now()
-	// The form has no checkout inputs until PR-09 surfaces them; an edit
-	// that does not post them must preserve whatever dormant window a
-	// create/API caller stored.
-	postedCheckout := strings.TrimSpace(r.PostFormValue("checkout_open")) != "" ||
-		strings.TrimSpace(r.PostFormValue("checkout_close")) != ""
+	// PR-09 surfaces the checkout inputs: a posted pair (even blank, which
+	// clears the window to null) wins. An edit that posts neither key —
+	// programmatic callers built before the inputs existed — preserves
+	// the stored window instead of erasing it (§9, PR-06 dormant rule).
+	_, hasOpen := r.PostForm["checkout_open"]
+	_, hasClose := r.PostForm["checkout_close"]
+	postedCheckout := hasOpen || hasClose
 	err := s.store.Tx(r.Context(), func(tx *repo.Store) error {
 		ev, err := tx.GetEventByID(r.Context(), id)
 		if err != nil {
