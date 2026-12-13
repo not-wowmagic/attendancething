@@ -127,6 +127,27 @@ func TestBackupCreatesCopyRecordAndAudit(t *testing.T) {
 	}
 }
 
+// Regression (sol-loop R1 S1): with a regular file at the backups root,
+// Stat on any candidate fails with a non-IsNotExist error (ENOTDIR on
+// Linux); backupTargetFor must return promptly, not spin suffixes.
+func TestBackupTargetForBlockedRootReturns(t *testing.T) {
+	root := filepath.Join(t.TempDir(), "backups")
+	if err := os.WriteFile(root, []byte("blocked"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan string, 1)
+	go func() { done <- backupTargetFor(root, "2026-12-13", "080000") }()
+	select {
+	case got := <-done:
+		want := filepath.Join(root, "2026-12-13", "080000.db")
+		if got != want {
+			t.Fatalf("target = %q, want %q", got, want)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("backupTargetFor spun on a blocked root (ENOTDIR loop)")
+	}
+}
+
 func TestBackupRoleDenialAndFailure500(t *testing.T) {
 	s, store, root := newBackupServer(t)
 	// Viewer and staff are below event_admin: 303 to login, nothing created.

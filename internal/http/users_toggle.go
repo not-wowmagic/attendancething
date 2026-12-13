@@ -22,12 +22,21 @@ type userToggleMetadata struct {
 	TargetUserID int64 `json:"target_user_id"`
 }
 
+// Toggle refusals, mapped to templated responses after the transaction.
+var (
+	errToggleSelf        = errors.New("cannot deactivate self")
+	errToggleLastSuper   = errors.New("cannot deactivate the last active super admin")
+	errToggleUserMissing = errors.New("admin user not found")
+)
+
 // toggleUserActive is POST /admin/users/{id}/toggle-active (super_admin):
-// flips the target's active flag. Deactivation refuses self (checked
-// second) and the last active super_admin (checked first, so a sole
-// super_admin deactivating themselves gets the stronger message; with a
-// peer super_admin the self message applies). Deactivation also deletes
-// the target's login sessions — reactivation never resurrects them.
+// flips the target's active flag. The load, both deactivation guards
+// (last-super first, then self — so a sole super_admin deactivating
+// themselves gets the stronger message) and the flip run INSIDE one
+// transaction with an active-only UPDATE, so concurrent toggles/resets
+// cannot pass the guards on stale snapshots or revert a password hash
+// (sol-loop R1 S3). Deactivation also deletes the target's login
+// sessions — reactivation never resurrects them.
 func (s *Server) toggleUserActive(w stdhttp.ResponseWriter, r *stdhttp.Request) {
 	if s.store == nil {
 		s.internalError(w)
@@ -43,61 +52,57 @@ func (s *Server) toggleUserActive(w stdhttp.ResponseWriter, r *stdhttp.Request) 
 		return
 	}
 	ctx := r.Context()
-	target, err := s.store.GetAdminUserByID(ctx, id)
-	if err != nil && !errors.Is(err, sql.ErrNoRows) {
-		s.logger.Error("load user for toggle", "error", err)
-		s.internalError(w)
-		return
-	}
-	if err != nil {
-		s.writeError(w, stdhttp.StatusNotFound, "Not found", msgAdminUserNotFound)
-		return
-	}
 	now := s.now()
-	if target.Active {
-		if target.Role == "super_admin" {
-			count, err := s.store.CountActiveSuperAdmins(ctx)
-			if err != nil {
-				s.logger.Error("count active super admins", "error", err)
-				s.internalError(w)
-				return
+	err := s.store.Tx(ctx, func(tx *repo.Store) error {
+		target, err := tx.GetAdminUserByID(ctx, id)
+		if err != nil {
+			if errors.Is(err, sql.ErrNoRows) {
+				return errToggleUserMissing
 			}
-			if count <= 1 {
-				s.writeError(w, stdhttp.StatusBadRequest, "Bad request", msgDeactivateLastSuper)
-				return
-			}
-		}
-		if target.ID == user.ID {
-			s.writeError(w, stdhttp.StatusBadRequest, "Bad request", msgDeactivateSelf)
-			return
-		}
-	}
-	action := "admin_user_activated"
-	if target.Active {
-		action = "admin_user_deactivated"
-	}
-	target.Active = !target.Active
-	err = s.store.Tx(ctx, func(tx *repo.Store) error {
-		if err := tx.UpdateAdminUser(ctx, target); err != nil {
 			return err
 		}
-		if !target.Active {
-			if _, err := tx.DeleteLoginSessionsForUser(ctx, target.ID, 0); err != nil {
+		action := "admin_user_activated"
+		if target.Active {
+			action = "admin_user_deactivated"
+			if target.Role == "super_admin" {
+				count, err := tx.CountActiveSuperAdmins(ctx)
+				if err != nil {
+					return err
+				}
+				if count <= 1 {
+					return errToggleLastSuper
+				}
+			}
+			if target.ID == user.ID {
+				return errToggleSelf
+			}
+		}
+		if err := tx.SetAdminUserActive(ctx, id, !target.Active); err != nil {
+			return err
+		}
+		if target.Active {
+			if _, err := tx.DeleteLoginSessionsForUser(ctx, id, 0); err != nil {
 				return err
 			}
 		}
-		_, err := tx.AppendAudit(ctx, repo.AuditLog{
+		_, err = tx.AppendAudit(ctx, repo.AuditLog{
 			Timestamp: now, AdminUserID: &user.ID, IPAddress: clientIP(r),
 			Action: action, Result: "success",
-			MetadataJSON: metadataAny(userToggleMetadata{TargetUserID: target.ID}),
+			MetadataJSON: metadataAny(userToggleMetadata{TargetUserID: id}),
 		})
 		return err
 	})
-	if err != nil {
-		if errors.Is(err, repo.ErrNotFound) {
-			s.writeError(w, stdhttp.StatusNotFound, "Not found", msgAdminUserNotFound)
-			return
-		}
+	switch {
+	case errors.Is(err, errToggleUserMissing), errors.Is(err, repo.ErrNotFound):
+		s.writeError(w, stdhttp.StatusNotFound, "Not found", msgAdminUserNotFound)
+		return
+	case errors.Is(err, errToggleLastSuper):
+		s.writeError(w, stdhttp.StatusBadRequest, "Bad request", msgDeactivateLastSuper)
+		return
+	case errors.Is(err, errToggleSelf):
+		s.writeError(w, stdhttp.StatusBadRequest, "Bad request", msgDeactivateSelf)
+		return
+	case err != nil:
 		s.logger.Error("toggle user active", "error", err)
 		s.internalError(w)
 		return

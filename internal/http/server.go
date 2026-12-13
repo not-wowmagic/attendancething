@@ -12,6 +12,7 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"attendancething/internal/auth"
@@ -44,6 +45,10 @@ type Server struct {
 
 	importReports *importReportStore
 	pinDisplays   *pinDisplayStore
+
+	// backupMu serializes backup target selection + VACUUM INTO (see
+	// backup.go; same-second collisions would otherwise race).
+	backupMu sync.Mutex
 }
 
 // New builds a Server. logger may be nil (defaults to stderr text

@@ -129,6 +129,63 @@ func TestToggleRefusesSelfAndLastSuper(t *testing.T) {
 	}
 }
 
+func TestTogglePreservesPasswordHash(t *testing.T) {
+	s, store := newAuthServer(t)
+	adminCookie := seedAdminToken(t, store, "admin", auth.RoleSuperAdmin, usersAdminToken)
+	target := mustMakeUser(t, store, "viewer1", auth.RoleViewer, true)
+	hash, err := auth.HashPassword("target-password-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.SetAdminUserPasswordHash(context.Background(), target.ID, hash); err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 2; i++ { // deactivate, then reactivate
+		if rec := adminPost(s, togglePath(target.ID), adminCookie, url.Values{}); rec.Code != 303 {
+			t.Fatalf("toggle %d = %d", i, rec.Code)
+		}
+	}
+	after, _ := store.GetAdminUserByID(context.Background(), target.ID)
+	if after.PasswordHash != hash {
+		t.Fatal("toggle rewrote the password hash from a stale snapshot")
+	}
+}
+
+// Two super admins deactivating EACH OTHER concurrently must not both
+// succeed: the guards run inside the transaction, so exactly one wins
+// and at least one active super_admin remains (sol-loop R1 S3). Each
+// round uses a fresh server holding ONLY the racing pair, so the
+// last-super guard is the only thing that can save the loser.
+func TestToggleConcurrentMutualDeactivationKeepsOneSuper(t *testing.T) {
+	for round := 0; round < 3; round++ {
+		s, store := newAuthServer(t)
+		x := mustMakeUser(t, store, "racea", auth.RoleSuperAdmin, true)
+		y := mustMakeUser(t, store, "raceb", auth.RoleSuperAdmin, true)
+		seedLoginFor(t, store, x.ID, "tok-x")
+		seedLoginFor(t, store, y.ID, "tok-y")
+		cx := &stdhttp.Cookie{Name: sessionCookieName, Value: "tok-x"}
+		cy := &stdhttp.Cookie{Name: sessionCookieName, Value: "tok-y"}
+		codes := make(chan int, 2)
+		go func() { codes <- adminPost(s, togglePath(y.ID), cx, url.Values{}).Code }()
+		go func() { codes <- adminPost(s, togglePath(x.ID), cy, url.Values{}).Code }()
+		c1, c2 := <-codes, <-codes
+		// One caller wins; the other either loses its session mid-flight
+		// (303 to login) or hits the last-super guard (400).
+		for i, c := range []int{c1, c2} {
+			if c != 303 && c != 400 {
+				t.Fatalf("round %d code%d = %d, want 303 or 400", round, i+1, c)
+			}
+		}
+		n, err := store.CountActiveSuperAdmins(context.Background())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if n != 1 {
+			t.Fatalf("round %d: active super admins = %d, want exactly 1", round, n)
+		}
+	}
+}
+
 func TestToggleUnknownAndRoleDenial(t *testing.T) {
 	s, store := newAuthServer(t)
 	adminCookie := seedAdminToken(t, store, "admin", auth.RoleSuperAdmin, usersAdminToken)

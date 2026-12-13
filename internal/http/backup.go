@@ -29,13 +29,19 @@ func backupRootFor(dbPath string) string {
 
 // backupTargetFor names the next backup file for the given local date
 // and time (Python's %Y-%m-%d/%H%M%S layout), uniquified against existing
-// files with -2, -3, … suffixes.
+// files with -2, -3, … suffixes. The loop advances only while Stat
+// SUCCEEDS (the file exists); any Stat error — missing file, a blocked
+// path component (ENOTDIR/EACCES) — returns the current candidate so
+// MkdirAll/VACUUM INTO surface the real failure as a 500 instead of
+// spinning forever (sol-loop R1 S1: on Linux a regular file at the
+// backups root makes every suffixed Stat fail with ENOTDIR, which
+// os.IsNotExist does not match).
 func backupTargetFor(root, dateStr, timeStr string) string {
 	dir := filepath.Join(root, dateStr)
 	stem := filepath.Join(dir, timeStr)
 	target := stem + ".db"
 	for i := 2; ; i++ {
-		if _, err := os.Stat(target); os.IsNotExist(err) {
+		if _, err := os.Stat(target); err != nil {
 			return target
 		}
 		target = fmt.Sprintf("%s-%d.db", stem, i)
@@ -59,15 +65,20 @@ func (s *Server) backup(w stdhttp.ResponseWriter, r *stdhttp.Request) {
 	now := s.now()
 	root := backupRootFor(s.cfg.DatabasePath)
 	local := now.In(s.locationOrUTC())
+	// Serialize target-picking + VACUUM: two concurrent same-second
+	// backups could otherwise pick the same name, and the loser's
+	// partial-file cleanup would delete the winner's backup (sol-loop
+	// R1 S2). Single-process app, so a mutex is the whole fix.
+	s.backupMu.Lock()
 	target := backupTargetFor(root, local.Format("2006-01-02"), local.Format("150405"))
-	if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
-		s.logger.Error("create backup directory", "error", err)
-		s.internalError(w)
-		return
+	vacErr := os.MkdirAll(filepath.Dir(target), 0o755)
+	if vacErr == nil {
+		vacErr = s.store.VacuumInto(ctx, target)
 	}
-	if err := s.store.VacuumInto(ctx, target); err != nil {
+	s.backupMu.Unlock()
+	if vacErr != nil {
 		_ = os.Remove(target) // never leave a partial backup behind
-		s.logger.Error("create backup copy", "error", err)
+		s.logger.Error("create backup copy", "error", vacErr)
 		s.internalError(w)
 		return
 	}

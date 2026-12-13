@@ -89,6 +89,25 @@ func (s *Store) UpdateAdminUser(ctx context.Context, u AdminUser) error {
 	return nil
 }
 
+// SetAdminUserActive flips only the active flag (toggle data access).
+// The guarded toggle path uses this instead of a full-row update so a
+// concurrent password reset or role change can never be reverted by a
+// stale snapshot (sol-loop R1 S3).
+func (s *Store) SetAdminUserActive(ctx context.Context, id int64, active bool) error {
+	res, err := s.exec(ctx, "UPDATE admin_users SET active=? WHERE id=?", boolArg(active), id)
+	if err != nil {
+		return wrap("set admin user active", err)
+	}
+	n, err := rowsAffected(res)
+	if err != nil {
+		return err
+	}
+	if n == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
 // SetAdminUserPasswordHash replaces the stored hash (PR-04 computes it).
 func (s *Store) SetAdminUserPasswordHash(ctx context.Context, id int64, hash string) error {
 	res, err := s.exec(ctx, "UPDATE admin_users SET password_hash=? WHERE id=?", hash, id)
