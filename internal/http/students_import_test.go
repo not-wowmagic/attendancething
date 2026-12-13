@@ -321,6 +321,20 @@ func TestImportConflictMatrix(t *testing.T) {
 		t.Error("update_pin must replace the stored PIN hash")
 	}
 
+	// update_pin alone replaces only the PIN; the names stay untouched.
+	pinOnly := importAndFollow(t, s, cookie, importHeader+"2026000001,Ignored,Names,BSIT,1,1-1,222222\n",
+		map[string]string{"update_pin": "true"})
+	if pinOnly.Code != 200 || !strings.Contains(pinOnly.Body.String(), "Updated</td><td>1") {
+		t.Fatalf("pin-only update = %d %.200q", pinOnly.Code, pinOnly.Body.String())
+	}
+	pinOnlyStored, _ := store.GetStudentByNumber(ctx, "2026000001")
+	if pinOnlyStored.FirstName != "New" || pinOnlyStored.Section != "9-9" {
+		t.Errorf("update_pin alone must not rewrite names: %+v", pinOnlyStored)
+	}
+	if !auth.VerifyPassword(pinOnlyStored.AttendancePINHash, "222222") {
+		t.Error("update_pin alone must replace the PIN")
+	}
+
 	// update_pin with a malformed PIN rejects the row and changes nothing.
 	badPIN := importAndFollow(t, s, cookie, importHeader+"2026000001,Bad,Person,BSCS,2,9-9,12345\n",
 		map[string]string{"update_existing": "true", "update_pin": "true"})
@@ -328,7 +342,7 @@ func TestImportConflictMatrix(t *testing.T) {
 		t.Fatalf("bad update pin = %d %.200q", badPIN.Code, badPIN.Body.String())
 	}
 	still, _ := store.GetStudentByNumber(ctx, "2026000001")
-	if still.FirstName != "New" || !auth.VerifyPassword(still.AttendancePINHash, "654321") {
+	if still.FirstName != "New" || !auth.VerifyPassword(still.AttendancePINHash, "222222") {
 		t.Error("a rejected update row must not change the student")
 	}
 

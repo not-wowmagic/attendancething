@@ -75,7 +75,7 @@ func AdminTemplates() (*AdminPages, error) {
 		{"admin_student_pin.html", &pages.StudentPIN},
 		{"admin_student_form.html", &pages.StudentForm},
 	} {
-		tmpl, err := template.ParseFS(assets, "templates/admin_base.html", "templates/"+p.file)
+		tmpl, err := template.ParseFS(assets, "templates/admin_base.html", "templates/pager.html", "templates/"+p.file)
 		if err != nil {
 			return nil, err
 		}

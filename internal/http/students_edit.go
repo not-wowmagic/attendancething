@@ -38,7 +38,7 @@ type studentFormData struct {
 // current event's participants (spec §4/65), always including the student's
 // current section so an inactive/odd section is not silently rewritten.
 func (s *Server) studentEditOptions(r *stdhttp.Request, current string) ([]string, error) {
-	event, err := s.currentEvent(r)
+	event, err := s.adminCurrentEvent(r)
 	if err != nil {
 		return nil, err
 	}
@@ -50,22 +50,10 @@ func (s *Server) studentEditOptions(r *stdhttp.Request, current string) ([]strin
 	if err != nil {
 		return nil, err
 	}
-	if current != "" {
-		found := false
-		for _, section := range sections {
-			if section == current {
-				found = true
-				break
-			}
-		}
-		if !found {
-			sections = append(sections, current)
-		}
-	}
-	return sections, nil
+	return withSection(sections, current), nil
 }
 
-func studentFormDataOf(user repo.AdminUser, csrf string, st repo.Student, sections []string) studentFormData {
+func studentFormDataFor(user repo.AdminUser, csrf string, st repo.Student, sections []string) studentFormData {
 	return studentFormData{
 		User: user, CSRF: csrf, Active: "students",
 		ID: st.ID, Number: st.StudentNumber,
@@ -99,7 +87,7 @@ func (s *Server) studentEditPage(w stdhttp.ResponseWriter, r *stdhttp.Request) {
 	}
 	user, _, _ := adminFromContext(r)
 	s.renderAdmin(w, s.adminTemplate(adminStudentFormPage),
-		studentFormDataOf(user, rawCSRF(r), student, sections))
+		studentFormDataFor(user, rawCSRF(r), student, sections))
 }
 
 // studentEditPost is POST /admin/students/{id}/edit: required fields,

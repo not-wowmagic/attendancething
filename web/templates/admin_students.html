@@ -30,7 +30,7 @@
     <input id="roster" type="file" name="roster" accept=".csv,text/csv" required>
     <p class="muted">Required columns: student_number, first_name, last_name, program, year_level, section, pin. Extra columns (including middle_name) are allowed. Existing student numbers are skipped unless you tick update existing.</p>
     <label class="checkbox"><input type="checkbox" name="update_existing" value="true"> Update existing students (name, program, year level, section)</label>
-    <label class="checkbox"><input type="checkbox" name="update_pin" value="true"> Also replace PINs from this CSV (otherwise regenerate a PIN individually; stored PINs are never overwritten by default)</label>
+    <label class="checkbox"><input type="checkbox" name="update_pin" value="true"> Also replace PINs from this CSV (works without update existing; six digits; stored PINs are never overwritten unless this is ticked)</label>
     <button class="button secondary" type="submit">Import</button>
   </form>
 </section>
@@ -73,10 +73,6 @@
       </tbody>
     </table>
   </div>
-  <nav class="pager" aria-label="Student list pagination">
-    <span>Page {{.Pager.Page}} of {{.Pager.Pages}} · {{.Pager.Total}} students</span>
-    {{if .Pager.PrevURL}}<a class="button ghost small" href="{{.Pager.PrevURL}}" rel="prev">Previous</a>{{end}}
-    {{if .Pager.NextURL}}<a class="button ghost small" href="{{.Pager.NextURL}}" rel="next">Next</a>{{end}}
-  </nav>
+  {{template "pager" .Pager}}
 </section>
 {{end}}

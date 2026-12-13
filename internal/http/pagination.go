@@ -64,6 +64,7 @@ type pager struct {
 	Pages   int
 	PerPage int
 	Total   int
+	Label   string // e.g. "students"; the shared pager partial renders it
 	PrevURL string
 	NextURL string
 }

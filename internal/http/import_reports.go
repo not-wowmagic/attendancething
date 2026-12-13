@@ -126,7 +126,7 @@ func importErrorsCSV(report importReportData) (string, error) {
 
 // studentImportErrors is GET /admin/students/import/errors?report=<token>
 // (new route, spec item 66): staff+ download of the rejected rows, owner
-// bound, audited as Python's report_exported action.
+// bound, audited as Python's report_exported action (app/main.py:398).
 func (s *Server) studentImportErrors(w stdhttp.ResponseWriter, r *stdhttp.Request) {
 	if s.store == nil || s.importReports == nil {
 		s.internalError(w)

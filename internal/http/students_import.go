@@ -142,9 +142,9 @@ type importOptions struct {
 //     before any PIN validation, so a bad PIN on a skipped row is not an
 //     error (Python parity);
 //   - updateExisting: name/program/year/section are rewritten, status is
-//     left alone, the stored PIN stays unless updatePIN is also set;
-//   - updatePIN: the CSV PIN replaces the hash, but only when it is exactly
-//     six digits.
+//     left alone, the stored PIN stays;
+//   - updatePIN: the CSV PIN replaces the hash, independently of
+//     updateExisting (names stay), but only when it is exactly six digits.
 func applyStudentImport(ctx context.Context, store *repo.Store, rows []importRow, opts importOptions) (importOutcome, error) {
 	out := importOutcome{}
 	err := store.Tx(ctx, func(tx *repo.Store) error {
@@ -160,45 +160,36 @@ func applyStudentImport(ctx context.Context, store *repo.Store, rows []importRow
 				continue
 			}
 			existing, err := tx.GetStudentByNumber(ctx, number)
-			switch {
-			case err == nil:
-				if !opts.UpdateExisting {
-					out.Skipped++
-					continue
-				}
+			isNew := errors.Is(err, sql.ErrNoRows)
+			if err != nil && !isNew {
+				return err
+			}
+			if !isNew && !opts.UpdateExisting && !opts.UpdatePIN {
+				out.Skipped++
+				continue
+			}
+			// PIN replacement is its own opt-in: it works without
+			// update_existing and validates exactly six digits on every row
+			// whose PIN would change (all new rows, existing only when asked).
+			needsPINHash := isNew || opts.UpdatePIN
+			if isNew || opts.UpdateExisting {
 				if reason := missingRequired(values); reason != "" {
 					out.Rejected = append(out.Rejected, reject(row, reason))
 					continue
 				}
-				if opts.UpdatePIN {
-					if !pinPattern.MatchString(values["pin"]) {
-						out.Rejected = append(out.Rejected, reject(row, "PIN must be exactly 6 digits."))
-						continue
-					}
-					hash, err := auth.HashPassword(values["pin"])
-					if err != nil {
-						return err
-					}
-					existing.AttendancePINHash = hash
-				}
-				applyImportValues(&existing, values)
-				if err := tx.UpdateStudent(ctx, existing); err != nil {
-					return err
-				}
-				out.Updated++
-			case errors.Is(err, sql.ErrNoRows):
-				if reason := missingRequired(values); reason != "" {
-					out.Rejected = append(out.Rejected, reject(row, reason))
-					continue
-				}
+			}
+			var hash string
+			if needsPINHash {
 				if !pinPattern.MatchString(values["pin"]) {
 					out.Rejected = append(out.Rejected, reject(row, "PIN must be exactly 6 digits."))
 					continue
 				}
-				hash, err := auth.HashPassword(values["pin"])
+				hash, err = auth.HashPassword(values["pin"])
 				if err != nil {
 					return err
 				}
+			}
+			if isNew {
 				student := repo.Student{
 					StudentNumber: number, AttendancePINHash: hash, Status: "active",
 					CreatedAt: opts.Now, UpdatedAt: opts.Now,
@@ -208,9 +199,18 @@ func applyStudentImport(ctx context.Context, store *repo.Store, rows []importRow
 					return err
 				}
 				out.Created++
-			default:
+				continue
+			}
+			if opts.UpdateExisting {
+				applyImportValues(&existing, values)
+			}
+			if opts.UpdatePIN {
+				existing.AttendancePINHash = hash
+			}
+			if err := tx.UpdateStudent(ctx, existing); err != nil {
 				return err
 			}
+			out.Updated++
 		}
 		audit := opts.Audit
 		audit.Timestamp = opts.Now

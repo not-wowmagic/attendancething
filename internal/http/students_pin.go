@@ -20,8 +20,6 @@ import (
 // pinDisplayTTL bounds how long a generated PIN waits for its redirect GET.
 const pinDisplayTTL = 10 * time.Minute
 
-const msgAdminStudentNotFound = "Student not found" // app/main.py:354
-
 // pinDisplay is one admin session's pending one-time PIN.
 type pinDisplay struct {
 	StudentID int64

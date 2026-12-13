@@ -240,7 +240,7 @@ func TestAdminTemplatesParseAndRender(t *testing.T) {
 			"Program": "BSIT", "YearSection": "1 / 1-1", "StatusTitle": "Active",
 		}},
 		"Pager": map[string]any{
-			"Page": 1, "Pages": 2, "PerPage": 50, "Total": 3,
+			"Page": 1, "Pages": 2, "PerPage": 50, "Total": 3, "Label": "students",
 			"NextURL": "/admin/students?page=2", "PrevURL": "",
 		},
 	}); err != nil {

@@ -139,6 +139,37 @@ func TestManualAttendanceReasonBoundaryAndStatuses(t *testing.T) {
 	}
 }
 
+func TestStudentsPageManualFormAfterWindowCloses(t *testing.T) {
+	s, store := newAuthServer(t)
+	id := mustCreateStudent(t, store, "2026000001", "Gabriel", "M", "Wong", "BSIT", "1-1")
+	inactiveID := mustCreateStudent(t, store, "2026000009", "Ina", "", "Ctive", "BSIT", "9-9")
+	inactive, err := store.GetStudentByID(context.Background(), inactiveID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	inactive.Status = "inactive"
+	if err := store.UpdateStudent(context.Background(), inactive); err != nil {
+		t.Fatal(err)
+	}
+	// Active today but closed: Python's current_event still returns it.
+	ev := seedNamedEvent(t, store, "Closed Event", -3*time.Hour, -time.Minute)
+	if err := store.AddParticipant(context.Background(), ev.ID, inactiveID); err != nil {
+		t.Fatal(err)
+	}
+	cookie := seedAdminToken(t, store, "staff", auth.RoleStaff, "token-manual-closed")
+	body := adminGet(s, "/admin/students", cookie).Body.String()
+	if !strings.Contains(body, `action="/admin/manual-attendance"`) {
+		t.Error("manual attendance form must stay available after the window closes (Python current_event)")
+	}
+	if !strings.Contains(body, `<option value="9-9"`) {
+		t.Error("participant section missing after close")
+	}
+	editBody := adminGet(s, "/admin/students/"+itoa(id)+"/edit", cookie).Body.String()
+	if !strings.Contains(editBody, `<option value="9-9"`) {
+		t.Error("edit form must keep participant sections after close")
+	}
+}
+
 func TestManualAttendanceRolesCSRFAndIDs(t *testing.T) {
 	s, store := newAuthServer(t)
 	ev, students := seedPublicFixture(t, store, -30*time.Minute, time.Hour)

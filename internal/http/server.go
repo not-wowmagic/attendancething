@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	stdhttp "net/http"
 	"os"
+	"strconv"
 	"strings"
 	"time"
 
@@ -100,6 +101,16 @@ func (s *Server) registerRoutes(mux *stdhttp.ServeMux) {
 	mux.Handle("POST /admin/logout",
 		s.SessionAuth(s.RequireRole(auth.RoleViewer, stdhttp.HandlerFunc(s.logoutPost))))
 	mux.HandleFunc("/", s.notFound)
+}
+
+// pathID parses a positive integer {id} path segment shared by the admin
+// detail/action routes.
+func pathID(r *stdhttp.Request) (int64, bool) {
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil || id <= 0 {
+		return 0, false
+	}
+	return id, true
 }
 
 // wrap applies the middleware chain. requestLog is outermost so panics

@@ -119,6 +119,13 @@ func TestStudentsPageSectionFilterUsesDistinctSections(t *testing.T) {
 	if !strings.Contains(stale, "No matching students.") {
 		t.Error("stale section filter must still narrow the list")
 	}
+	padded := adminGet(s, "/admin/students?section=%201-1", cookie).Body.String()
+	if strings.Contains(padded, `value=" 1-1"`) {
+		t.Errorf("padded ?section= must be trimmed before it reaches the filter/options: %.400q", padded)
+	}
+	if !strings.Contains(padded, "Ana Cruz") {
+		t.Error("trimmed section filter must still match the roster")
+	}
 }
 
 func TestStudentsNavLinkByRole(t *testing.T) {

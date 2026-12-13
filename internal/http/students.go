@@ -7,11 +7,15 @@ import (
 	"database/sql"
 	"errors"
 	stdhttp "net/http"
-	"strconv"
+	"strings"
 
 	"attendancething/internal/auth"
 	"attendancething/internal/repo"
 )
+
+// msgAdminStudentNotFound is Python's admin student 404 copy
+// (app/main.py:354), shared by edit and PIN routes.
+const msgAdminStudentNotFound = "Student not found"
 
 // studentRow is one pre-formatted table row (templates never format).
 type studentRow struct {
@@ -49,7 +53,7 @@ func (s *Server) studentsPage(w stdhttp.ResponseWriter, r *stdhttp.Request) {
 	}
 	user, _, _ := adminFromContext(r)
 	q := r.URL.Query()
-	filter := repo.StudentQuery{Term: q.Get("q"), Section: q.Get("section")}
+	filter := repo.StudentQuery{Term: q.Get("q"), Section: strings.TrimSpace(q.Get("section"))}
 	p := parsePagination(q)
 	students, total, err := s.store.SearchStudentsPage(r.Context(), filter, p.PerPage, p.offset())
 	if err != nil {
@@ -65,7 +69,7 @@ func (s *Server) studentsPage(w stdhttp.ResponseWriter, r *stdhttp.Request) {
 			return
 		}
 	}
-	event, err := s.currentEvent(r)
+	event, err := s.adminCurrentEvent(r)
 	if err != nil {
 		s.logger.Error("current event", "error", err)
 		s.internalError(w)
@@ -85,18 +89,7 @@ func (s *Server) studentsPage(w stdhttp.ResponseWriter, r *stdhttp.Request) {
 	}
 	// A ?section= that is not a current option (stale bookmark) must still
 	// show as selected instead of silently falling back to "All sections".
-	if filter.Section != "" {
-		found := false
-		for _, section := range sections {
-			if section == filter.Section {
-				found = true
-				break
-			}
-		}
-		if !found {
-			sections = append(sections, filter.Section)
-		}
-	}
+	sections = withSection(sections, filter.Section)
 	rows := make([]studentRow, 0, len(students))
 	for _, st := range students {
 		rows = append(rows, studentRow{
@@ -114,35 +107,47 @@ func (s *Server) studentsPage(w stdhttp.ResponseWriter, r *stdhttp.Request) {
 	if eventOpt != nil {
 		columns++
 	}
+	pg := newPager(p, total, "/admin/students", q)
+	pg.Label = "students"
 	s.renderAdmin(w, s.adminTemplate(adminStudentsPage), studentsPageData{
 		User: user, CSRF: rawCSRF(r), Active: "students",
 		Q: filter.Term, Section: filter.Section, Sections: sections,
 		Students:  rows,
-		Pager:     newPager(p, total, "/admin/students", q),
+		Pager:     pg,
 		CanManage: canManage,
 		Columns:   columns,
 		Event:     eventOpt,
 	})
 }
 
-// pathID parses a positive integer {id} path segment.
-func pathID(r *stdhttp.Request) (int64, bool) {
-	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
-	if err != nil || id <= 0 {
-		return 0, false
+// withSection keeps a value selectable even when it is not among the current
+// options (a stale list filter, or an inactive student who is not a
+// participant). Empty values mean "All sections" and add nothing.
+func withSection(options []string, section string) []string {
+	if section == "" {
+		return options
 	}
-	return id, true
+	for _, option := range options {
+		if option == section {
+			return options
+		}
+	}
+	return append(options, section)
 }
 
-// currentEvent resolves the page's event the same way the public form does
-// (PR-05 resolver, no pin): in-window first, else the earliest upcoming.
-func (s *Server) currentEvent(r *stdhttp.Request) (*repo.Event, error) {
+// adminCurrentEvent is Python's current_event (app/main.py:63-65): today's
+// active event with the latest attendance_open, regardless of whether its
+// window has closed. The roster needs it after close (manual attendance is a
+// staff action at any hour) and for participant sections; the public form
+// keeps PR-05's in-window/upcoming resolver (D17).
+func (s *Server) adminCurrentEvent(r *stdhttp.Request) (*repo.Event, error) {
 	now := s.now()
-	events, err := s.store.ListActiveEventsOnDate(r.Context(), todayText(now, s.locationOrUTC()))
+	today := todayText(now, s.locationOrUTC())
+	events, err := s.store.ListActiveEventsOnDate(r.Context(), today)
 	if err != nil {
 		return nil, err
 	}
-	return resolveCurrentEvent(events, "", now), nil
+	return selectDashboardEvent(events, "", today), nil
 }
 
 // studentError renders Python's "Student not found" 404 for a missing row and
