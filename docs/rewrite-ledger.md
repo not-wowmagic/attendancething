@@ -1761,7 +1761,8 @@ checked against `--help` (logged here rather than claiming an unrun proof).
 
 PR-16 commits (branch `phase-16-release`; running total from `git log`):
 
-1. `feat: [P16] link the CSV/PDF exports from the dashboard and event detail (D45)`
+1. `04174d4 feat: [P16] link the CSV/PDF exports from the dashboard and event detail (D45)`
+2. `feat: [P16] confirm and pin the process-environment-only configuration contract (D46)`
 
 **D45 - report export links (decided: add the minimal links).** PR-15's docs
 verification proved both export routes work (`report.csv` 200 text/csv,
@@ -1785,6 +1786,19 @@ and the overflow assertions stayed green at every width. The two affected
 IMAGE pairs were also re-embedded in `docs/USER_GUIDE.html` so the guide
 shows the buttons it now describes. README, the event runbook and the
 migration guide no longer say "no export button".
+
+**D46 - `.env` is a reference, not an input (confirmed; no parser added).** The
+Go binary reads `os.Getenv` only. A Python operator's `.env` was read by
+pydantic's settings loader, so the upgrade path could silently lose settings.
+The tasking's resolution is documentation + one proof, not a parser: README
+"Configuration" already said so, `.env.example`'s header says so, and this
+commit adds a DEPLOYMENT "Configuration" section that tells the operator
+where the environment must be set (shell, systemd `Environment=`, Task
+Scheduler action) and names the Python difference on the upgrade path.
+`TestDotEnvFileIsNotRead` plants a `.env` with three settings in the working
+directory and asserts the loader still returns the defaults, so a future
+dotenv reader must change the test and the docs together. `grep -rn "dotenv"
+--include=*.go` finds nothing; `go.mod` gained no dependency.
 
 PR-03 commits (branch `phase-03-db-migrations`):
 
@@ -2703,6 +2717,7 @@ body for the exact final run). Existing tests were not modified or weakened;
 | 147 | The migration guide's user steps omit dev-only fixture commands | The guide is for operators; fixture provenance and exact `migrate` outputs are recorded in this ledger rather than as an instruction that dies with `scripts/` in PR-16. |
 | 148 | QR/poster address is the request Host; docs require printing from the LAN address | `internal/http/qr.go` builds `scheme://r.Host/?e=<id>`, so a poster printed from `localhost` sends every phone to itself. This is an operational rule, not a code change in a docs PR. |
 | 149 | D45: export links are two `button secondary small` anchors on the dashboard and event detail, not a new export screen or per-row list buttons | Item 135/tasking asks for "minimal export links ... using the redesigned tokens". The dashboard serves every role that can export (viewer+) and follows the selected event; the detail page carries the same pair beside `Back to events`. Adding Python's per-row buttons to the list would duplicate the detail surface and require a count/date column the list view does not render; a dedicated export panel would be new surface for two existing routes. The routes, filenames and audit rows stay exactly as shipped. |
+| 150 | D46: `.env` stays unparsed, documented and tested rather than supported by a loader | A single deployed binary takes configuration from its launcher's environment; supporting `.env` would add a dependency and a second, cwd-relative configuration source that behaves differently under a service manager. The contract is now stated in README, `.env.example` and DEPLOYMENT (with the Python difference on the upgrade path) and pinned by `TestDotEnvFileIsNotRead` (a planted `.env` leaves the defaults intact), so the "my .env is ignored" failure is documented before it is experienced. |
 
 ## Known divergences found (Python actual vs spec inventory)
 
@@ -2757,7 +2772,7 @@ not fixed in Python.
 | D43 | `smoke --db` is a Go-only flag (defaulting to the configured database path); Python's smoke never opens the database | Item 117 requires section options to MATCH the DB, which an HTTP-only client cannot know; the flag default-resolves through config so the check runs even for the bare Python-shaped invocation, and a missing database fails the step. | `internal/cli/smoke.go`; `TestSmokePassesAgainstSeededServer`, `TestSmokeBareUsesDefaultDBPath` |
 | D44 | Go `GET /health` is a readiness probe (DB ping + `schema_version`, 503 when unavailable/pending/newer); Python's was static and PR-04's §9-34 kept Go's static deliberately | PR-14 item 123 supersedes §9-34: load balancers/probes should go red when the DB or migrations are broken, not just when the process is up. 200 shape is additive (`status`/`time`/`offline` kept; `db`/`schema_version` added); 503 bodies carry only a generic detail. Python app/tests unchanged; Go smoke now requires `db==ok` + exact embedded version. | `internal/http/server.go` health; `internal/repo` Ping/SchemaVersion; `TestHealth*`, `TestSmokePassesAgainstSeededServer` |
 | D45 | Go events/detail templates rendered no CSV/PDF export link (Python's Events list had per-row CSV/PDF buttons); the report routes themselves work | Found by PR-15 docs verification: `GET /admin/events/{id}/report.csv` returned 200 `text/csv` (57,939 B) and `.pdf` 200 `application/pdf` (118,138 B), but `grep report web/templates` found no link. Resolved in PR-16 (first commit, §9-149): the dashboard and event detail render **Export CSV** / **Export PDF** buttons (viewer+/event_admin+ respectively, i.e. every role that may export), exact routes and filenames unchanged, audit-on-export untouched, with before/after pairs under `docs/screenshots/d45/`. | `web/templates/admin_dashboard.html`, `admin_event_detail.html`; `TestReportExportLinksRenderOnDashboardAndEventDetail` |
-| D46 | The Go binary does not parse a `.env` file; Python's pydantic settings did | The Go config reads `os.Getenv` only (no dotenv package/code). PR-15 documents process-environment-only configuration in README and `.env.example`; a migrated operator who relied on `.env` must export the variables in the service/task environment. | `internal/config/config.go` `Load(os.Getenv, ...)`; `grep -rn "dotenv\|\.env" --include=*.go` finds only a test helper name |
+| D46 | The Go binary does not parse a `.env` file; Python's pydantic settings did | The Go config reads `os.Getenv` only (no dotenv package/code). Accepted by design in PR-16 (second commit, §9-150): Python's in-process `BaseSettings` read `.env` automatically, while a single-binary service takes its environment from the launcher (shell, systemd `Environment=`, Task Scheduler action), so a second in-process source would split configuration authority and add a dependency for nothing. The contract is stated where an operator meets it - README "Configuration", `.env.example` header, and DEPLOYMENT "Configuration" (which names the Python difference on the upgrade path) - and pinned by `TestDotEnvFileIsNotRead`, which plants a `.env` in the working directory and asserts the defaults survive. No parser dependency was added. | `internal/config/config.go` `Load(os.Getenv, ...)`; `internal/config/config_test.go` `TestDotEnvFileIsNotRead`; `grep -rn "dotenv" --include=*.go` finds nothing |
 
 ## Blockers and resolutions
 

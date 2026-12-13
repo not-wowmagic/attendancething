@@ -92,6 +92,34 @@ func TestEnvValuesAndOverrides(t *testing.T) {
 	}
 }
 
+// TestDotEnvFileIsNotRead pins the documented configuration contract
+// (D46): the binary reads the process environment only and never parses a
+// .env file. operators migrating from the Python app, whose settings loader
+// did read .env, must export the variables where the process starts. If a
+// dotenv reader is ever added, this test and the docs must change together.
+func TestDotEnvFileIsNotRead(t *testing.T) {
+	dir := t.TempDir()
+	dotenv := "ATTENDANCE_DATABASE_URL=sqlite:///" + filepath.ToSlash(filepath.Join(dir, "from-dotenv.db")) +
+		"\nATTENDANCE_TIMEZONE=UTC\nATTENDANCE_SESSION_RETENTION_DAYS=3\n"
+	if err := os.WriteFile(filepath.Join(dir, ".env"), []byte(dotenv), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(dir)
+	for _, k := range []string{"ATTENDANCE_DATABASE_URL", "ATTENDANCE_TIMEZONE", "ATTENDANCE_SESSION_RETENTION_DAYS"} {
+		t.Setenv(k, "")
+	}
+	cfg, err := Load(os.Getenv, noopWarn, Overrides{})
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if want := filepath.Join("data", "attendance.db"); cfg.DatabasePath != want {
+		t.Errorf("database path = %q, want the default %q (.env must not be read)", cfg.DatabasePath, want)
+	}
+	if cfg.Location == nil || cfg.Location.String() != defaultTimezone || cfg.SessionRetentionDays != 30 {
+		t.Errorf("cfg = %+v loc %v, want the defaults (.env must not be read)", cfg, cfg.Location)
+	}
+}
+
 func TestOverridesSkippedBadEnvValues(t *testing.T) {
 	dir := t.TempDir()
 	env := map[string]string{
