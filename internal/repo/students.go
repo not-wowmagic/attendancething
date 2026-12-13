@@ -152,21 +152,35 @@ func (s *Store) DeleteStudent(ctx context.Context, id int64) error {
 	return nil
 }
 
+// StudentQuery is the students list filter set: a free-text term matched
+// against the Python fields, plus an optional exact section filter.
+type StudentQuery struct {
+	Term    string
+	Section string
+}
+
 // SearchStudentsPage mirrors GET /admin/students' filters: substring match
 // (SQL LIKE, Python's ilike on SQLite) over
 // student_number/first_name/last_name/program/section, ordered by
 // last_name, first_name (id breaks ties so pagination is stable). It also
 // returns the unpaginated total so the HTTP layer can size its pager.
 // Python truncated at LIMIT 100; paging replaces that (spec §4 pagination).
-func (s *Store) SearchStudentsPage(ctx context.Context, term string, limit, offset int) ([]Student, int, error) {
-	term = strings.TrimSpace(term) // Python: q.strip() before filtering
-	where := ""
+func (s *Store) SearchStudentsPage(ctx context.Context, filter StudentQuery, limit, offset int) ([]Student, int, error) {
+	conds := []string{}
 	args := []any{}
-	if term != "" {
+	if term := strings.TrimSpace(filter.Term); term != "" { // Python: q.strip()
 		like := "%" + term + "%"
-		where = ` WHERE student_number LIKE ? OR first_name LIKE ? OR last_name LIKE ?
-			OR program LIKE ? OR section LIKE ?`
+		conds = append(conds, `(student_number LIKE ? OR first_name LIKE ? OR last_name LIKE ?
+			OR program LIKE ? OR section LIKE ?)`)
 		args = append(args, like, like, like, like, like)
+	}
+	if section := strings.TrimSpace(filter.Section); section != "" {
+		conds = append(conds, "section = ?")
+		args = append(args, section)
+	}
+	where := ""
+	if len(conds) > 0 {
+		where = " WHERE " + strings.Join(conds, " AND ")
 	}
 	var total int
 	if err := s.sqldb.QueryRowContext(ctx, "SELECT COUNT(*) FROM students"+where, args...).Scan(&total); err != nil {

@@ -1,0 +1,48 @@
+{{define "title"}}Students{{end}}
+{{define "content"}}
+<div class="page-heading">
+  <div><p class="school-kicker">ROSTER &amp; ATTENDANCE</p><h1>Students</h1></div>
+</div>
+<section class="panel toolbar">
+  <form method="get" action="/admin/students" class="filter-row">
+    <label for="q">Search students</label>
+    <input id="q" name="q" value="{{.Q}}" placeholder="Number, name, program, or section">
+    {{if .Sections}}
+    <label for="section">Section</label>
+    <select id="section" name="section">
+      <option value="">All sections</option>
+      {{range .Sections}}<option value="{{.}}" {{if eq . $.Section}}selected{{end}}>{{.}}</option>{{end}}
+    </select>
+    {{end}}
+    <label for="per-page">Per page</label>
+    <select id="per-page" name="per_page">
+      <option value="50" {{if eq .Pager.PerPage 50}}selected{{end}}>50</option>
+      <option value="100" {{if eq .Pager.PerPage 100}}selected{{end}}>100</option>
+      <option value="200" {{if eq .Pager.PerPage 200}}selected{{end}}>200</option>
+    </select>
+    <button class="button secondary" type="submit">Search</button>
+  </form>
+</section>
+<section class="panel">
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Student</th><th>Program</th><th>Year / Section</th><th>Status</th></tr></thead>
+      <tbody>
+        {{range .Students}}
+        <tr>
+          <td><strong>{{.FullName}}</strong><small>{{.Number}}</small></td>
+          <td>{{.Program}}</td>
+          <td>{{.YearSection}}</td>
+          <td><span class="status {{.Status}}">{{.StatusTitle}}</span></td>
+        </tr>
+        {{else}}<tr><td colspan="4">No matching students.</td></tr>{{end}}
+      </tbody>
+    </table>
+  </div>
+  <nav class="pager" aria-label="Student list pagination">
+    <span>Page {{.Pager.Page}} of {{.Pager.Pages}} · {{.Pager.Total}} students</span>
+    {{if .Pager.PrevURL}}<a class="button ghost small" href="{{.Pager.PrevURL}}" rel="prev">Previous</a>{{end}}
+    {{if .Pager.NextURL}}<a class="button ghost small" href="{{.Pager.NextURL}}" rel="next">Next</a>{{end}}
+  </nav>
+</section>
+{{end}}

@@ -174,7 +174,7 @@ func (s *Server) beginEventAction(w stdhttp.ResponseWriter, r *stdhttp.Request) 
 	if !s.checkAdminCSRF(w, r, session) {
 		return repo.AdminUser{}, 0, false
 	}
-	id, ok := eventID(r)
+	id, ok := pathID(r)
 	if !ok {
 		s.writeError(w, stdhttp.StatusNotFound, "Not found", msgEventNotFound)
 		return repo.AdminUser{}, 0, false
@@ -283,15 +283,6 @@ func (s *Server) eventsCreate(w stdhttp.ResponseWriter, r *stdhttp.Request) {
 	stdhttp.Redirect(w, r, "/admin/events", stdhttp.StatusSeeOther)
 }
 
-// eventID parses the {id} path segment.
-func eventID(r *stdhttp.Request) (int64, bool) {
-	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
-	if err != nil || id <= 0 {
-		return 0, false
-	}
-	return id, true
-}
-
 // errActiveEventMissing maps rotate-code's "not found or not active" branch
 // to Python's 404 (app/main.py:281-283).
 var errActiveEventMissing = errors.New("active event not found")
@@ -310,7 +301,7 @@ func (s *Server) eventDetail(w stdhttp.ResponseWriter, r *stdhttp.Request) {
 		s.internalError(w)
 		return
 	}
-	id, ok := eventID(r)
+	id, ok := pathID(r)
 	if !ok {
 		s.writeError(w, stdhttp.StatusNotFound, "Not found", msgEventNotFound)
 		return
@@ -497,7 +488,7 @@ func (s *Server) eventEditPage(w stdhttp.ResponseWriter, r *stdhttp.Request) {
 		s.internalError(w)
 		return
 	}
-	id, ok := eventID(r)
+	id, ok := pathID(r)
 	if !ok {
 		s.writeError(w, stdhttp.StatusNotFound, "Not found", msgEventNotFound)
 		return

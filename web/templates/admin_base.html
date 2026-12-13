@@ -14,6 +14,7 @@
     <nav aria-label="Admin navigation">
       <a href="/admin" {{if eq .Active "dashboard"}}aria-current="page"{{end}}>Dashboard</a>
       {{if or (eq .User.Role "event_admin") (eq .User.Role "super_admin")}}<a href="/admin/events" {{if eq .Active "events"}}aria-current="page"{{end}}>Events</a>{{end}}
+      {{if ne .User.Role "viewer"}}<a href="/admin/students" {{if eq .Active "students"}}aria-current="page"{{end}}>Students</a>{{end}}
     </nav>
     <form method="post" action="/admin/logout">
       <input type="hidden" name="csrf" value="{{.CSRF}}">

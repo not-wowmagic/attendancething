@@ -36,7 +36,7 @@ func TestStudentCRUDAndSearch(t *testing.T) {
 
 	// Search mirrors Python: number/name/program/section substrings.
 	for term, want := range map[string]int{"2026": 2, "gab": 1, "CRUZ": 1, "bsit": 1, "1-2": 1, "zzz": 0} {
-		rows, total, err := s.SearchStudentsPage(ctx, term, 50, 0)
+		rows, total, err := s.SearchStudentsPage(ctx, repo.StudentQuery{Term: term}, 50, 0)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -45,16 +45,16 @@ func TestStudentCRUDAndSearch(t *testing.T) {
 		}
 	}
 	// Python strips q (main.py:313): padded term matches, whitespace-only = all.
-	padded, _, err := s.SearchStudentsPage(ctx, "  gab  ", 50, 0)
+	padded, _, err := s.SearchStudentsPage(ctx, repo.StudentQuery{Term: "  gab  "}, 50, 0)
 	if err != nil || len(padded) != 1 {
 		t.Fatalf("padded search = %d rows, %v, want 1", len(padded), err)
 	}
-	wsOnly, _, err := s.SearchStudentsPage(ctx, "   ", 50, 0)
+	wsOnly, _, err := s.SearchStudentsPage(ctx, repo.StudentQuery{Term: "   "}, 50, 0)
 	if err != nil || len(wsOnly) != 2 {
 		t.Fatalf("whitespace-only search = %d rows, %v, want 2 (unfiltered)", len(wsOnly), err)
 	}
 	// Empty term: all, ordered last_name/first_name (Cruz before Wong).
-	all, total, err := s.SearchStudentsPage(ctx, "", 50, 0)
+	all, total, err := s.SearchStudentsPage(ctx, repo.StudentQuery{Term: ""}, 50, 0)
 	if err != nil || len(all) != 2 || total != 2 || all[0].LastName != "Cruz" {
 		t.Fatalf("all = %+v (total %d), %v", all, total, err)
 	}
@@ -125,7 +125,7 @@ func TestSearchStudentsPagination(t *testing.T) {
 		{"Echo"},
 	}
 	for page, wantLast := range want {
-		rows, total, err := s.SearchStudentsPage(ctx, "", 2, page*2)
+		rows, total, err := s.SearchStudentsPage(ctx, repo.StudentQuery{Term: ""}, 2, page*2)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -142,9 +142,18 @@ func TestSearchStudentsPagination(t *testing.T) {
 		}
 	}
 	// Offset past the end returns an empty page, still with the full total.
-	rows, total, err := s.SearchStudentsPage(ctx, "", 2, 10)
+	rows, total, err := s.SearchStudentsPage(ctx, repo.StudentQuery{Term: ""}, 2, 10)
 	if err != nil || len(rows) != 0 || total != 5 {
 		t.Fatalf("past-end page = %d rows total %d err %v", len(rows), total, err)
+	}
+	// Exact section filter combines with the text term.
+	sections, total, err := s.SearchStudentsPage(ctx, repo.StudentQuery{Section: "1-1"}, 50, 0)
+	if err != nil || len(sections) != 5 || total != 5 {
+		t.Fatalf("section filter = %d rows total %d err %v", len(sections), total, err)
+	}
+	none, total, err := s.SearchStudentsPage(ctx, repo.StudentQuery{Section: "no-such-section"}, 50, 0)
+	if err != nil || len(none) != 0 || total != 0 {
+		t.Fatalf("unknown section = %d rows total %d err %v", len(none), total, err)
 	}
 }
 
