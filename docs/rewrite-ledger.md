@@ -19,7 +19,7 @@ Baseline numbers: [docs/baseline-metrics.md](baseline-metrics.md).
 | PR-10 | Phase 9 — Bulk assign, participants, backups & prune preview | 15 | 169 |
 | PR-11 | Phase 10 — UI redesign (tokens, shell, public/admin pages, print, guidelines audit) | 19 | 188 |
 | PR-12 | Phase 11 — A11y + responsive hardening (keyboard, SR semantics, motion/forced-colors, touch, reflow, axe, Lighthouse) | 12 | 200 |
-| PR-13 | Phase 12 — CLI parity (seed/backup/restore/prune/loadcheck/smoke/migrate, help + exit codes) | 11 | 211 |
+| PR-13 | Phase 12 — CLI parity (seed/backup/restore/prune/loadcheck/smoke/migrate, help + exit codes) | 13 | 213 |
 
 PR-07 commits (branch `phase-07-students-import`; running total from `git log`):
 
@@ -1058,7 +1058,9 @@ PR-13 commits (branch `phase-13-cli-parity`; running total from `git log`):
 8. `63d92b9 feat: [P13] add smoke command with inverted check-form assertions`
 9. `18504c7 docs: [P13] document CLI commands, exit codes and parity in README and ledger`
 10. `cbd62d6 fix: [P13] address sol-loop and code-review findings: serve help, smoke db default, prune dry-run readonly`
-11. this commit (PR #24 watcher precedent + final count; running total 200 + 11 = 211)
+11. `4f6098d docs: [P13] record PR #24 watcher precedent and final commit count (211)`
+12. `fc15ae8 fix: [P13] compare symlink-resolved restore paths in test (CI round 1)`
+13. this commit (final count correction after CI round 1; running total 200 + 13 = 213)
 
 Every commit was verified with the full gate before committing (`scripts/check.ps1`
 ALL PASS: gofmt, vet, tests, govulncheck, both `CGO_ENABLED=0` builds; final
