@@ -57,8 +57,31 @@ Run (the data directory and database are created and migrated on first start):
 
 `serve --host/--port/--db` flags set the listen address (default
 `0.0.0.0:8000`) and override `ATTENDANCE_DATABASE_URL` (a `sqlite:///path`
-URL or a bare path; default `data/attendance.db`). The remaining settings
-are environment-only:
+URL or a bare path; default `data/attendance.db`).
+
+### Go CLI commands
+
+The binary replaces every Python script (results on stdout, logs on
+stderr; `--db PATH` overrides the database path on every database
+command; `<command> --help` documents each command's flags):
+
+| Command | What it does |
+| --- | --- |
+| `serve [--host H] [--port P] [--db PATH]` | Run the HTTP server |
+| `seed [--db PATH]` | Demo data like `scripts/seed_demo.py`: admin `admin` / `ChangeMeNow!2026`, up to 1,000 demo students, today's demo event (code `741926`, seed only) with 120 pre-attended, 9 historical closed events. Plaintext PINs go only to `demo_pins.csv` beside the database (created `0600` where the OS allows; gitignored, never printed). Re-running is idempotent. |
+| `backup [--db PATH]` | Online backup to `backups/YYYY-MM-DD/HHMMSS.db` beside the database plus a `scheduled` backups row (like `scripts/backup.py`); prints the path. |
+| `restore <file> --confirm [--db PATH]` | Replace the database with a backup **inside** the backups dir after an integrity check, keeping a safety copy in `backups/pre-restore/`. Stop the server first. Without `--confirm` nothing changes. |
+| `prune [--db PATH] [--dry-run]` | Retention cleanup like `scripts/prune_sessions.py` (`ATTENDANCE_SESSION_RETENTION_DAYS`, default 30); `--dry-run` only reports the counts. |
+| `loadcheck [--url URL] [--requests N] [--workers N]` | Time repeated GETs and print `requests=N p50=Xms p95=Yms max=Zms` (like `scripts/load_check.py`). |
+| `smoke [--base-url URL] [--output PATH] [--db PATH]` | End-to-end checks against a **running** server (like `scripts/smoke_test.py`): health, public form, demo login, dashboard, admin pages, backup, demo PDF. |
+| `migrate [apply\|status] [--db PATH]` | Apply embedded migrations (bare `migrate` = `apply`) or print `schema_version`/`pending` without applying. |
+| `version` | Print the build version |
+
+Exit codes on every command: `0` success, `1` runtime failure,
+`2` usage error (including missing `restore --confirm`). No command
+prints usage to stdout except `--help`/`help` topics (exit `0`).
+
+The remaining settings are environment-only:
 `ATTENDANCE_TIMEZONE` (default `Asia/Manila`), `ATTENDANCE_SECURE_COOKIES`
 (`true`/`false`/`1`/`0`, default false — unlike the Python app, any other
 value is an error), and `ATTENDANCE_SESSION_RETENTION_DAYS` (default 30).
@@ -77,10 +100,10 @@ Check the Go code with the same gate CI runs:
 - Import roster CSV from **Students**. Required columns: `student_number,first_name,last_name,program,year_level,section,pin`; optional `middle_name`.
 - Create an event and check **Assign every active student**, or assign all later.
 - Export CSV/PDF from **Events**. PINs are never included.
-- Create an online-safe SQLite backup from the dashboard or run `python -m scripts.backup` from Task Scheduler/cron.
-- With Uvicorn stopped, restore a verified repository backup using `python -m scripts.restore_backup backups/YYYY-MM-DD/HHMMSS.db --confirm`.
-- Apply session/IP retention with `python -m scripts.prune_sessions`.
-- Verify a running server with `python -m scripts.load_check --requests 1000 --workers 50`.
+- Create an online-safe SQLite backup from the dashboard or run `attendancething backup` from Task Scheduler/cron (Python equivalent: `python -m scripts.backup`).
+- With the server stopped, restore a verified repository backup using `attendancething restore backups/YYYY-MM-DD/HHMMSS.db --confirm` (Python equivalent: `python -m scripts.restore_backup ...`).
+- Apply session/IP retention with `attendancething prune` (add `--dry-run` to preview the counts).
+- Verify a running server with `attendancething smoke` and stress it lightly with `attendancething loadcheck --requests 1000 --workers 50`.
 - Run tests with `pytest`.
 
 ## Security and limits

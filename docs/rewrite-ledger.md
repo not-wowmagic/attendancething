@@ -19,6 +19,7 @@ Baseline numbers: [docs/baseline-metrics.md](baseline-metrics.md).
 | PR-10 | Phase 9 — Bulk assign, participants, backups & prune preview | 15 | 169 |
 | PR-11 | Phase 10 — UI redesign (tokens, shell, public/admin pages, print, guidelines audit) | 19 | 188 |
 | PR-12 | Phase 11 — A11y + responsive hardening (keyboard, SR semantics, motion/forced-colors, touch, reflow, axe, Lighthouse) | 12 | 200 |
+| PR-13 | Phase 12 — CLI parity (seed/backup/restore/prune/loadcheck/smoke/migrate, help + exit codes) | 13 | 213 |
 
 PR-07 commits (branch `phase-07-students-import`; running total from `git log`):
 
@@ -1045,6 +1046,159 @@ Coverage (final gate): `internal/http` 82.1%, `internal/repo` 81.7%,
 web tests pin scope/association/touch-floor/motion rules already
 enforced by the harness).
 
+PR-13 commits (branch `phase-13-cli-parity`; running total from `git log`):
+
+1. `bf714ef refactor: [P13] extract shared backup creation and verify into internal/backup`
+2. `6bddc9f feat: [P13] add cli scaffold with help text, exit codes and migrate command`
+3. `003dd80 feat: [P13] add seed command with Python parity counts and PIN file`
+4. `3ef371a feat: [P13] add backup command on shared backup logic`
+5. `e437228 feat: [P13] add restore command with confirm, inside-root and safety copy`
+6. `4fd8659 feat: [P13] add prune command reusing PR-10 preview queries`
+7. `6a6c86e feat: [P13] add loadcheck command with Python percentile shape`
+8. `63d92b9 feat: [P13] add smoke command with inverted check-form assertions`
+9. `18504c7 docs: [P13] document CLI commands, exit codes and parity in README and ledger`
+10. `cbd62d6 fix: [P13] address sol-loop and code-review findings: serve help, smoke db default, prune dry-run readonly`
+11. `4f6098d docs: [P13] record PR #24 watcher precedent and final commit count (211)`
+12. `fc15ae8 fix: [P13] compare symlink-resolved restore paths in test (CI round 1)`
+13. this commit (final count correction after CI round 1; running total 200 + 13 = 213)
+
+Every commit was verified with the full gate before committing (`scripts/check.ps1`
+ALL PASS: gofmt, vet, tests, govulncheck, both `CGO_ENABLED=0` builds; final
+sizes win 24,138,240 B / linux 23,985,507 B, under the 25 MB budget with
+~0.86 MB margin). Python paths (`app/`, `tests/`, `pyproject.toml`, `requirements.txt`) and `migrations/`
+are byte-identical to `main` across the whole PR (empty diff); the suite ran
+green on the tree (`153 passed` — see invocation log). New code lives in
+`internal/cli`; the dashboard backup handler now calls the extracted
+`internal/backup` package (commit 1) with its regression suite green.
+
+**Per-command parity (items 111–118).**
+
+| Python | Go command | Differences kept deliberately |
+| --- | --- | --- |
+| `scripts/seed_demo.py` | `attendancething seed [--db]` | Counts/formulas verbatim (see below); PIN file `0600` best-effort (D40); stdout adds a counts summary line before Python's two lines |
+| `scripts/backup.py` (+ `app/backup_service.py`) | `attendancething backup [--db]` | Reason `scheduled` (the script's, not the dashboard's `manual`); configured `--db` (D9 fix already in PR-08); no post-check (Python has none) |
+| `scripts/restore_backup.py` | `attendancething restore <file> --confirm [--db]` | Temp-file staged replace, stale sidecar removal, schema_version pre/post check (§9-126); missing `--confirm` exits 2 (D41) |
+| `scripts/prune_sessions.py` | `attendancething prune [--db] [--dry-run]` | Identical output line and predicates (PR-10 preview reuse); `--dry-run` added (D42); scrub re-counts blank rows on rerun (§9-127) |
+| `scripts/load_check.py` | `attendancething loadcheck --url/--requests/--workers` | Same flags, defaults, 5s timeout, percentile indexes; any failure exits 1 with no stats line (Python raises) |
+| `scripts/smoke_test.py` + `scripts/check_student_form.py` | `attendancething smoke --base-url/--output/--db` | No separate check-form command: inverted assertions folded in (item 117); one PASS line per step; `--db` cross-checks sections (D43); still spawns nothing |
+| — (PR-03 runner, no Python script) | `attendancething migrate [apply\|status] [--db]` | Bare `migrate` = `apply`; `status` never creates a missing database (§9-130) |
+
+**Seed (item 111).** Derived from `scripts/seed_demo.py` line by line:
+admin `admin` created only when absent (`Demo Super Admin`, super_admin,
+`ChangeMeNow!2026` — an existing admin's password is never reset);
+students generated only while the TOTAL count is below 1,000, numbered
+`2026{i:06d}` with Python's exact name/program/year/section formulas;
+today's `Demo General Assembly` (07:45 open, 08:00 start, 08:15 late,
+23:59 close in the configured zone) created only when no event shares
+its name+date, with code digest for `741926` (seed only, §9 naming),
+participants = ALL students, and the first 120 student ids pre-attended
+at `event_start`/`present`/`automatic`; nine closed historical events
+`Demo Event 2`..`10` weekly back, skipped by name alone, including
+Python's close-time quirk (`replace(hour=9)` keeps :45, so 09:45 —
+pinned by test). All database work is one transaction; the PIN file is
+appended after commit exactly like Python (append mode, header only
+when the file is newly created, CRLF csv dialect). Fresh-DB evidence
+(`TestSeedFreshCountsPINFileAndNoPINLeak`, ~30 s of argon2): students
+1000, participants 1000, pre-attended 120, events 10, PIN file header
++ 1,000 six-digit rows, no PIN value in stdout or stderr logs.
+Re-running generates 0, creates no event, and leaves the PIN file
+byte-identical (`TestSeedRerunIsIdempotent`). A seeded student then
+checks in end to end through the real router with PIN from the file +
+code `741926` (`TestSeededStudentPublicCheckinE2E`, on a VACUUM copy
+with the demo window widened to the test clock).
+
+**PIN file handling (§9-123, D40).** `demo_pins.csv` beside the
+database (Python `ROOT/data/demo_pins.csv` at the default path),
+created `0600` and chmodded `0600` best-effort (Windows file modes
+are advisory — Go maps them to the read-only bit only, so the chmod
+may no-op there; the file is gitignored via the existing
+`data/demo_pins.csv` entry and, for custom `--db` dirs, is still
+demo-only synthetic data that must never be committed). Seeded PINs
+exist in exactly two places: the argon2 hashes in the DB and this
+file. Stdout/stderr/logs carry counts and the path only.
+
+**Backup (item 112).** `internal/backup.Create` is now the single
+implementation behind both `POST /admin/backup` (reason `manual`,
+audit, handler mutex) and `attendancething backup` (reason
+`scheduled`, creator NULL, Python `scripts/backup.py`): uniquified
+`backups/YYYY-MM-DD/HHMMSS.db` beside the configured DB, VACUUM INTO,
+verified-absent partial cleanup, record row after the copy (the copy
+is removed if recording fails). Python's service performs no integrity
+check after copying, so the CLI adds none; tests run
+`PRAGMA integrity_check` on the product instead
+(`TestBackupCommandCustomPathRowAndIntegrity`: custom `--db` honored —
+the file appears under the custom root, never a hardcoded path).
+
+**Restore (item 113, §9-126).** Refusal order is Python's: missing
+`--confirm` (exit 2, instructions printed), then existing-file-inside-
+backups-root (absolute, traversal and symlink escapes refused), then
+`PRAGMA integrity_check`, then a schema_version-newer-than-embedded
+refusal — all before anything is touched, pinned by byte-identical
+target assertions. The safety copy (`backups/pre-restore/YYYYMMDD-HHMMSS.db`,
+main file only, Python parity) is printed Python-style; stale
+`-wal`/`-shm`/`-journal` sidecars are removed before AND after the
+post-restore verification opens (which recreates fresh ones);
+replacement is staged to a temp file in the target dir and renamed.
+Post-restore integrity + schema_version are re-read and reported
+(`schema_version=0` for a Python baseline DB with no meta table).
+Server-stopped is documented in help + code: the CLI cannot tell
+while a server holds the DB open. Tests run only on tmp copies.
+
+**Prune (item 114, §9-127).** `repo.Prune` executes the three
+statements `PrunePreviewCounts` counts (same cutoff arithmetic,
+strict `<` everywhere including login expiry — deliberately not
+`DeleteExpiredLoginSessions`' `<=`) in one transaction, in Python's
+order. Boundary parity is pinned at repo level (preview == prune
+counts at the same instant; boundary rows kept) and CLI level
+(dry-run reports without writing; real run prints Python's line).
+Second-run semantics follow Python's rowcount exactly: both DELETEs
+go to zero while the scrub UPDATE re-counts the still-old sessions
+(2 in the fixture) — the brief's "second run zeros" holds for the
+deletes; the scrub count matches preview by construction (§9-106).
+
+**Loadcheck (item 115).** `percentiles` replicates Python's indexes
+on a sorted copy (n=100 → values 51/95/100; n=1 wraps -1 to the sole
+element), unit-pinned on deterministic samples with no timing
+assertions. The command itself is exercised against an httptest
+server (exact hit count, Python-shaped output line) and a 500 server
+(exit 1, no stdout). PR-14 reuses it for the budget proof.
+
+**Smoke (items 116–117, §9-129).** Steps print `PASS health`,
+`PASS public-form`, `PASS login`, `PASS dashboard`, `PASS admin-pages`,
+`PASS backup`, `PASS pdf`, then Python's summary line
+(`dashboard_expected=1000 pdf_bytes=N output=PATH`); first failure
+prints `FAIL <step>: …` to stderr and exits 1. The folded check-form
+assertions are INVERTED vs `check_student_form.py`: `attendance_pin`
+and `event_code` must exist, `student_number` must not, and section
+`<option>` values must equal the DB's distinct active sections
+(read-only; `--db` defaults to the configured database path, so the
+check always runs — code-review Spec fix). Demo specifics stay Python's:
+`Demo General Assembly` text, expected==1000, event 1's PDF. The form
+must be unlocked (inside the event window) for the field assertions
+— outside the window smoke fails at `public-form` by design. Proven
+end to end on the seeded fixture copy through a real httptest server
+(all PASS + `%PDF` output file) and against an empty DB (exit 1 at
+`public-form`).
+
+**Help + exit codes (item 118, §9-130).**
+
+| Invocation | Exit | Output |
+| --- | --- | --- |
+| success | 0 | result on stdout only |
+| `-h`/`--help`/`help` (top-level or per command) | 0 | help on stdout |
+| runtime failure / refusal (corrupt, outside, missing, step failure) | 1 | `error: …` / `FAIL …` on stderr |
+| usage error (unknown command/flag, bad args, missing `--confirm`) | 2 | usage/help on stderr |
+| no arguments | 2 | top-level usage on stderr (decided: mirrors unknown-command) |
+
+`serve`/`version` help flows through the same table; `migrate` is
+wired as `apply|status` over the PR-03 runner.
+
+**Coverage (gate):** `internal/cli` 78.8%, `internal/http` 82.1%,
+`internal/repo` 81.9%, `web` 86.7%, `internal/auth` 97.4%,
+`internal/migrate` 82.5%, `internal/config` 95.7%, `internal/db` 68.1%,
+`internal/backup` 78.8%, `attendancething` (main) 60.6%. §6 bar met
+for http/repo/auth/migrate.
+
 PR-03 commits (branch `phase-03-db-migrations`):
 
 1. `54568e1 feat: [P3] adopt modernc.org/sqlite driver with Python-parity pragmas (spike)`
@@ -1799,6 +1953,13 @@ body for the exact final run). Existing tests were not modified or weakened;
 | 2026-12-13 | code-review PR-11 Spec axis (parallel subagent) | Accepted: inline event validation re-renders (§9-111 revised, same 400, code never echoed, pinned by test); `data-confirm` extended to assign-all and participant-remove (script moved out of the active-only block so remove is covered on closed events too); poster sheet heading restored to `<h1>` with the chrome heading demoted to a styled `<p>` (print keeps its heading); `student-pin-print` harness capture proving the PIN hidden in print; `event-edit` captures at all widths. Declined with evidence: guidelines-audit items are tasking-mandated ("fix findings in-PR"), not creep; the public brand header is the item-95 shell (its link is the check-in page itself); stacked tables beyond the named ones are the same pattern applied consistently; no-JS dashboard groups still show text values (bars arrive with the deferred poll on every load); sticky header at 360px is meaningless under the stacked-card pattern (sol-loop S8 made this explicit); per-field attendance/login errors would defeat the generic anti-enumeration copy; Go-only before pairs use the PR-10 after set per tasking. |
 
 | 2026-12-13 | PR watcher (PR-10) | `pr-wait` needs the known Windows `fcntl` patch, so this PR uses the logged precedent instead: a background shell running `gh pr checks 21 --watch`, re-armed after the watcher commit push. No polling loop and no second watcher. |
+| 2026-12-13 | Local gates + Python suite (PR-13) | `scripts/check.ps1` ALL PASS before every commit (final: win 24,138,240 B / linux 23,985,507 B; govulncheck clean). Python: `.\.venv\Scripts\python.exe -m pytest -q` → `153 passed, 2746 warnings in 50.05s` on the final PR-13 tree; `git diff main -- app/ tests/ pyproject.toml requirements.txt migrations/` empty. Seed fixture takes ~30 s (1,000 argon2 hashes, shared once across the cli tests). Real-binary sample run (temp DB): seed counts line, smoke 7× PASS + `dashboard_expected=1000 pdf_bytes=118139`, loadcheck `requests=100 p50=1.7ms p95=5.4ms max=7.2ms`, restore refusal exit 2 then confirmed restore with safety copy + `schema_version=1`. |
+| 2026-12-13 | sol-loop PR-13 round 2 (same reviewer) | Verdict APPROVE: S1–S4 resolved (serve help intercept at the real entry point, dry-run opens without migrating and refuses missing DBs uncreated, `CountAttendance` deleted, legacy `name="pin"` forbidden); no new findings in the changed code (smoke default-DB resolution, shared request helper, headers-only loadcheck timing, concrete store in `backup.Create`, `cli.Run` signature, gitignore widening all checked against callers). |
+| 2026-12-13 | PR watcher (PR-13, PR #24) | `pr-wait` needs the known Windows `fcntl` patch, so this PR uses the logged precedent: a background shell running `gh pr checks 24 --watch` on the final head. No polling loop and no second watcher. |
+| 2026-12-13 | PR-13 CI round 1 (Go Windows red, Linux green) | `TestRestoreHappyPathSafetyAndWALCleanup` compared the printed source against `t.TempDir()`'s short form (`RUNNER~1`) while restore prints the symlink-resolved long form (`runneradmin`) — test-only brittleness, product behavior is Python `resolve()` parity. Fixed by comparing `EvalSymlinks` forms. CI fix round 1 of max 3. |
+| 2026-12-13 | sol-loop PR-13 round 1 (reviewer subagent, session-default model) | Verdict CHANGES. S1 [should] `serve help` exited 2 — fixed in main's serve case (help-word intercept mirroring version) + `run(["serve","help"])` test. S2 [nit] prune `--dry-run` migrated before previewing — dry-run now opens without migrating and refuses a missing DB without creating it. S3 [nit] test-only `CountAttendance` — deleted, tests assert via `CountAttendanceByStatus`. S4 [nit] legacy exact `name="pin"` not forbidden — now forbidden alongside `student_number`. |
+| 2026-12-13 | code-review PR-13 Standards axis (parallel subagent) | Hard (2): missing `file:line` parity citations — added throughout `internal/cli`, `internal/backup`, `internal/repo` seed/prune comments; unused `versionInfo` param on `cli.Run` — removed (main no longer passes it). Judgement taken: prune uses `repo.PrunePreview` directly (no anonymous copy struct), smoke get/post share one `request` helper, one `pruneCutoff` helper, concrete `*repo.Store` replaces the single-implementation `Vacuumer` interface, `preset`→`subcommandGiven`, `usageText` middle-man deleted, restore outside-error literal deduped. Declined: unifying the four command registrations (Commands/UsageText/helpTexts/Run switch) into one registry — each site carries distinct content (summary line, full help, dispatch) and a registry refactor is larger than the drift risk it removes; `serve`/`version` dispatch in main predates cli and mirrors it. |
+| 2026-12-13 | code-review PR-13 Spec axis (parallel subagent) | Accepted: `serve help` (same as sol-loop S1); smoke §117 section match is now unconditional (`--db` default-resolves via config, missing DB fails the step; `TestSmokeBareUsesDefaultDBPath`); `.gitignore` now covers `demo_pins.csv` at any depth (custom `--db` roots included); loadcheck times headers only like Python (body read removed). Declined with evidence: restore's newer-schema pre-refusal and 0-byte refusal (§9-126 + shared `backup.Verify` PR-10 precedent — a truncated 0-byte file must not replace a good DB; safety over obscure parity); backup `-2` suffix (§9-89/D34, decided in PR-08); smoke `--db` flag itself (D43 — item 117's DB match is impossible without it). |
 
 ## §9 defaults invoked
 
@@ -1920,6 +2081,15 @@ body for the exact final run). Existing tests were not modified or weakened;
 | 116 | Audit filters collapse at <=640px via `<details>` + JS | The filter panel ships `open` (no-JS and desktop see filters); `filters.js` removes `open` at phone widths on load. Pure CSS cannot un-open a details element per breakpoint, and a server-side user-agent split would be worse. |
 | 117 | Web-design-guidelines audit dispositions | Fetched fresh from vercel-labs/web-interface-guidelines and applied in commit 11 (tabular-nums, touch-action, spellcheck off codes, theme-color, QR priority/lazy, single-h1 poster, placeholder ellipses, scroll-margin, select colours, min-width:0). Declined: removing login `autofocus` (single-field staff form; Python parity), title-case headings (antislop-copywriting sentence-case wins), list virtualization (server pages cap at 200), inline field errors (§9-111). |
 | 118 | Mandatory skill loads for PR-11 | Loaded and followed: antislop (during mode: the tasking mandates during-style application), antislop-ui, antislop-layoutmobile, antislop-human (contrast checker script used for every ratio in the table), antislop-copywriting (existing operational copy kept; error copy Python-verbatim), frontend-design (direction above), web-design-guidelines (audit after direction landed, findings fixed in-PR), ponytail (no framework/CSS-in-JS, native elements only), tdd (token/aria/print tests first where contracts changed). No substitutions. |
+| 123 | PIN file path derives from the database directory (`demo_pins.csv` beside `--db`); Python's fixed `ROOT/data/demo_pins.csv` at the default path | The default deployment layout is identical; custom `--db` roots (tests, alternate installs) keep PINs next to their database instead of writing into a possibly-wrong project `data/`. Created 0600 + best-effort chmod (D40); appended only when students were generated, header only on creation, CRLF csv (Python dialect). |
+| 124 | Seed runs all DB work in one Tx, then appends the PIN file (Python's order) | A PIN-file failure after commit therefore leaves a seeded DB missing its PIN file write, exactly like Python's post-session append; the error is reported (exit 1) rather than hidden. Historical-event close keeps Python's 09:45 quirk (minute retained by `replace(hour=9)`). |
+| 125 | CLI backup reason is `scheduled`, created_by NULL; no post-backup integrity check | Verbatim from `scripts/backup.py` (`create_backup(..., admin_user_id=None, reason="scheduled")`); Python's backup service checks nothing after copying, so Go adds no check whose failure mode Python never had — tests verify the file externally instead. |
+| 126 | Restore design: Python refusal order, Go staged replace, sidecar cleanup twice, schema gate both sides | Confirm → inside-root → integrity → newer-schema refusal → safety copy → remove -wal/-shm/-journal → temp+rename → post integrity+schema_version → remove sidecars again (verification opens recreate them). Missing `--confirm` is exit 2 (D41); the rest are exit 1. Flags may follow the file (Python argparse parity) via a manual scan, since stdlib flag parsing stops at the positional. |
+| 127 | Prune `--dry-run` added; scrub recounts already-blank rows on rerun | Dry-run is one preview call (cheap, and the PR-10 page already taught the counts). Rerun semantics stay Python-exact: DELETEs reach zero, the scrub UPDATE re-counts old sessions because `first_seen` never changes (§9-106) — literal "second run zeros" would require diverging from Python's rowcount. |
+| 128 | Loadcheck percentiles copy Python's indexes literally, including the n=1 wrap | `d[n/2]`, `d[int(n*0.95)-1]` (clamped to 0 at n=1 where Python's -1 selects the sole element), `d[n-1]` on a sorted copy. Requests/workers below 1 are usage errors (Python crashes obscurely there). |
+| 129 | Smoke: no spawn, demo assertions hard-coded, section DB-check always runs (`--db` default-resolves via config) | Python's script also spawns nothing and hardcodes expected==1000 + event 1; parity keeps both. The DB section cross-check needs a database the HTTP-only Python script never opened, hence the `--db` flag (D43) — defaulting to the configured path (code-review Spec) so bare `smoke` still matches sections; a missing database fails the step instead of skipping the check. |
+| 130 | No-args exits 2 with usage on stderr; bare `migrate` means `apply`; `migrate status` never creates a missing DB | No-args mirrors the long-standing unknown-command path (decided once, pinned by test). Apply is idempotent so it is the safe bare form; status reporting version 0/pending without creating the file avoids a read command with write side effects. |
+| 131 | Backup mechanics extracted to `internal/backup` (Create/Verify/RootFor/TargetFor) | One implementation for handler + CLI (suffix, cleanup, mutex stays in the handler). The handler's `backupMu` still serializes target-pick+VACUUM because only the handler faces concurrent requests; the CLI is single-process. |
 
 ## Known divergences found (Python actual vs spec inventory)
 
@@ -1968,6 +2138,10 @@ not fixed in Python.
 | D37 | Bulk-assign, unassign, backups list/download/verify and prune-preview routes have no Python counterpart | Python offers only assign-all and POST /admin/backup. Spec items 86–93 mandate the new surface; routes/minimums/audit names are §9-100–106 decisions (event_admin+ except prune-preview super_admin). | `internal/http/bulk_assign.go`, `participants.go`, `backups.go`, `prune_preview.go`; role matrix `pr10_matrix_test.go` |
 | D38 | A checked-in student cannot be removed from an event (Go-only guard) | No Python unassign exists to copy. Removing the enrollment of a student with an attendance row would orphan the event's attendance evidence; the rejection is a clean 400 with the participant kept (§9-102). | `internal/http/participants.go`; `TestRemoveCheckedInRejectedAndDenials` |
 | D39 | Backup verify verdicts are flashed, not persisted; download is audited (Python audits neither — it has no download/verify) | Item 91 requires showing the result without a migration (§9-104/107); item 90 requires the download audit. Verify clicks themselves are not audited (a result flash is not an export; the download is the audited egress). | `internal/http/backups.go`; `TestBackupsListDownloadVerifyOK` |
+| D40 | Seed PIN file is created `0600` + chmod best-effort in Go; Python uses default umask modes | Item 111 requires the 0600-equivalent. On Windows Go file modes cannot express per-user ACLs (the chmod is best-effort/no-op there); the file stays gitignored and demo-only either way. | `internal/cli/seed.go` `appendPINs`; `TestSeedFreshCountsPINFileAndNoPINLeak` |
+| D41 | `restore` without `--confirm` exits 2 in Go; Python's SystemExit string exits 1 | Item 118 fixes the exit-code table (2 = usage); a missing required safety flag is a usage shape, while corrupt/outside/missing sources stay exit 1 refusals. Message and no-op behavior match Python. | `internal/cli/restore.go`; `TestRestoreRefusalsChangeNothing` |
+| D42 | `prune --dry-run` exists in Go; Python's script always applies | Cheap reuse of the PR-10 preview counts (item 114 permits it if cheap); the real run's output line and predicates are Python's verbatim. | `internal/cli/prune.go`; `TestPruneDryRunThenRealRunParity` |
+| D43 | `smoke --db` is a Go-only flag (defaulting to the configured database path); Python's smoke never opens the database | Item 117 requires section options to MATCH the DB, which an HTTP-only client cannot know; the flag default-resolves through config so the check runs even for the bare Python-shaped invocation, and a missing database fails the step. | `internal/cli/smoke.go`; `TestSmokePassesAgainstSeededServer`, `TestSmokeBareUsesDefaultDBPath` |
 
 ## Blockers and resolutions
 

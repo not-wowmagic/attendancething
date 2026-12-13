@@ -43,3 +43,44 @@ func TestRunUnknownCommand(t *testing.T) {
 		t.Fatalf("stderr = %q, want usage", stderr.String())
 	}
 }
+
+func TestRunNoArgsAndHelp(t *testing.T) {
+	var stdout, stderr bytes.Buffer
+	if code := run(nil, &stdout, &stderr); code != 2 {
+		t.Fatalf("run() = %d, want 2", code)
+	}
+	if stdout.Len() != 0 || !strings.Contains(stderr.String(), "usage: attendancething") {
+		t.Fatalf("no-args stdout %q stderr must carry usage", stdout.String())
+	}
+	stdout.Reset()
+	stderr.Reset()
+	if code := run([]string{"help"}, &stdout, &stderr); code != 0 {
+		t.Fatalf("run(help) = %d, want 0", code)
+	}
+	if !strings.Contains(stdout.String(), "seed") || !strings.Contains(stdout.String(), "exit codes:") {
+		t.Fatalf("help stdout = %q", stdout.String())
+	}
+}
+
+func TestRunServeHelpAndVersionExtraArgs(t *testing.T) {
+	var stdout, stderr bytes.Buffer
+	if code := run([]string{"serve", "-h"}, &stdout, &stderr); code != 0 {
+		t.Fatalf("serve -h = %d, want 0; stderr %q", code, stderr.String())
+	}
+	if !strings.Contains(stdout.String(), "--host") || stderr.Len() != 0 {
+		t.Fatalf("serve -h stdout %q stderr %q", stdout.String(), stderr.String())
+	}
+	stdout.Reset()
+	stderr.Reset()
+	if code := run([]string{"serve", "help"}, &stdout, &stderr); code != 0 {
+		t.Fatalf("serve help = %d, want 0; stderr %q", code, stderr.String())
+	}
+	if !strings.Contains(stdout.String(), "--host") || stderr.Len() != 0 {
+		t.Fatalf("serve help stdout %q stderr %q", stdout.String(), stderr.String())
+	}
+	stdout.Reset()
+	stderr.Reset()
+	if code := run([]string{"version", "extra"}, &stdout, &stderr); code != 2 {
+		t.Fatalf("version extra = %d, want 2", code)
+	}
+}
