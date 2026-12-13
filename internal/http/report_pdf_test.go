@@ -3,6 +3,7 @@ package http
 import (
 	"bytes"
 	"compress/zlib"
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -119,6 +120,55 @@ func TestPDFReportHandlerMagicAuditAnd404(t *testing.T) {
 	}
 	if exports := auditActions(t, store, "report_exported"); len(exports) != 1 {
 		t.Fatalf("exports after 404 = %d, want still 1", len(exports))
+	}
+}
+
+// TestPDFReportHandler1000RowsEndToEndPerf measures the FULL handler
+// path (event lookup + row streaming + PDF build + audit + write) for
+// 1,000 enrolled students against the <2s budget — the builder-only
+// measurement below excludes DB and audit costs (code-review Spec).
+func TestPDFReportHandler1000RowsEndToEndPerf(t *testing.T) {
+	s, store := newAuthServer(t)
+	ev := seedNamedEvent(t, store, "Perf Event", -30*time.Minute, time.Hour)
+	ctx := context.Background()
+	for i := 0; i < 1000; i++ {
+		id, err := store.CreateStudent(ctx, repo.Student{
+			StudentNumber: fmt.Sprintf("2030%06d", i), FirstName: "Perf", LastName: fmt.Sprintf("Student%04d", i),
+			Program: "BSIT", YearLevel: "1", Section: "1-1", AttendancePINHash: "unused",
+			CreatedAt: authTestNow, UpdatedAt: authTestNow,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := store.AddParticipant(ctx, ev.ID, id); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := store.CreateAttendance(ctx, repo.Attendance{
+			EventID: ev.ID, StudentID: id, TimeIn: authTestNow, Status: "present", Method: "automatic",
+			CreatedAt: authTestNow, UpdatedAt: authTestNow,
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	cookie := seedAdminToken(t, store, "viewer", auth.RoleViewer, "token-pdf-perf")
+	start := time.Now()
+	rec := adminGet(s, "/admin/events/"+itoa(ev.ID)+"/report.pdf", cookie)
+	elapsed := time.Since(start)
+	if rec.Code != 200 {
+		t.Fatalf("handler pdf = %d %.200q", rec.Code, rec.Body.String())
+	}
+	t.Logf("handler 1000-row PDF end-to-end: %d bytes in %v", rec.Body.Len(), elapsed)
+	if elapsed > 2*time.Second {
+		t.Fatalf("handler 1000-row PDF took %v, budget <2s", elapsed)
+	}
+	if !bytes.HasPrefix(rec.Body.Bytes(), []byte("%PDF")) {
+		t.Fatal("no magic")
+	}
+	if n := pdfPageCount(t, rec.Body.Bytes()); n < 2 {
+		t.Fatalf("pages = %d, want >=2", n)
+	}
+	if exports := auditActions(t, store, "report_exported"); len(exports) != 1 {
+		t.Fatalf("exports = %d, want 1", len(exports))
 	}
 }
 

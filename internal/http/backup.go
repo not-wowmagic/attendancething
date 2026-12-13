@@ -107,6 +107,10 @@ func (s *Server) backup(w stdhttp.ResponseWriter, r *stdhttp.Request) {
 		return err
 	})
 	if err != nil {
+		// The copy was created by this request under the mutex and no
+		// record references it: remove it rather than orphan a .db file
+		// with no backups row (code-review Spec).
+		_ = os.Remove(target)
 		s.logger.Error("record backup", "error", err)
 		s.internalError(w)
 		return

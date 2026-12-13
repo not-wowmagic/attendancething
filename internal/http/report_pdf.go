@@ -3,6 +3,7 @@ package http
 import (
 	"bytes"
 	stdhttp "net/http"
+	"strconv"
 	"time"
 
 	"github.com/jung-kurt/gofpdf/v2"
@@ -56,7 +57,7 @@ func buildReportPDF(ev repo.Event, rows []repo.ReportRow, loc *time.Location, no
 		pdf.SetTextColor(0x56, 0x67, 0x73)
 		pdf.CellFormat(0, 5, tr(generated), "", 0, "L", false, 0, "")
 		pdf.SetX(12)
-		pdf.CellFormat(261, 5, tr("Page ")+pdfPageNo(pdf)+tr(" / ")+"{nb}", "", 0, "R", false, 0, "")
+		pdf.CellFormat(261, 5, tr("Page ")+strconv.Itoa(pdf.PageNo())+tr(" / ")+"{nb}", "", 0, "R", false, 0, "")
 		pdf.SetTextColor(0x00, 0x00, 0x00)
 	})
 	pdf.AddPage()
@@ -67,7 +68,7 @@ func buildReportPDF(ev repo.Event, rows []repo.ReportRow, loc *time.Location, no
 		} else {
 			pdf.SetFillColor(0xFF, 0xFF, 0xFF)
 		}
-		cells := reportCells(row, loc, "03:04 PM", "-", "-")
+		cells := reportCells(row, loc, pdfReportFormat)
 		for j, c := range cells {
 			pdf.CellFormat(pdfReportWidths[j], 6, tr(c), "1", 0, "L", true, 0, "")
 		}
@@ -78,20 +79,6 @@ func buildReportPDF(ev repo.Event, rows []repo.ReportRow, loc *time.Location, no
 		return nil, err
 	}
 	return buf.Bytes(), nil
-}
-
-// pdfPageNo renders the current page number (gofpdf has no PageNoStr).
-func pdfPageNo(pdf *gofpdf.Fpdf) string {
-	n := pdf.PageNo()
-	out := ""
-	for n > 0 {
-		out = string(rune('0'+n%10)) + out
-		n /= 10
-	}
-	if out == "" {
-		return "0"
-	}
-	return out
 }
 
 // pdfReport is GET /admin/events/{id}/report.pdf (app/main.py:403-441):

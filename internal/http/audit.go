@@ -134,7 +134,7 @@ func (s *Server) auditPage(w stdhttp.ResponseWriter, r *stdhttp.Request) {
 	pg.Label = "audit records"
 	s.renderAdmin(w, s.adminTemplate(adminAuditPage), auditPageData{
 		User: user, CSRF: rawCSRF(r), Active: "audit",
-		Actions: withSection(actions, filter.Action), Results: withSection(results, filter.Result),
+		Actions: withOption(actions, filter.Action), Results: withOption(results, filter.Result),
 		Action: filter.Action, Result: filter.Result,
 		EventID: strings.TrimSpace(q.Get("event_id")), StudentID: strings.TrimSpace(q.Get("student_id")),
 		DateFrom: strings.TrimSpace(q.Get("date_from")), DateTo: strings.TrimSpace(q.Get("date_to")),

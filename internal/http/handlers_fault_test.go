@@ -149,6 +149,7 @@ func TestNewHandlersClosedDB500(t *testing.T) {
 		fn   func(*Server, stdhttp.ResponseWriter, *stdhttp.Request)
 		path string
 	}{
+		{"csvReport", (*Server).csvReport, "/admin/events/1/report.csv"},
 		{"pdfReport", (*Server).pdfReport, "/admin/events/1/report.pdf"},
 		{"sessionsPage", (*Server).sessionsPage, "/admin/sessions"},
 		{"usersPage", (*Server).usersPage, "/admin/users"},
@@ -162,15 +163,6 @@ func TestNewHandlersClosedDB500(t *testing.T) {
 		if rec.Code != 500 {
 			t.Errorf("closed-db %s = %d, want 500", tc.name, rec.Code)
 		}
-	}
-	// CSV streams: the row query fails after headers are set; the handler
-	// logs and stops (no panic, no partial success audit).
-	req := httptest.NewRequest(stdhttp.MethodGet, "/admin/events/1/report.csv", nil)
-	req.SetPathValue("id", "1")
-	rec := httptest.NewRecorder()
-	s.csvReport(rec, req)
-	if rec.Body.Len() != 0 {
-		t.Errorf("closed-db csv wrote %d bytes before failing, want 0 (buffered writer)", rec.Body.Len())
 	}
 	posts := []struct {
 		name string

@@ -117,10 +117,10 @@ func (s *Server) createUser(w stdhttp.ResponseWriter, r *stdhttp.Request) {
 	}
 	username := strings.TrimSpace(r.PostFormValue("username"))
 	fullName := strings.TrimSpace(r.PostFormValue("full_name"))
-	if username == "" || fullName == "" {
-		s.writeError(w, stdhttp.StatusBadRequest, "Bad request", msgUsernameNameNeeded)
-		return
-	}
+	// Python's handler order (app/main.py:492-497): role, then password
+	// policy, then uniqueness. The blank-name check (Go-only, replacing
+	// Python's Form 422) sits after the policy so a bad role still answers
+	// "Invalid role" first, exactly like Python (code-review Spec).
 	role := r.PostFormValue("role")
 	if !validRole(role) {
 		s.writeError(w, stdhttp.StatusBadRequest, "Bad request", msgInvalidRole)
@@ -129,6 +129,10 @@ func (s *Server) createUser(w stdhttp.ResponseWriter, r *stdhttp.Request) {
 	password := r.PostFormValue("password")
 	if err := auth.ValidatePassword(password); err != nil {
 		s.writeError(w, stdhttp.StatusBadRequest, "Bad request", err.Error())
+		return
+	}
+	if username == "" || fullName == "" {
+		s.writeError(w, stdhttp.StatusBadRequest, "Bad request", msgUsernameNameNeeded)
 		return
 	}
 	hash, err := auth.HashPassword(password)

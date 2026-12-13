@@ -249,11 +249,18 @@ func localTimeText(t time.Time, loc *time.Location) string {
 
 // renderAdmin executes the "base" template of an admin page set.
 func (s *Server) renderAdmin(w stdhttp.ResponseWriter, tmpl *template.Template, data any) {
+	s.renderAdminStatus(w, tmpl, data, stdhttp.StatusOK)
+}
+
+// renderAdminStatus is renderAdmin with an explicit status (the account
+// password form re-renders at 400 on validation failure).
+func (s *Server) renderAdminStatus(w stdhttp.ResponseWriter, tmpl *template.Template, data any, status int) {
 	if tmpl == nil {
 		s.internalError(w)
 		return
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.WriteHeader(status)
 	if err := tmpl.ExecuteTemplate(w, "base", data); err != nil {
 		s.logger.Error("render admin page", "error", err)
 	}

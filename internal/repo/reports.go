@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"strings"
 	"time"
 
 	"attendancething/internal/db"
@@ -113,16 +114,14 @@ func (s *Store) ListUsedSessionsPage(ctx context.Context, limit, offset int) ([]
 	return out, total, rows.Err()
 }
 
-// sessionColsPrefixed is sessionCols with an owning alias for joins.
+// sessionColsPrefixed derives the aliased column list from sessionCols
+// (one column list, never a hand-copied second one).
 func sessionColsPrefixed(alias string) string {
-	prefixed := ""
-	for i, c := range []string{"id", "event_id", "session_token_hash", "csrf_token_hash", "student_id", "ip_address", "user_agent_hash", "first_seen", "submitted_at", "used", "override_allowed"} {
-		if i > 0 {
-			prefixed += ", "
-		}
-		prefixed += alias + "." + c
+	parts := strings.Split(sessionCols, ",")
+	for i, p := range parts {
+		parts[i] = alias + "." + strings.TrimSpace(p)
 	}
-	return prefixed
+	return strings.Join(parts, ", ")
 }
 
 func scanUsedSessionRow(row interface{ Scan(...any) error }, r *UsedSessionRow, first, middle, last *string) error {

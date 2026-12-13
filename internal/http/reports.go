@@ -1,7 +1,9 @@
 package http
 
 import (
+	"database/sql"
 	"encoding/csv"
+	"errors"
 	stdhttp "net/http"
 	"strconv"
 	"time"
@@ -19,19 +21,31 @@ var (
 	pdfReportHeader = []string{"Student Number", "Name", "Program", "Year", "Section", "Time In", "Status", "Method"}
 )
 
-// reportCells is the shared row projection; emptyTime and the absent
-// method marker are the format's own (CSV "" vs PDF "-", app/main.py:395-397
-// vs 420-422), as is the time layout (full local_time vs "%I:%M %p").
-func reportCells(row repo.ReportRow, loc *time.Location, timeLayout, emptyTime, emptyMethod string) []string {
-	timeIn := emptyTime
+// reportFormat bundles one export format's cell conventions: the time
+// layout plus the empty time/method markers (CSV "" vs PDF "-",
+// app/main.py:395-397 vs 420-422; full local_time vs "%I:%M %p").
+type reportFormat struct {
+	timeLayout  string
+	emptyTime   string
+	emptyMethod string
+}
+
+var (
+	csvReportFormat = reportFormat{timeLayout: "Jan 02, 2006 03:04:05 PM"}
+	pdfReportFormat = reportFormat{timeLayout: "03:04 PM", emptyTime: "-", emptyMethod: "-"}
+)
+
+// reportCells is the shared row projection for both formats.
+func reportCells(row repo.ReportRow, loc *time.Location, format reportFormat) []string {
+	timeIn := format.emptyTime
 	if row.TimeIn != nil {
-		timeIn = row.TimeIn.In(loc).Format(timeLayout)
+		timeIn = row.TimeIn.In(loc).Format(format.timeLayout)
 	}
 	status := "Absent"
 	if row.Status != "" {
 		status = titleCase(row.Status)
 	}
-	method := emptyMethod
+	method := format.emptyMethod
 	if row.Method != "" {
 		method = titleCase(row.Method)
 	}
@@ -55,8 +69,21 @@ func (s *Server) csvReport(w stdhttp.ResponseWriter, r *stdhttp.Request) {
 	}
 	user, _, _ := adminFromContext(r)
 	loc := s.locationOrUTC()
+	// Decide the audit link BEFORE streaming: audit_logs.event_id is a
+	// live FK, so an unknown event audits with a nil link (Python's
+	// unknown-event audit could not commit its FK either), while a real
+	// DB fault is a 500 before any byte is sent — never silently treated
+	// as "unknown event" (code-review Standards).
+	var eventID *int64
+	if _, err := s.store.GetEventByID(r.Context(), id); err == nil {
+		eventID = &id
+	} else if !errors.Is(err, sql.ErrNoRows) {
+		s.logger.Error("csv report event lookup", "error", err)
+		s.internalError(w)
+		return
+	}
 	w.Header().Set("Content-Type", "text/csv; charset=utf-8")
-	w.Header().Set("Content-Disposition", `attachment; filename="event-`+strconv.FormatInt(id, 10)+`-attendance.csv"`)
+	w.Header().Set("Content-Disposition", `attachment; filename="`+reportFilenameBase(id)+`.csv"`)
 	w.Header().Set("Cache-Control", "no-store")
 	writer := csv.NewWriter(w)
 	writer.UseCRLF = true
@@ -65,7 +92,7 @@ func (s *Server) csvReport(w stdhttp.ResponseWriter, r *stdhttp.Request) {
 		return
 	}
 	err := s.store.ForEachReportRow(r.Context(), id, func(row repo.ReportRow) error {
-		return writer.Write(reportCells(row, loc, "Jan 02, 2006 03:04:05 PM", "", ""))
+		return writer.Write(reportCells(row, loc, csvReportFormat))
 	})
 	if err != nil {
 		s.logger.Error("stream csv report", "error", err)
@@ -76,15 +103,10 @@ func (s *Server) csvReport(w stdhttp.ResponseWriter, r *stdhttp.Request) {
 		s.logger.Error("flush csv report", "error", err)
 		return
 	}
-	// Python audits before returning the buffered body; streamed, the audit
-	// follows a completed stream so a failed export never claims success.
-	// audit_logs.event_id is a live FK (Python's unknown-event CSV could not
-	// have committed its audit either), so the link is set only when the
-	// event exists; the export itself is still audited.
-	var eventID *int64
-	if _, err := s.store.GetEventByID(r.Context(), id); err == nil {
-		eventID = &id
-	}
+	// Python audits before returning the buffered body; streamed, the
+	// audit follows a completed stream so a failed export never claims
+	// success (§9 streaming trade-off). The event link was decided
+	// before streaming (eventID above).
 	if _, err := s.store.AppendAudit(r.Context(), repo.AuditLog{
 		Timestamp: s.now(), AdminUserID: &user.ID, EventID: eventID,
 		Action: "report_exported", Result: "success",

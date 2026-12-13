@@ -118,6 +118,13 @@ func TestCreateUserValidationOrderAndCopies(t *testing.T) {
 	if rec.Code != 400 {
 		t.Fatalf("duplicate+short = %d, want 400 policy first", rec.Code)
 	}
+	// Validation order is Python's: a bad role beats a blank username.
+	rec = adminPost(s, "/admin/users", cookie, url.Values{
+		"username": {"  "}, "full_name": {"Nobody"}, "role": {"boss"}, "password": {"nobody-test-pass"},
+	})
+	if rec.Code != 400 || !strings.Contains(rec.Body.String(), msgInvalidRole) {
+		t.Fatalf("blank+bad-role = %d %.200q, want Invalid role first (Python order)", rec.Code, rec.Body.String())
+	}
 	// Empty username/full name.
 	rec = adminPost(s, "/admin/users", cookie, url.Values{
 		"username": {"  "}, "full_name": {"Nobody"}, "role": {"viewer"}, "password": {"nobody-test-pass"},

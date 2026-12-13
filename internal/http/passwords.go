@@ -55,15 +55,7 @@ func changedNotice(r *stdhttp.Request) string {
 }
 
 func (s *Server) renderAccountPassword(w stdhttp.ResponseWriter, status int, data accountPasswordData) {
-	if s.adminTemplate(adminAccountPasswordPage) == nil {
-		s.internalError(w)
-		return
-	}
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.WriteHeader(status)
-	if err := s.adminTemplate(adminAccountPasswordPage).ExecuteTemplate(w, "base", data); err != nil {
-		s.logger.Error("render account password page", "error", err)
-	}
+	s.renderAdminStatus(w, s.adminTemplate(adminAccountPasswordPage), data, status)
 }
 
 // accountPasswordPost is POST /admin/account/password.
