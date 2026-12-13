@@ -133,6 +133,8 @@ code { overflow-wrap: anywhere; }
 .school-kicker { margin: 0; color: var(--color-primary); font-weight: 800; font-size: .75rem; letter-spacing: .14em; }
 .login-card { text-align: left; }
 .login-card h1 { margin: 4px 0 8px; }
+.login-card input { min-height: 52px; font-size: var(--text-base); }
+.login-card .button.primary { width: 100%; min-height: 52px; }
 .stack { display: grid; gap: 8px; margin-top: 24px; }
 .stack label { font-weight: 600; }
 .stack input, .stack select {
