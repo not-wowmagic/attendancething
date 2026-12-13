@@ -72,7 +72,11 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-VIEWPORTS = {360: {"width": 360, "height": 740},
+# PR-12 item 108: 320px is the WCAG 1.4.10 reflow width (200% zoom on a
+# 640px viewport / 400% on 1280px). The overflow assertion in screenshot()
+# now also proves no horizontal scroll at 320 on every captured state.
+VIEWPORTS = {320: {"width": 320, "height": 640},
+             360: {"width": 360, "height": 740},
              768: {"width": 768, "height": 1024},
              1280: {"width": 1280, "height": 800}}
 
