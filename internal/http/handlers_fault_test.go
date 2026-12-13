@@ -101,6 +101,7 @@ func TestNewHandlersNilStore500(t *testing.T) {
 		{"toggleUserActive", (*Server).toggleUserActive, "/admin/users/1/toggle-active", url.Values{"csrf": {"csrf"}}},
 		{"adminPasswordReset", (*Server).adminPasswordReset, "/admin/users/1/password-reset", url.Values{"csrf": {"csrf"}, "password": {"password-12345"}}},
 		{"accountPasswordPost", (*Server).accountPasswordPost, "/admin/account/password", url.Values{"csrf": {"csrf"}}},
+		{"backup", (*Server).backup, "/admin/backup", url.Values{"csrf": {"csrf"}}},
 	}
 	for _, tc := range posts {
 		req := faultRequest(tc.path, tc.form, user, session)

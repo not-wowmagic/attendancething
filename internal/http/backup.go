@@ -1,0 +1,97 @@
+package http
+
+import (
+	"fmt"
+	stdhttp "net/http"
+	"os"
+	"path/filepath"
+
+	"attendancething/internal/repo"
+)
+
+// Dashboard backup (spec item 74): POST /admin/backup (event_admin+,
+// app/main.py:444-451) copies the database with VACUUM INTO into
+// backups/YYYY-MM-DD/HHMMSS.db beside the configured database (Python's
+// layout, app/backup_service.py:18-23) and records a backups row with
+// reason "manual" plus the backup_created audit. Two deliberate fixes
+// over Python: the source is the CONFIGURED database path (Python
+// hardcodes ROOT/data/attendance.db, divergence D9), and a same-second
+// name collision gets a -2/-3 suffix instead of silently overwriting
+// (VACUUM INTO refuses existing files). Record + audit commit atomically.
+
+// backupRootFor derives the backups directory from the configured DB
+// path: <parent-of-db-dir>/backups (data/attendance.db → ./backups,
+// matching Python's project-root layout).
+func backupRootFor(dbPath string) string {
+	dir := filepath.Dir(dbPath)
+	return filepath.Join(filepath.Dir(dir), "backups")
+}
+
+// backupTargetFor names the next backup file for the given local date
+// and time (Python's %Y-%m-%d/%H%M%S layout), uniquified against existing
+// files with -2, -3, … suffixes.
+func backupTargetFor(root, dateStr, timeStr string) string {
+	dir := filepath.Join(root, dateStr)
+	stem := filepath.Join(dir, timeStr)
+	target := stem + ".db"
+	for i := 2; ; i++ {
+		if _, err := os.Stat(target); os.IsNotExist(err) {
+			return target
+		}
+		target = fmt.Sprintf("%s-%d.db", stem, i)
+	}
+}
+
+// backup is POST /admin/backup (app/main.py:444-451). The VACUUM runs on
+// the root store outside any transaction; row + audit then commit in one
+// transaction. A failed VACUUM answers the templated 500 and removes any
+// partial file.
+func (s *Server) backup(w stdhttp.ResponseWriter, r *stdhttp.Request) {
+	if s.store == nil {
+		s.internalError(w)
+		return
+	}
+	user, session, _ := adminFromContext(r)
+	if !s.checkAdminCSRF(w, r, session) {
+		return
+	}
+	ctx := r.Context()
+	now := s.now()
+	root := backupRootFor(s.cfg.DatabasePath)
+	local := now.In(s.locationOrUTC())
+	target := backupTargetFor(root, local.Format("2006-01-02"), local.Format("150405"))
+	if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
+		s.logger.Error("create backup directory", "error", err)
+		s.internalError(w)
+		return
+	}
+	if err := s.store.VacuumInto(ctx, target); err != nil {
+		_ = os.Remove(target) // never leave a partial backup behind
+		s.logger.Error("create backup copy", "error", err)
+		s.internalError(w)
+		return
+	}
+	rel, err := filepath.Rel(filepath.Dir(root), target)
+	if err != nil {
+		rel = target
+	}
+	filename := filepath.ToSlash(rel)
+	err = s.store.Tx(ctx, func(tx *repo.Store) error {
+		if _, err := tx.CreateBackupRecord(ctx, repo.BackupRecord{
+			Filename: filename, CreatedAt: now, CreatedBy: &user.ID, Reason: "manual",
+		}); err != nil {
+			return err
+		}
+		_, err := tx.AppendAudit(ctx, repo.AuditLog{
+			Timestamp: now, AdminUserID: &user.ID, IPAddress: clientIP(r),
+			Action: "backup_created", Result: "success", MetadataJSON: "{}",
+		})
+		return err
+	})
+	if err != nil {
+		s.logger.Error("record backup", "error", err)
+		s.internalError(w)
+		return
+	}
+	stdhttp.Redirect(w, r, "/admin", stdhttp.StatusSeeOther)
+}

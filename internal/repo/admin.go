@@ -531,6 +531,20 @@ func (s *Store) CreateBackupRecord(ctx context.Context, b BackupRecord) (int64, 
 	return id, nil
 }
 
+// VacuumInto copies the entire database to targetPath with SQLite
+// VACUUM INTO (parent directory must exist; the target must not exist —
+// SQLite refuses to overwrite). It runs on the root store: VACUUM cannot
+// run inside a transaction. Proven against modernc.org/sqlite in tests
+// (PR-08 spike): Exec succeeds, the copy opens clean and passes
+// PRAGMA integrity_check.
+func (s *Store) VacuumInto(ctx context.Context, targetPath string) error {
+	escaped := strings.ReplaceAll(targetPath, "'", "''")
+	if _, err := s.exec(ctx, "VACUUM INTO '"+escaped+"'"); err != nil {
+		return wrap("vacuum into", err)
+	}
+	return nil
+}
+
 // ListBackupRecords returns records newest-first.
 func (s *Store) ListBackupRecords(ctx context.Context, limit int) ([]BackupRecord, error) {
 	query := "SELECT " + backupCols + " FROM backups ORDER BY created_at DESC, id DESC"
