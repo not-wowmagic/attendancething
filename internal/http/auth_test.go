@@ -26,40 +26,48 @@ var authTestNow = time.Date(2026, 12, 13, 8, 0, 0, 0, time.UTC)
 var routeMinimums = []struct {
 	method, path, minimum string
 }{
-	{"GET", "/admin", "viewer"},                                  // app/main.py:207
-	{"GET", "/admin/dashboard.json", "viewer"},                   // app/main.py:214
-	{"GET", "/admin/events/1/report.csv", "viewer"},              // app/main.py:390
-	{"GET", "/admin/events/1/report.pdf", "viewer"},              // app/main.py:405
-	{"GET", "/admin/students", "attendance_staff"},               // app/main.py:311
-	{"GET", "/admin/students/1/edit", "attendance_staff"},        // new route (PR-07 §9)
-	{"POST", "/admin/students/1/edit", "attendance_staff"},       // new route (PR-07 §9)
-	{"GET", "/admin/students/1/pin", "event_admin"},              // new route (PR-07 §9)
-	{"GET", "/admin/students/import/errors", "attendance_staff"}, // new route (PR-07 §9)
-	{"GET", "/admin/students/import/result", "event_admin"},      // new route (PR-07 §9)
-	{"GET", "/admin/events", "event_admin"},                      // app/main.py:228
-	{"GET", "/admin/events/1", "event_admin"},                    // new route (PR-06 §9)
-	{"GET", "/admin/events/1/qr.png", "event_admin"},             // new route (PR-09 §9)
-	{"GET", "/admin/events/1/poster", "event_admin"},             // new route (PR-09 §9)
-	{"GET", "/admin/events/1/edit", "event_admin"},               // new route (PR-06 §9)
-	{"POST", "/admin/events/1/edit", "event_admin"},              // new route (PR-06 §9)
-	{"GET", "/admin/sessions", "event_admin"},                    // app/main.py:456
-	{"GET", "/admin/users", "super_admin"},                       // app/main.py:482
-	{"GET", "/admin/audit", "super_admin"},                       // app/main.py:508
-	{"POST", "/admin/logout", "viewer"},                          // app/main.py:178
-	{"POST", "/admin/events", "event_admin"},                     // app/main.py:240
-	{"POST", "/admin/events/1/assign-all", "event_admin"},        // app/main.py:265
-	{"POST", "/admin/events/1/rotate-code", "event_admin"},       // app/main.py:276
-	{"POST", "/admin/events/1/close", "event_admin"},             // app/main.py:296
-	{"POST", "/admin/students/import", "event_admin"},            // app/main.py:322
-	{"POST", "/admin/students/1/regenerate-pin", "event_admin"},  // app/main.py:350
-	{"POST", "/admin/manual-attendance", "attendance_staff"},     // app/main.py:365
-	{"POST", "/admin/backup", "event_admin"},                     // app/main.py:446
-	{"POST", "/admin/sessions/1/override", "event_admin"},        // app/main.py:465
-	{"POST", "/admin/users", "super_admin"},                      // app/main.py:490
-	{"POST", "/admin/users/1/toggle-active", "super_admin"},      // new route (PR-08 §9)
-	{"POST", "/admin/users/1/password-reset", "super_admin"},     // new route (PR-08 §9)
-	{"GET", "/admin/account/password", "viewer"},                 // new route (PR-08 §9)
-	{"POST", "/admin/account/password", "viewer"},                // new route (PR-08 §9)
+	{"GET", "/admin", "viewer"},                                      // app/main.py:207
+	{"GET", "/admin/dashboard.json", "viewer"},                       // app/main.py:214
+	{"GET", "/admin/events/1/report.csv", "viewer"},                  // app/main.py:390
+	{"GET", "/admin/events/1/report.pdf", "viewer"},                  // app/main.py:405
+	{"GET", "/admin/students", "attendance_staff"},                   // app/main.py:311
+	{"GET", "/admin/students/1/edit", "attendance_staff"},            // new route (PR-07 §9)
+	{"POST", "/admin/students/1/edit", "attendance_staff"},           // new route (PR-07 §9)
+	{"GET", "/admin/students/1/pin", "event_admin"},                  // new route (PR-07 §9)
+	{"GET", "/admin/students/import/errors", "attendance_staff"},     // new route (PR-07 §9)
+	{"GET", "/admin/students/import/result", "event_admin"},          // new route (PR-07 §9)
+	{"GET", "/admin/events", "event_admin"},                          // app/main.py:228
+	{"GET", "/admin/events/1", "event_admin"},                        // new route (PR-06 §9)
+	{"GET", "/admin/events/1/qr.png", "event_admin"},                 // new route (PR-09 §9)
+	{"GET", "/admin/events/1/poster", "event_admin"},                 // new route (PR-09 §9)
+	{"GET", "/admin/events/1/edit", "event_admin"},                   // new route (PR-06 §9)
+	{"POST", "/admin/events/1/edit", "event_admin"},                  // new route (PR-06 §9)
+	{"GET", "/admin/sessions", "event_admin"},                        // app/main.py:456
+	{"GET", "/admin/users", "super_admin"},                           // app/main.py:482
+	{"GET", "/admin/audit", "super_admin"},                           // app/main.py:508
+	{"POST", "/admin/logout", "viewer"},                              // app/main.py:178
+	{"POST", "/admin/events", "event_admin"},                         // app/main.py:240
+	{"POST", "/admin/events/1/assign-all", "event_admin"},            // app/main.py:265
+	{"POST", "/admin/events/1/rotate-code", "event_admin"},           // app/main.py:276
+	{"POST", "/admin/events/1/close", "event_admin"},                 // app/main.py:296
+	{"POST", "/admin/students/import", "event_admin"},                // app/main.py:322
+	{"POST", "/admin/students/1/regenerate-pin", "event_admin"},      // app/main.py:350
+	{"POST", "/admin/manual-attendance", "attendance_staff"},         // app/main.py:365
+	{"POST", "/admin/backup", "event_admin"},                         // app/main.py:446
+	{"POST", "/admin/sessions/1/override", "event_admin"},            // app/main.py:465
+	{"POST", "/admin/users", "super_admin"},                          // app/main.py:490
+	{"POST", "/admin/users/1/toggle-active", "super_admin"},          // new route (PR-08 §9)
+	{"POST", "/admin/users/1/password-reset", "super_admin"},         // new route (PR-08 §9)
+	{"GET", "/admin/account/password", "viewer"},                     // new route (PR-08 §9)
+	{"POST", "/admin/account/password", "viewer"},                    // new route (PR-08 §9)
+	{"GET", "/admin/events/1/bulk-assign", "event_admin"},            // new route (PR-10 §9)
+	{"POST", "/admin/events/1/bulk-assign", "event_admin"},           // new route (PR-10 §9)
+	{"POST", "/admin/events/1/bulk-assign/apply", "event_admin"},     // new route (PR-10 §9)
+	{"POST", "/admin/events/1/participants/1/remove", "event_admin"}, // new route (PR-10 §9)
+	{"GET", "/admin/backups", "event_admin"},                         // new route (PR-10 §9)
+	{"GET", "/admin/backups/1/download", "event_admin"},              // new route (PR-10 §9)
+	{"POST", "/admin/backups/1/verify", "event_admin"},               // new route (PR-10 §9)
+	{"GET", "/admin/maintenance/prune-preview", "super_admin"},       // new route (PR-10 §9)
 }
 
 var matrixRoles = []struct{ username, role string }{
