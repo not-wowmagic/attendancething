@@ -331,6 +331,7 @@ const (
 	adminStudentPINPage
 	adminStudentFormPage
 	adminSessionsPage
+	adminUsersPage
 )
 
 // adminTemplate picks one admin page set, or nil when templates were not
@@ -356,6 +357,8 @@ func (s *Server) adminTemplate(page adminPage) *template.Template {
 		return s.admin.StudentForm
 	case adminSessionsPage:
 		return s.admin.Sessions
+	case adminUsersPage:
+		return s.admin.Users
 	default:
 		return s.admin.Dashboard
 	}
