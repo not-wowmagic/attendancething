@@ -4,7 +4,8 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"strings"
+
+	"attendancething/internal/cli"
 )
 
 // Stamped at build time with -ldflags "-X main.version=... -X main.commit=... -X main.date=...".
@@ -36,23 +37,22 @@ func run(args []string, stdout, stderr io.Writer) int {
 	}
 	switch args[0] {
 	case "version":
+		if len(args) > 1 {
+			if args[1] == "-h" || args[1] == "--help" || args[1] == "-help" || args[1] == "help" {
+				fmt.Fprint(stdout, cli.HelpText("version"))
+				return 0
+			}
+			fmt.Fprintf(stderr, "version: unexpected arguments: %v\n", args[1:])
+			fmt.Fprint(stderr, cli.HelpText("version"))
+			return 2
+		}
 		fmt.Fprintf(stdout, "attendancething %s\n", versionInfo())
 		return 0
 	case "serve":
 		return runServe(args[1:], stdout, stderr)
 	default:
-		fmt.Fprint(stderr, usageText())
-		return 2
+		return cli.Run(args, stdout, stderr, versionInfo())
 	}
 }
 
-func usageText() string {
-	return strings.Join([]string{
-		"usage: attendancething <command>",
-		"",
-		"commands:",
-		"  serve      run the HTTP server (see serve --host/--port/--db)",
-		"  version    print version and exit",
-		"",
-	}, "\n")
-}
+func usageText() string { return cli.UsageText() }

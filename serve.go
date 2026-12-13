@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -13,6 +14,7 @@ import (
 	"syscall"
 	"time"
 
+	"attendancething/internal/cli"
 	"attendancething/internal/config"
 	"attendancething/internal/db"
 	apphttp "attendancething/internal/http"
@@ -25,15 +27,23 @@ import (
 // Flags override the ATTENDANCE_* environment variables (see internal/config).
 func runServe(args []string, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("serve", flag.ContinueOnError)
-	fs.SetOutput(stderr)
+	fs.SetOutput(io.Discard)
+	fs.Usage = func() {}
 	host := fs.String("host", "", "listen host (default 0.0.0.0)")
 	port := fs.Int("port", 0, "listen port (default 8000)")
 	db := fs.String("db", "", "database path (default from ATTENDANCE_DATABASE_URL or data/attendance.db)")
 	if err := fs.Parse(args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			fmt.Fprint(stdout, cli.HelpText("serve"))
+			return 0
+		}
+		fmt.Fprintf(stderr, "serve: %v\n", err)
+		fmt.Fprint(stderr, cli.HelpText("serve"))
 		return 2
 	}
 	if fs.NArg() > 0 {
 		fmt.Fprintf(stderr, "serve: unexpected arguments: %v\n", fs.Args())
+		fmt.Fprint(stderr, cli.HelpText("serve"))
 		return 2
 	}
 	logger := slog.New(slog.NewTextHandler(stderr, nil))
