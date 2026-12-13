@@ -20,16 +20,16 @@ Windows (PowerShell), cross-compiling both targets:
 ```powershell
 $env:CGO_ENABLED = "0"
 $env:GOOS = "windows"; $env:GOARCH = "amd64"
-go build -trimpath -ldflags "-s -w -X main.version=0.2.0-dev" -o attendancething.exe .
+go build -trimpath -ldflags "-s -w -X main.version=v0.2.0" -o attendancething.exe .
 $env:GOOS = "linux"
-go build -trimpath -ldflags "-s -w -X main.version=0.2.0-dev" -o attendancething .
+go build -trimpath -ldflags "-s -w -X main.version=v0.2.0" -o attendancething .
 ```
 
 Linux/macOS:
 
 ```bash
-CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -ldflags "-s -w -X main.version=0.2.0-dev" -o attendancething.exe .
-CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags "-s -w -X main.version=0.2.0-dev" -o attendancething .
+CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -ldflags "-s -w -X main.version=v0.2.0" -o attendancething.exe .
+CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags "-s -w -X main.version=v0.2.0" -o attendancething .
 ```
 
 `main.commit` and `main.date` are optional extra `-X` stamps; `attendancething version`

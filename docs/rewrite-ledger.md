@@ -1765,6 +1765,7 @@ PR-16 commits (branch `phase-16-release`; running total from `git log`):
 2. `3e75929 feat: [P16] confirm and pin the process-environment-only configuration contract (D46)`
 3. `test: [P16] prove the Python characterization matrices in Go and guard the role matrix (item 135)`
 4. `chore: [P16] delete the Python tree and relocate the dev harnesses to Go-native tools`
+5. `docs: [P16] record the clean-machine, binary-size and startup proof; release v0.2.0`
 
 **D45 - report export links (decided: add the minimal links).** PR-15's docs
 verification proved both export routes work (`report.csv` 200 text/csv,
@@ -1901,6 +1902,45 @@ pages, 0 axe violations, 0 sub-44 targets, no 320px overflow) and rewrote
 appear inside Go comments as parity provenance (the tag preserves the files);
 they are citations, not live paths, and the ledger records that convention
 here.
+
+**Release version: v0.2.0 (§9-155).** The tag is `v0.2.0`, matching the
+`0.2.0-test` stamping the Go phases built with, and continuing the series
+whose Python-final predecessor is `v0.1.0-python-final`. `v1.0.0` was
+considered and rejected: a 1.0 would claim a compatibility promise the
+project has not tested beyond this venue deployment, while 0.2.0 says "first
+Go release" without over-claiming. `release.yml` publishes exactly what the
+tag builds (see the deletion section); the tag itself is created only after
+this PR's merge, from green `main`.
+
+**Binary size + startup proof (item 140).** Measured on the PR head with
+go1.27.5 (Ryzen 5 3550H, 14.97 GB RAM, Windows 11 10.0.26100):
+
+| Build | Windows amd64 | Linux amd64 |
+| --- | --- | --- |
+| plain (`-trimpath`) | 24,157,184 B (23.04 MiB) | 23,999,897 B (22.89 MiB) |
+| stripped (`-trimpath -ldflags "-s -w"`) | 16,587,776 B | 16,396,448 B |
+
+The 25 MB plain budget holds with 0.84 MB headroom, so no reduction work was
+triggered (the >25 MB whole-run stop does not apply). Cold start (stripped
+binary, fresh tmp DB, process start -> first `/health` 200, three runs):
+**712 / 580 / 533 ms**, all under the 1 s budget; the same binary stamped
+`attendancething v0.2.0` printed its version. `/health` load with the CLI's
+baseline shape (`loadcheck --requests 200 --workers 20`): `p50=2.6 ms,
+p95=50.8 ms, max=80.3 ms` (vs Python's p95 80.5 ms, baseline-metrics).
+
+**Clean-machine proof (item 139).** Full transcript and step-by-step evidence:
+[docs/clean-machine-proof.md](clean-machine-proof.md). Fresh
+`%TEMP%\pr16-clean-machine` containing only `attendancething.exe` (the
+stripped v0.2.0 gate build - the release asset did not exist yet, which the
+tasking allows when logged), `PATH` reduced to `C:\WINDOWS\System32;C:\WINDOWS`
+(no Python, no Node), all traffic to `127.0.0.1`: seed (1,000 students, 53.6 s)
+-> cold start 550 ms -> check-in with PIN + code recorded -> checkout done ->
+admin login 303 -> CSV 200 `text/csv` 57,998 B / 1,001 lines -> PDF 200
+`application/pdf` 118,166 B `%PDF-` -> backup 76 ms -> restore 66 ms with a
+pre-restore safety copy -> `/health` 520 ms -> `smoke` 7/7 PASS
+(`dashboard_expected=1000 pdf_bytes=118166`). No repo database was opened.
+`grep -rn "https\?://" web/` finds no external URL in any template or static
+asset (only test fixtures), and the app makes no outbound request.
 
 PR-03 commits (branch `phase-03-db-migrations`):
 
@@ -2679,6 +2719,9 @@ body for the exact final run). Existing tests were not modified or weakened;
 | 2026-12-13 | Go-native Python fixture (item 136) | Captured `sqlite_master` (42 objects) from a Python-created DB and Python's argon2id PHCs for the demo PINs/admins (one-off `tmp/pyfix/capture.py`, run before deletion) into `internal/fixture`. `go test ./internal/fixture ./internal/migrate ./internal/http -run 'TestBuild|TestPython|TestSchemaEquivalence'` PASS; the four migrate/storage tests that used to skip now run (45 schema objects compared). |
 | 2026-12-13 | Harness relocation proof (item 136) | `python tools/screenshots/run.py` -> 126 PNGs written to `docs/screenshots/after/`, every line `scrollWidth == innerWidth` (320/360/768/1280); public check-in, checkout, import report, PIN and backup flows all printed their round-trip confirmations. `python tools/a11y/audit.py --baseline` -> 19 pages, 0 axe violations of any impact, 0 sub-44 targets, no 320 overflow, `docs/a11y-results.json` rewritten with `axe_version_file: tools/a11y/axe.min.js`. |
 | 2026-12-13 | Workflow validation (items 136/138) | `go run github.com/rhysd/actionlint/cmd/actionlint@latest .github/workflows/go.yml .github/workflows/release.yml` -> no findings (exit 0); both files also parsed with `yaml.safe_load`. `release.yml` triggers only on `v*.*.*` (verified by reading its `on:` block; no branch/workflow_dispatch trigger, no deploy step). |
+| 2026-12-13 | Binary size + cold start + load (item 140) | Plain win/linux 24,157,184 / 23,999,897 B; stripped 16,587,776 / 16,396,448 B (under the 25 MB plain budget); stripped `attendancething v0.2.0` cold start to `/health` 200 on a fresh DB: 712/580/533 ms (3 runs); `loadcheck --requests 200 --workers 20` -> `p50=2.6ms p95=50.8ms max=80.3ms`. Machine AMD Ryzen 5 3550H / 14.97 GB / Windows 11 10.0.26100 / go1.27.5. |
+| 2026-12-13 | Clean-machine proof (item 139) | `%TEMP%\pr16-clean-machine`, binary only (16,587,776 B stripped v0.2.0), `PATH=C:\WINDOWS\System32;C:\WINDOWS` (python/node absent): seed 53.6 s, cold start 550 ms, PIN+code check-in 98 ms, checkout 48 ms, login 77 ms, CSV 57 ms (57,998 B, 1,001 lines), PDF 90 ms (118,166 B, `%PDF-`), backup 76 ms, restore 66 ms (safety copy), post-restore health 520 ms, smoke 7/7 PASS. Transcript: docs/clean-machine-proof.md. No repo DB touched. |
+| 2026-12-13 | No-network static check (item 139) | `grep -rn "https\?://" web/` -> only `web_test.go` fixtures (`http://example.com/?e=1`, and the CSS audit's forbidden-token list). No template or static asset references an external host; every clean-machine request was `http://127.0.0.1:18830`. |
 
 
 ## §9 defaults invoked
@@ -2833,6 +2876,7 @@ body for the exact final run). Existing tests were not modified or weakened;
 | 152 | Python-shaped fixture becomes an embedded capture (`internal/fixture/python_schema.sql`) + Python-generated PHCs, built in Go, instead of a committed binary DB or a Python generator | A committed DB would be non-reviewable and version-frozen; regenerating with Python after deletion is impossible. The captured DDL keeps the schema-equivalence test independent of `migrations/0001_baseline.sql`, and storing Python's own PHC strings keeps the storage test a cross-runtime proof. The fixture has no `schema_version`, so it exercises the real upgrade path, and no DB file is committed (the capture is text). |
 | 153 | Dev harnesses stay Python + Playwright under `tools/`, while the shipped runtime stays Python-free | The harnesses exist to drive a browser; Playwright is the sanctioned tool from PR-01/PR-12 and rewriting them in Go (chromedp) would be new surface and a new dependency for zero runtime value. They are documented in `tools/README.md`, are never imported by the binary, and the shipped-docs grep gate excludes them by scope (they are not operator instructions). |
 | 154 | Release workflow publishes with the runner's `gh` CLI + `GITHUB_TOKEN`, not a third-party release action; CI uploads artifacts on merge only | One fewer action to audit/pin (and dependabot already tracks actions); `gh release upload --clobber` makes a re-run idempotent. Artifacts on merge are 14-day CI build outputs, not releases: the only publish path is a `v*.*.*` tag, created by hand from green main. |
+| 155 | Final version is v0.2.0 (not v1.0.0) | The Go phases stamped `0.2.0-test`, and `v0.1.0-python-final` is the predecessor series, so 0.2.0 names the first Go release without claiming a compatibility promise the project has only exercised in one venue deployment. v1.0.0 was considered and rejected for that reason (logged here, not silently chosen). The tag is created from green main after this PR merges. |
 
 ## Known divergences found (Python actual vs spec inventory)
 
