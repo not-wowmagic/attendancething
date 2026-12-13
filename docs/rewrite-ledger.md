@@ -16,7 +16,7 @@ Baseline numbers: [docs/baseline-metrics.md](baseline-metrics.md).
 | PR-07 | Phase 6 — Students + import | 16 | 122 |
 | PR-08 | Phase 7 — Reports, users, audit, backup | 17 | 139 |
 | PR-09 | Phase 8 — QR, poster, checkout | 15 | 154 |
-| PR-10 | Phase 9 — Bulk assign, participants, backups & prune preview | 9+ | 163+ |
+| PR-10 | Phase 9 — Bulk assign, participants, backups & prune preview | 15 | 169 |
 
 PR-07 commits (branch `phase-07-students-import`; running total from `git log`):
 
@@ -538,11 +538,17 @@ PR-10 commits (branch `phase-10-bulk-backup`; running total from `git log`):
 6. `75fef4e test: [P10] extend role matrices to bulk, participants, backups and prune routes`
 7. `837369b test: [P10] cover backup record paging and prune-preview error branch`
 8. `ed9612d feat: [P10] capture bulk-assign, participants, backups and prune screenshots`
-9. this commit (ledger; running total 154 + 9 = 163 at this point, final count in the watcher row commit)
+9. `2e990d0 docs: [P10] record PR-10 ledger: bulk, unassign, backups and prune-preview decisions`
+10. `412b3c3 fix: [P10] correct verify verdicts, carry pager state, resolve symlinks (sol-loop R1)`
+11. `cf0364d fix: [P10] compute prune cutoff in UTC (sol-loop R2 S8)`
+12. `33bb751 fix: [P10] address code-review findings: Python-exact scrub count, single-Stat list, dedupes`
+13. `591fd1e docs: [P10] refresh screenshots at the reviewed head`
+14. this commit (final ledger corrections; running total 154 + 14 = 168)
+15. watcher-precedent commit (PR number + final count; running total 154 + 15 = 169)
 
 Every commit was verified with the full gate before committing (`scripts/check.ps1`
 ALL PASS: gofmt, vet, tests, govulncheck, both `CGO_ENABLED=0` builds; final
-sizes win 23,149,568 B / linux 23,000,854 B, under the 25 MB budget). Python
+sizes win 23,162,368 B / linux 23,012,188 B, under the 25 MB budget). Python
 paths (`app/`, `tests/`, `pyproject.toml`, `requirements.txt`) and `migrations/`
 are byte-identical to `main` across the whole PR (empty diff); the suite ran
 green on the tree (`153 passed, 2746 warnings in 71.37s`).
@@ -607,9 +613,10 @@ Derivation is EXACTLY Python's `scripts/prune_sessions.py` (the only prune
 script in the repo): cutoff = `utcnow() − timedelta(days=session_retention_days)`
 (`ATTENDANCE_SESSION_RETENTION_DAYS`, default 30, `app/config.py:18`);
 `failed_attempts` DELETE WHERE `attempted_at < cutoff`; `attendance_sessions`
-UPDATE ip/user-agent to "" WHERE `first_seen < cutoff` (preview counts only
-rows still carrying a non-empty IP or user-agent hash — already-blank rows
-would be no-op updates); `login_sessions` DELETE WHERE `expires_at < now`
+UPDATE ip/user-agent to "" WHERE `first_seen < cutoff` (preview matches
+Python's UPDATE rowcount exactly, including already-blank old rows — the
+code-review Spec axis corrected an earlier non-blank-only narrowing);
+`login_sessions` DELETE WHERE `expires_at < now`
 (strict). All bounds strict `<`: a row exactly at the cutoff is kept, pinned
 by repo + HTTP boundary tests (cutoff−1s counts, cutoff does not; expires==now
 does not). Backups are never pruned by the Python script, so they are not
@@ -633,7 +640,7 @@ against the before listing, §9-108); the refreshed `event-detail` after shots
 show the new participants panel below the fold and the Backups nav link
 changes every admin shot's header.
 
-**Coverage (final gate):** `internal/http` 82.0%, `internal/repo` 81.7%
+**Coverage (final gate):** `internal/http` 82.2%, `internal/repo` 81.7%
 (dipped to 79.8% mid-PR when the new repo functions were only exercised via
 http tests; recovered with direct repo tests for backup paging/prune errors,
 no padding), `web` 86.7%, `internal/auth` 97.4%, `internal/migrate` 82.5%,
@@ -1383,6 +1390,10 @@ body for the exact final run). Existing tests were not modified or weakened;
 | 2026-12-13 | Local gates + Python suite (PR-10) | `scripts/check.ps1` ALL PASS before every commit (final head pre-ledger: win 23,149,568 B / linux 23,000,854 B; govulncheck clean). Python: `.\.venv\Scripts\python.exe -m pytest -q` → `153 passed, 2746 warnings in 71.37s` on the PR-10 tree; `git diff main -- app/ tests/ pyproject.toml requirements.txt migrations/` empty. |
 | 2026-12-13 | Go screenshots (PR-10) | `python -m scripts.screenshot_after` → 91 PNGs (previous 70 plus 21 new: `bulk-assign`, `bulk-preview`, `bulk-applied`, `event-participants`, `backups`, `backups-verify`, `prune-preview` × 360/768/1280). Bulk shots perform a real preview+apply (program=BSCS adds Ben Torres); backups shots create a real backup through the dashboard button and click Verify (`Integrity check result: ok`); the participants shot uses the used-session seed (Ana checked in). First pass exposed a strict-mode locator (`get_by_text("To be added")` matched 4 elements) — fixed with `.first`; the 360px participants panel shot scrolls the table Action column into view. Visually verified: bulk preview counts/breakdowns at 1280, backups list at 360, participants checked-in marker at 360. |
 
+| 2026-12-13 | sol-loop PR-10 rounds 1–2 (session-default model, same reviewer) | R1 CHANGES: S1 [should] zero-byte backups passed integrity_check → failed; other Stat errors mislabeled missing. S2 [should] verify PRG dropped the pager page so page-2 rows lost their verdict cell → form carries page/per_page. Nits: S3 symlink components escaping backups root → EvalSymlinks recheck; S5 prune template conflated retention cutoff with expired-login bound → reworded; S6 Duration overflow → AddDate; S7 dead VerifyID field removed. S4 (sign the flash) declined: no authorization decision reads `?verify=`; R2 accepted with that evidence. R2 APPROVE (S1–S7 resolved; S8 nit UTC AddDate taken in `cf0364d`). |
+| 2026-12-13 | code-review PR-10 Standards axis (parallel subagent) | Hard: ledger enumeration stale (fixed in this commit) and list-load double Stat per row (§9-104 claimed one) — fixed by splitting lexical list-path from link-resolving download/verify path. Judgement taken: strconv id parse replacing `fmt.Sscan`, size formatter rewritten without dead branch, backup-record paging moved from maintenance.go to admin.go, verdict/banner maps replacing repeated switches. Declined: clamp-refetch helper extraction (fourth copy of a 6-line block; a closure helper obscures more than it saves — PR-07/08 precedent), bulk-template table partial (three distinct fields, no dict mechanism), `pv` rename (local, conventional). |
+| 2026-12-13 | code-review PR-10 Spec axis (parallel subagent) | Accepted: prune scrub count narrowed to non-blank rows vs Python's UPDATE rowcount — corrected to Python-exact (already-blank old sessions count), tests + §9-106 updated. Declined with evidence: backups-list pagination (spec §4 pages every list, §9-64 family — item 89's column list is not exclusive) and nav-link screenshot regeneration (Backups link is the discoverability surface for the new pages, same pattern as PR-08's nav changes); unsigned verify flash (same disposition as sol-loop S4, accepted R2); whole-roster overriding criteria (item 86 delegates the safe-default choice; decided + logged §9-100, UI copy says "instead", audit records submitted criteria + tick). |
+
 ## §9 defaults invoked
 
 | # | Decision | Why / evidence |
@@ -1490,10 +1501,10 @@ body for the exact final run). Existing tests were not modified or weakened;
 | 103 | Backups list+download are event_admin+; download audits `backup_downloaded` before serving; path from DB row only, inside-root enforced | Python has only POST /admin/backup (event_admin). The new read surface takes the same minimum (item 89/90 derive event_admin+ for list+download). Row/file absence, traversal and absolute names all collapse to one 404 copy (no oracle); the audit carries `{"backup_id":N,"filename":"…"}` (the stored relative name, not a secret). Audit-first: if the audit append fails the file is not served. |
 | 104 | Verify verdict is a one-render PRG flash (`?verify=&verify_id=`), never persisted; list load never integrity-checks | `backups` has no integrity/status column and item 91 forbids a migration for it, so the result lives only in the redirect. Integrity therefore reads "not checked" until a human clicks Verify for that row — the deliberate performance tradeoff (item 89): one Stat per row on list, one full `PRAGMA integrity_check` per explicit click. Corrupt → `failed`, missing → `missing`, both clean flashes. |
 | 105 | Restore instructions are static text mirroring `scripts/restore_backup.py`; no server-side restore | The page prints the exact Windows/Linux CLI forms with `--confirm`, stop-the-server-first, test-on-a-copy, and the pre-restore safety copy note — every behavior the Python script enforces (inside backups root, integrity gate, `backups/pre-restore/` copy, `scripts/restore_backup.py:20-34`). The Go `restore` subcommand itself is PR-13 (item 92 says CLI behavior lands there). |
-| 106 | Prune-preview derivation is verbatim `scripts/prune_sessions.py`; scrub count excludes already-blank sessions; backups never counted | Read from the script, not inferred: `failed_attempts.attempted_at < cutoff` deleted; `attendance_sessions.first_seen < cutoff` scrubbed (ip_address/user_agent_hash); `login_sessions.expires_at < utcnow` deleted — all strict `<`, cutoff = now − `ATTENDANCE_SESSION_RETENTION_DAYS` (default 30). The preview counts session rows that still hold a non-empty IP or UA hash (the rows a scrub would actually change); the total old-row count Python's UPDATE would touch (including blank no-ops) is not shown. Route `GET /admin/maintenance/prune-preview`, super_admin (maintenance is a super-admin class action in this app: users/audit precedent). Display-only; PR-13 CLI prunes. |
+| 106 | Prune-preview derivation is verbatim `scripts/prune_sessions.py`; scrub count includes already-blank sessions (Python rowcount); backups never counted | Read from the script, not inferred: `failed_attempts.attempted_at < cutoff` deleted; `attendance_sessions.first_seen < cutoff` scrubbed (ip_address/user_agent_hash); `login_sessions.expires_at < utcnow` deleted — all strict `<`, cutoff = now − `ATTENDANCE_SESSION_RETENTION_DAYS` (default 30), computed as UTC `AddDate` (Duration overflow + DST-shift fixes, sol-loop R1 S6/R2 S8). The preview matches Python's UPDATE rowcount exactly — every `first_seen < cutoff` row counts, including already-blank ones (an earlier non-blank-only narrowing was corrected in code-review, commit 12). Route `GET /admin/maintenance/prune-preview`, super_admin (maintenance is a super-admin class action in this app: users/audit precedent). Display-only; PR-13 CLI prunes. |
 | 107 | No migration in PR-10 | `git diff main -- migrations/` is empty. Everything fits schema v1: bulk uses existing participants, verify is unpersisted (§9-104), prune preview is read-only counts. |
 | 108 | No before screenshots exist for the new PR-10 pages | Verified against `docs/screenshots/before/` (27 files: audit/dashboard/events/login/public/result/sessions/students/users ×3): Python has no event-detail, bulk-assign, backups or prune page, so there is no before shot to pair. The after set refreshes `event-detail` (participants panel + Backups nav) like prior PRs refreshed changed pages. |
-| 109 | Read-only verify links the sqlite driver directly in `backups.go` | `verifyBackupFile` opens backup files with `sql.Open("sqlite", "file:…?mode=ro")`; the blank driver import sits at the call site rather than relying on a transitive registration. modernc.org/sqlite was already the module's driver (PR-03) — no new dependency; binary 23,149,568 B win / 23,000,854 B linux at the final gate. |
+| 109 | Read-only verify links the sqlite driver directly in `backups.go` | `verifyBackupFile` opens backup files with `sql.Open("sqlite", "file:…?mode=ro")`; the blank driver import sits at the call site rather than relying on a transitive registration. modernc.org/sqlite was already the module's driver (PR-03) — no new dependency; binary 23,162,368 B win / 23,012,188 B linux at the final gate. |
 
 ## Known divergences found (Python actual vs spec inventory)
 
