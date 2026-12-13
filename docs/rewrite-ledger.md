@@ -13,7 +13,7 @@ Baseline numbers: [docs/baseline-metrics.md](baseline-metrics.md).
 | PR-04 | Phase 3 — Auth and security | 18 | 75 |
 | PR-05 | Phase 4 — Public check-in | 18 | 93 |
 | PR-06 | Phase 5 — Dashboard + events | 13 | 106 |
-| PR-07 | Phase 6 — Students + import | 15 | 121 |
+| PR-07 | Phase 6 — Students + import | 16 | 122 |
 
 PR-07 commits (branch `phase-07-students-import`; running total from `git log`):
 
@@ -31,7 +31,8 @@ PR-07 commits (branch `phase-07-students-import`; running total from `git log`):
 12. `78a66f5 fix: [P7] make the import result refresh-safe and tighten the upload path (sol-loop R1)`
 13. `2133949 fix: [P7] keep roster actions available after close and make update_pin independent (sol-loop R2 + code-review)`
 14. `65f7dfa docs: [P7] record review dispositions and the roster/import decisions`
-15. this commit (running total 106 + 15 = 121; final-head counts)
+15. `75ed21b docs: [P7] finalize the PR-07 ledger and refresh screenshots at the reviewed head`
+16. this commit (watcher-precedent row; running total 106 + 16 = 122)
 
 Every commit was verified with the full gate before committing (`scripts/check.ps1`
 ALL PASS: gofmt, vet, tests, govulncheck, both `CGO_ENABLED=0` builds). Python paths
@@ -895,6 +896,7 @@ body for the exact final run). Existing tests were not modified or weakened;
 | 2026-12-13 | code-review PR-07 Standards axis (parallel subagent, session-default model) | No hard violations; stdlib only and the repo conventions held. Accepted cheap judgement fixes: parity citation for `report_exported` (`app/main.py:398`), one `withSection` helper for the duplicated section-append loops, one unified PIN/row apply path (also removes the duplicated PIN gate), `pathID` moved to server.go, `msgAdminStudentNotFound` co-located with the student handlers, `studentFormDataFor` rename, explicit Students nav allow-list matching Python, CSS trailing newline/blank line. Declined: generic TTL-map/pager/import-view dedupe and report-token resolution sharing (two small stores with different payloads; merging adds indirection the phase does not need), data-clump merges for `importRow`/`importErrorRow` (different projections), string status literals (DB/string parity is the design), double page clamping in handler + `newPager` (idempotent, keeps the standalone helper safe), and the long integration test staying sequential (fault/refresh ordering is the assertion). |
 | 2026-12-13 | code-review PR-07 Spec axis (parallel subagent, session-default model) | Accepted two real gaps: (1) the roster's event now uses Python's `current_event` (today's active latest opener, window ignored), so the manual-attendance form and participant sections survive the window closing (§9-77, new closed-window test); (2) `update_pin` alone was a silent skip — it now replaces the PIN without touching names, with matrix controls and tests (§9-78). Accepted the pager-markup gap: `web/templates/pager.html` is shared by the parser so PR-08 reuses the partial, not just the Go helper. Declined with evidence: the six-digit import PIN rule (tasking's explicit rule; D25 logs the 7+-digit remedy), the 2 MiB cap (tasking required a conservative cap now; PR-14/ D30 owns the final value), and the `pathID` consolidation (it removes a duplicate parser; §9-73). |
 | 2026-12-13 | sol-loop PR-07 round 3 (final budget, same reviewer) | Verdict APPROVE: S11/S12/S13 resolved; independently re-checked `adminCurrentEvent` against Python's `current_event`, the untouched public resolver, the unified import apply path (skip only when both boxes off, PIN gate only when a hash changes, names untouched on PIN-only), and the shared pager partial parse. One doc nit S14: §9-73 still said "every non-viewer" and §9-77 did not spell out that a later-today not-yet-open event outranks the open one for the roster — both reworded in this commit (no code change). |
+| 2026-12-13 | PR watcher (PR-07) | `pr-wait` from the babysit-pr skill needs the known Windows `fcntl` patch, so this PR uses the tasking's logged precedent instead: a background shell running `gh pr checks 18 --watch`, re-armed after every push. No polling loop and no second watcher. |
 
 
 ## §9 defaults invoked
