@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"attendancething/internal/auth"
+	"attendancething/internal/backup"
 	"attendancething/internal/config"
 	"attendancething/internal/db"
 	"attendancething/internal/migrate"
@@ -129,14 +130,16 @@ func TestBackupCreatesCopyRecordAndAudit(t *testing.T) {
 
 // Regression (sol-loop R1 S1): with a regular file at the backups root,
 // Stat on any candidate fails with a non-IsNotExist error (ENOTDIR on
-// Linux); backupTargetFor must return promptly, not spin suffixes.
+// Linux); the shared TargetFor must return promptly, not spin suffixes.
+// (The dedicated regression test lives in internal/backup; this pins
+// that the handler resolves names through the same function.)
 func TestBackupTargetForBlockedRootReturns(t *testing.T) {
 	root := filepath.Join(t.TempDir(), "backups")
 	if err := os.WriteFile(root, []byte("blocked"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	done := make(chan string, 1)
-	go func() { done <- backupTargetFor(root, "2026-12-13", "080000") }()
+	go func() { done <- backup.TargetFor(root, "2026-12-13", "080000") }()
 	select {
 	case got := <-done:
 		want := filepath.Join(root, "2026-12-13", "080000.db")
@@ -144,7 +147,7 @@ func TestBackupTargetForBlockedRootReturns(t *testing.T) {
 			t.Fatalf("target = %q, want %q", got, want)
 		}
 	case <-time.After(5 * time.Second):
-		t.Fatal("backupTargetFor spun on a blocked root (ENOTDIR loop)")
+		t.Fatal("TargetFor spun on a blocked root (ENOTDIR loop)")
 	}
 }
 

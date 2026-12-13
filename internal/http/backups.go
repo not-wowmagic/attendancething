@@ -12,9 +12,8 @@ import (
 	"strconv"
 	"strings"
 
+	"attendancething/internal/backup"
 	"attendancething/internal/repo"
-
-	_ "modernc.org/sqlite" // driver for read-only integrity checks of backup files
 )
 
 // Backups admin surface (PR-10): list (GET /admin/backups), download
@@ -67,7 +66,7 @@ func (s *Server) backupListPath(rec repo.BackupRecord) (string, bool) {
 }
 
 func (s *Server) resolveBackupPath(rec repo.BackupRecord, checkLinks bool) (string, bool) {
-	root := backupRootFor(s.cfg.DatabasePath)
+	root := backup.RootFor(s.cfg.DatabasePath)
 	clean := filepath.Clean(filepath.FromSlash(rec.Filename))
 	if filepath.IsAbs(clean) || clean == "." {
 		return "", false
@@ -298,7 +297,7 @@ func (s *Server) backupVerify(w stdhttp.ResponseWriter, r *stdhttp.Request) {
 		s.writeError(w, stdhttp.StatusNotFound, "Not found", msgBackupNotFound)
 		return
 	}
-	status := verifyBackupFile(path)
+	status := backup.Verify(path)
 	// Carry the list pager state (sol-loop R1 S2): verifying a row on
 	// page 2+ must flash back onto the page that shows the row.
 	p := parsePagination(r.PostForm)
@@ -313,48 +312,4 @@ func (s *Server) backupVerify(w stdhttp.ResponseWriter, r *stdhttp.Request) {
 		q.Set("per_page", fmt.Sprint(p.PerPage))
 	}
 	stdhttp.Redirect(w, r, "/admin/backups?"+q.Encode(), stdhttp.StatusSeeOther)
-}
-
-// verifyBackupFile runs PRAGMA integrity_check on one file opened
-// read-only and reports "ok", "failed" (corrupt/garbage/unreadable), or
-// "missing" (no such file). It never panics on bad content.
-func verifyBackupFile(path string) string {
-	info, err := os.Stat(path)
-	if err != nil {
-		if errors.Is(err, os.ErrNotExist) {
-			return "missing"
-		}
-		return "failed"
-	}
-	// A 0-byte file passes integrity_check trivially (SQLite treats it as
-	// an empty database) but it is a truncated backup, not a healthy one
-	// (sol-loop R1 S1).
-	if info.Size() == 0 {
-		return "failed"
-	}
-	dsn := "file:" + filepath.ToSlash(path) + "?mode=ro"
-	db, err := sql.Open("sqlite", dsn)
-	if err != nil {
-		return "failed"
-	}
-	defer db.Close()
-	db.SetMaxOpenConns(1)
-	rows, err := db.Query("PRAGMA integrity_check")
-	if err != nil {
-		return "failed"
-	}
-	defer rows.Close()
-	for rows.Next() {
-		var v string
-		if err := rows.Scan(&v); err != nil {
-			return "failed"
-		}
-		if v != "ok" {
-			return "failed"
-		}
-	}
-	if err := rows.Err(); err != nil {
-		return "failed"
-	}
-	return "ok"
 }
