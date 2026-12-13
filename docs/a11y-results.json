@@ -19,6 +19,9 @@
     "outline": "solid 3px rgb(15, 95, 151)",
     "href": "#main"
    },
+   "tab_outline_exceptions": [],
+   "tab_no_outline": [],
+   "tab_stop_count": 5,
    "tab_sequence_first6": [
     "a# 'Skip to content' outline=solid 3px rgb(15, 95, 151)",
     "a# 'Local Attendance' outline=solid 3px rgb(220, 174, 53)",
@@ -26,8 +29,10 @@
     "input#password '' outline=solid 3px rgb(15, 95, 151)",
     "button# 'Sign in' outline=solid 3px rgb(15, 95, 151)"
    ],
+   "tab_sequence_last": "button# 'Sign in' outline=solid 3px rgb(15, 95, 151)",
    "skip_link_target_focus": "main",
    "touch_sub44": [],
+   "touch_exceptions": [],
    "overflow_360": {
     "sw": 360,
     "iw": 360
@@ -62,15 +67,21 @@
     "outline": "solid 3px rgb(15, 95, 151)",
     "href": "#main"
    },
+   "tab_outline_exceptions": [],
+   "tab_no_outline": [],
+   "tab_stop_count": 8,
    "tab_sequence_first6": [
     "a# 'Skip to content' outline=solid 3px rgb(15, 95, 151)",
     "a# 'Local Attendance' outline=solid 3px rgb(220, 174, 53)",
     "input#first-name '' outline=solid 3px rgb(15, 95, 151)",
     "input#last-name '' outline=solid 3px rgb(15, 95, 151)",
-    "select#section 'Select your section\n1-1\n1-2' outline=solid 3px rgb(15, 95, 151)"
+    "select#section 'Select your section\n1-1\n1-2' outline=solid 3px rgb(15, 95, 151)",
+    "input#attendance-pin '' outline=solid 3px rgb(15, 95, 151)"
    ],
+   "tab_sequence_last": "button# 'Submit attendance' outline=solid 3px rgb(15, 95, 151)",
    "skip_link_target_focus": "main",
    "touch_sub44": [],
+   "touch_exceptions": [],
    "overflow_360": {
     "sw": 360,
     "iw": 360
@@ -105,14 +116,17 @@
     "outline": "solid 3px rgb(15, 95, 151)",
     "href": "#main"
    },
+   "tab_outline_exceptions": [],
+   "tab_no_outline": [],
+   "tab_stop_count": 2,
    "tab_sequence_first6": [
-    "a# 'Skip to content' outline=solid 3px rgb(15, 95, 151)",
-    "a# 'Local Attendance' outline=solid 3px rgb(220, 174, 53)",
     "a# 'Skip to content' outline=solid 3px rgb(15, 95, 151)",
     "a# 'Local Attendance' outline=solid 3px rgb(220, 174, 53)"
    ],
+   "tab_sequence_last": "a# 'Local Attendance' outline=solid 3px rgb(220, 174, 53)",
    "skip_link_target_focus": "main",
    "touch_sub44": [],
+   "touch_exceptions": [],
    "overflow_360": {
     "sw": 360,
     "iw": 360
@@ -143,14 +157,17 @@
     "outline": "solid 3px rgb(15, 95, 151)",
     "href": "#main"
    },
+   "tab_outline_exceptions": [],
+   "tab_no_outline": [],
+   "tab_stop_count": 2,
    "tab_sequence_first6": [
-    "a# 'Skip to content' outline=solid 3px rgb(15, 95, 151)",
-    "a# 'Local Attendance' outline=solid 3px rgb(220, 174, 53)",
     "a# 'Skip to content' outline=solid 3px rgb(15, 95, 151)",
     "a# 'Local Attendance' outline=solid 3px rgb(220, 174, 53)"
    ],
+   "tab_sequence_last": "a# 'Local Attendance' outline=solid 3px rgb(220, 174, 53)",
    "skip_link_target_focus": "main",
    "touch_sub44": [],
+   "touch_exceptions": [],
    "overflow_360": {
     "sw": 360,
     "iw": 360
@@ -181,15 +198,21 @@
     "outline": "solid 3px rgb(15, 95, 151)",
     "href": "#main"
    },
+   "tab_outline_exceptions": [],
+   "tab_no_outline": [],
+   "tab_stop_count": 14,
    "tab_sequence_first6": [
     "a# 'Skip to content' outline=solid 3px rgb(15, 95, 151)",
     "a# 'Local Attendance' outline=solid 3px rgb(220, 174, 53)",
     "a# 'Dashboard' outline=solid 3px rgb(220, 174, 53)",
     "a# 'Events' outline=solid 3px rgb(220, 174, 53)",
-    "a# 'Students' outline=solid 3px rgb(220, 174, 53)"
+    "a# 'Students' outline=solid 3px rgb(220, 174, 53)",
+    "a# 'Device overrides' outline=solid 3px rgb(220, 174, 53)"
    ],
+   "tab_sequence_last": "button# 'Switch event' outline=solid 3px rgb(15, 95, 151)",
    "skip_link_target_focus": "main",
    "touch_sub44": [],
+   "touch_exceptions": [],
    "overflow_360": {
     "sw": 360,
     "iw": 360
@@ -224,15 +247,38 @@
     "outline": "solid 3px rgb(15, 95, 151)",
     "href": "#main"
    },
+   "tab_outline_exceptions": [
+    "input#event-date name=event_date (internal date segment)",
+    "input# name=attendance_open (internal date segment)",
+    "input# name=event_start (internal date segment)",
+    "input# name=late_after (internal date segment)",
+    "input# name=attendance_close (internal date segment)",
+    "input# name=checkout_open (internal date segment)",
+    "input# name=checkout_close (internal date segment)"
+   ],
+   "tab_no_outline": [],
+   "tab_stop_count": 71,
    "tab_sequence_first6": [
     "a# 'Skip to content' outline=solid 3px rgb(15, 95, 151)",
     "a# 'Local Attendance' outline=solid 3px rgb(220, 174, 53)",
     "a# 'Dashboard' outline=solid 3px rgb(220, 174, 53)",
     "a# 'Events' outline=solid 3px rgb(220, 174, 53)",
-    "a# 'Students' outline=solid 3px rgb(220, 174, 53)"
+    "a# 'Students' outline=solid 3px rgb(220, 174, 53)",
+    "a# 'Device overrides' outline=solid 3px rgb(220, 174, 53)"
    ],
+   "tab_sequence_last": "a# 'Manage' outline=solid 3px rgb(15, 95, 151)",
    "skip_link_target_focus": "main",
    "touch_sub44": [],
+   "touch_exceptions": [
+    {
+     "tag": "input",
+     "label": "true",
+     "w": 13,
+     "h": 13,
+     "type": "checkbox",
+     "reason": "native checkbox/radio box; label row is the 44px target"
+    }
+   ],
    "overflow_360": {
     "sw": 360,
     "iw": 360
@@ -263,15 +309,21 @@
     "outline": "solid 3px rgb(15, 95, 151)",
     "href": "#main"
    },
+   "tab_outline_exceptions": [],
+   "tab_no_outline": [],
+   "tab_stop_count": 22,
    "tab_sequence_first6": [
     "a# 'Skip to content' outline=solid 3px rgb(15, 95, 151)",
     "a# 'Local Attendance' outline=solid 3px rgb(220, 174, 53)",
     "a# 'Dashboard' outline=solid 3px rgb(220, 174, 53)",
     "a# 'Events' outline=solid 3px rgb(220, 174, 53)",
-    "a# 'Students' outline=solid 3px rgb(220, 174, 53)"
+    "a# 'Students' outline=solid 3px rgb(220, 174, 53)",
+    "a# 'Device overrides' outline=solid 3px rgb(220, 174, 53)"
    ],
+   "tab_sequence_last": "button# 'Close event' outline=solid 3px rgb(15, 95, 151)",
    "skip_link_target_focus": "main",
    "touch_sub44": [],
+   "touch_exceptions": [],
    "overflow_360": {
     "sw": 360,
     "iw": 360
@@ -302,15 +354,29 @@
     "outline": "solid 3px rgb(15, 95, 151)",
     "href": "#main"
    },
+   "tab_outline_exceptions": [
+    "input#event-date name=event_date (internal date segment)",
+    "input# name=attendance_open (internal date segment)",
+    "input# name=event_start (internal date segment)",
+    "input# name=late_after (internal date segment)",
+    "input# name=attendance_close (internal date segment)",
+    "input# name=checkout_open (internal date segment)",
+    "input# name=checkout_close (internal date segment)"
+   ],
+   "tab_no_outline": [],
+   "tab_stop_count": 68,
    "tab_sequence_first6": [
     "a# 'Skip to content' outline=solid 3px rgb(15, 95, 151)",
     "a# 'Local Attendance' outline=solid 3px rgb(220, 174, 53)",
     "a# 'Dashboard' outline=solid 3px rgb(220, 174, 53)",
     "a# 'Events' outline=solid 3px rgb(220, 174, 53)",
-    "a# 'Students' outline=solid 3px rgb(220, 174, 53)"
+    "a# 'Students' outline=solid 3px rgb(220, 174, 53)",
+    "a# 'Device overrides' outline=solid 3px rgb(220, 174, 53)"
    ],
+   "tab_sequence_last": "button# 'Save event' outline=solid 3px rgb(15, 95, 151)",
    "skip_link_target_focus": "main",
    "touch_sub44": [],
+   "touch_exceptions": [],
    "overflow_360": {
     "sw": 360,
     "iw": 360
@@ -341,15 +407,21 @@
     "outline": "solid 3px rgb(15, 95, 151)",
     "href": "#main"
    },
+   "tab_outline_exceptions": [],
+   "tab_no_outline": [],
+   "tab_stop_count": 17,
    "tab_sequence_first6": [
     "a# 'Skip to content' outline=solid 3px rgb(15, 95, 151)",
     "a# 'Local Attendance' outline=solid 3px rgb(220, 174, 53)",
     "a# 'Dashboard' outline=solid 3px rgb(220, 174, 53)",
     "a# 'Events' outline=solid 3px rgb(220, 174, 53)",
-    "a# 'Students' outline=solid 3px rgb(220, 174, 53)"
+    "a# 'Students' outline=solid 3px rgb(220, 174, 53)",
+    "a# 'Device overrides' outline=solid 3px rgb(220, 174, 53)"
    ],
+   "tab_sequence_last": "button# 'Preview' outline=solid 3px rgb(15, 95, 151)",
    "skip_link_target_focus": "main",
    "touch_sub44": [],
+   "touch_exceptions": [],
    "overflow_360": {
     "sw": 360,
     "iw": 360
@@ -380,15 +452,38 @@
     "outline": "solid 3px rgb(15, 95, 151)",
     "href": "#main"
    },
+   "tab_outline_exceptions": [],
+   "tab_no_outline": [],
+   "tab_stop_count": 25,
    "tab_sequence_first6": [
     "a# 'Skip to content' outline=solid 3px rgb(15, 95, 151)",
     "a# 'Local Attendance' outline=solid 3px rgb(220, 174, 53)",
     "a# 'Dashboard' outline=solid 3px rgb(220, 174, 53)",
     "a# 'Events' outline=solid 3px rgb(220, 174, 53)",
-    "a# 'Students' outline=solid 3px rgb(220, 174, 53)"
+    "a# 'Students' outline=solid 3px rgb(220, 174, 53)",
+    "a# 'Device overrides' outline=solid 3px rgb(220, 174, 53)"
    ],
+   "tab_sequence_last": "a# 'Next' outline=solid 3px rgb(15, 95, 151)",
    "skip_link_target_focus": "main",
    "touch_sub44": [],
+   "touch_exceptions": [
+    {
+     "tag": "input",
+     "label": "true",
+     "w": 13,
+     "h": 13,
+     "type": "checkbox",
+     "reason": "native checkbox/radio box; label row is the 44px target"
+    },
+    {
+     "tag": "input",
+     "label": "true",
+     "w": 13,
+     "h": 13,
+     "type": "checkbox",
+     "reason": "native checkbox/radio box; label row is the 44px target"
+    }
+   ],
    "overflow_360": {
     "sw": 360,
     "iw": 360
@@ -419,15 +514,38 @@
     "outline": "solid 3px rgb(15, 95, 151)",
     "href": "#main"
    },
+   "tab_outline_exceptions": [],
+   "tab_no_outline": [],
+   "tab_stop_count": 19,
    "tab_sequence_first6": [
     "a# 'Skip to content' outline=solid 3px rgb(15, 95, 151)",
     "a# 'Local Attendance' outline=solid 3px rgb(220, 174, 53)",
     "a# 'Dashboard' outline=solid 3px rgb(220, 174, 53)",
     "a# 'Events' outline=solid 3px rgb(220, 174, 53)",
-    "a# 'Students' outline=solid 3px rgb(220, 174, 53)"
+    "a# 'Students' outline=solid 3px rgb(220, 174, 53)",
+    "a# 'Device overrides' outline=solid 3px rgb(220, 174, 53)"
    ],
+   "tab_sequence_last": "button# 'Import' outline=solid 3px rgb(15, 95, 151)",
    "skip_link_target_focus": "main",
    "touch_sub44": [],
+   "touch_exceptions": [
+    {
+     "tag": "input",
+     "label": "true",
+     "w": 13,
+     "h": 13,
+     "type": "checkbox",
+     "reason": "native checkbox/radio box; label row is the 44px target"
+    },
+    {
+     "tag": "input",
+     "label": "true",
+     "w": 13,
+     "h": 13,
+     "type": "checkbox",
+     "reason": "native checkbox/radio box; label row is the 44px target"
+    }
+   ],
    "overflow_360": {
     "sw": 360,
     "iw": 360
@@ -458,15 +576,21 @@
     "outline": "solid 3px rgb(15, 95, 151)",
     "href": "#main"
    },
+   "tab_outline_exceptions": [],
+   "tab_no_outline": [],
+   "tab_stop_count": 20,
    "tab_sequence_first6": [
     "a# 'Skip to content' outline=solid 3px rgb(15, 95, 151)",
     "a# 'Local Attendance' outline=solid 3px rgb(220, 174, 53)",
     "a# 'Dashboard' outline=solid 3px rgb(220, 174, 53)",
     "a# 'Events' outline=solid 3px rgb(220, 174, 53)",
-    "a# 'Students' outline=solid 3px rgb(220, 174, 53)"
+    "a# 'Students' outline=solid 3px rgb(220, 174, 53)",
+    "a# 'Device overrides' outline=solid 3px rgb(220, 174, 53)"
    ],
+   "tab_sequence_last": "button# 'Save student' outline=solid 3px rgb(15, 95, 151)",
    "skip_link_target_focus": "main",
    "touch_sub44": [],
+   "touch_exceptions": [],
    "overflow_360": {
     "sw": 360,
     "iw": 360
@@ -497,15 +621,21 @@
     "outline": "solid 3px rgb(15, 95, 151)",
     "href": "#main"
    },
+   "tab_outline_exceptions": [],
+   "tab_no_outline": [],
+   "tab_stop_count": 13,
    "tab_sequence_first6": [
     "a# 'Skip to content' outline=solid 3px rgb(15, 95, 151)",
     "a# 'Local Attendance' outline=solid 3px rgb(220, 174, 53)",
     "a# 'Dashboard' outline=solid 3px rgb(220, 174, 53)",
     "a# 'Events' outline=solid 3px rgb(220, 174, 53)",
-    "a# 'Students' outline=solid 3px rgb(220, 174, 53)"
+    "a# 'Students' outline=solid 3px rgb(220, 174, 53)",
+    "a# 'Device overrides' outline=solid 3px rgb(220, 174, 53)"
    ],
+   "tab_sequence_last": "button# 'Allow one more' outline=solid 3px rgb(15, 95, 151)",
    "skip_link_target_focus": "main",
    "touch_sub44": [],
+   "touch_exceptions": [],
    "overflow_360": {
     "sw": 360,
     "iw": 360
@@ -536,15 +666,21 @@
     "outline": "solid 3px rgb(15, 95, 151)",
     "href": "#main"
    },
+   "tab_outline_exceptions": [],
+   "tab_no_outline": [],
+   "tab_stop_count": 25,
    "tab_sequence_first6": [
     "a# 'Skip to content' outline=solid 3px rgb(15, 95, 151)",
     "a# 'Local Attendance' outline=solid 3px rgb(220, 174, 53)",
     "a# 'Dashboard' outline=solid 3px rgb(220, 174, 53)",
     "a# 'Events' outline=solid 3px rgb(220, 174, 53)",
-    "a# 'Students' outline=solid 3px rgb(220, 174, 53)"
+    "a# 'Students' outline=solid 3px rgb(220, 174, 53)",
+    "a# 'Device overrides' outline=solid 3px rgb(220, 174, 53)"
    ],
+   "tab_sequence_last": "button# 'Reset password' outline=solid 3px rgb(15, 95, 151)",
    "skip_link_target_focus": "main",
    "touch_sub44": [],
+   "touch_exceptions": [],
    "overflow_360": {
     "sw": 360,
     "iw": 360
@@ -575,15 +711,24 @@
     "outline": "solid 3px rgb(15, 95, 151)",
     "href": "#main"
    },
+   "tab_outline_exceptions": [
+    "input#date-from name=date_from (internal date segment)",
+    "input#date-to name=date_to (internal date segment)"
+   ],
+   "tab_no_outline": [],
+   "tab_stop_count": 26,
    "tab_sequence_first6": [
     "a# 'Skip to content' outline=solid 3px rgb(15, 95, 151)",
     "a# 'Local Attendance' outline=solid 3px rgb(220, 174, 53)",
     "a# 'Dashboard' outline=solid 3px rgb(220, 174, 53)",
     "a# 'Events' outline=solid 3px rgb(220, 174, 53)",
-    "a# 'Students' outline=solid 3px rgb(220, 174, 53)"
+    "a# 'Students' outline=solid 3px rgb(220, 174, 53)",
+    "a# 'Device overrides' outline=solid 3px rgb(220, 174, 53)"
    ],
+   "tab_sequence_last": "button# 'Filter' outline=solid 3px rgb(15, 95, 151)",
    "skip_link_target_focus": "main",
    "touch_sub44": [],
+   "touch_exceptions": [],
    "overflow_360": {
     "sw": 360,
     "iw": 360
@@ -614,15 +759,21 @@
     "outline": "solid 3px rgb(15, 95, 151)",
     "href": "#main"
    },
+   "tab_outline_exceptions": [],
+   "tab_no_outline": [],
+   "tab_stop_count": 15,
    "tab_sequence_first6": [
     "a# 'Skip to content' outline=solid 3px rgb(15, 95, 151)",
     "a# 'Local Attendance' outline=solid 3px rgb(220, 174, 53)",
     "a# 'Dashboard' outline=solid 3px rgb(220, 174, 53)",
     "a# 'Events' outline=solid 3px rgb(220, 174, 53)",
-    "a# 'Students' outline=solid 3px rgb(220, 174, 53)"
+    "a# 'Students' outline=solid 3px rgb(220, 174, 53)",
+    "a# 'Device overrides' outline=solid 3px rgb(220, 174, 53)"
    ],
+   "tab_sequence_last": "button# 'Change password' outline=solid 3px rgb(15, 95, 151)",
    "skip_link_target_focus": "main",
    "touch_sub44": [],
+   "touch_exceptions": [],
    "overflow_360": {
     "sw": 360,
     "iw": 360
@@ -653,15 +804,21 @@
     "outline": "solid 3px rgb(15, 95, 151)",
     "href": "#main"
    },
+   "tab_outline_exceptions": [],
+   "tab_no_outline": [],
+   "tab_stop_count": 14,
    "tab_sequence_first6": [
     "a# 'Skip to content' outline=solid 3px rgb(15, 95, 151)",
     "a# 'Local Attendance' outline=solid 3px rgb(220, 174, 53)",
     "a# 'Dashboard' outline=solid 3px rgb(220, 174, 53)",
     "a# 'Events' outline=solid 3px rgb(220, 174, 53)",
-    "a# 'Students' outline=solid 3px rgb(220, 174, 53)"
+    "a# 'Students' outline=solid 3px rgb(220, 174, 53)",
+    "a# 'Device overrides' outline=solid 3px rgb(220, 174, 53)"
    ],
+   "tab_sequence_last": "button# 'Verify' outline=solid 3px rgb(15, 95, 151)",
    "skip_link_target_focus": "main",
    "touch_sub44": [],
+   "touch_exceptions": [],
    "overflow_360": {
     "sw": 360,
     "iw": 360
@@ -692,15 +849,21 @@
     "outline": "solid 3px rgb(15, 95, 151)",
     "href": "#main"
    },
+   "tab_outline_exceptions": [],
+   "tab_no_outline": [],
+   "tab_stop_count": 12,
    "tab_sequence_first6": [
     "a# 'Skip to content' outline=solid 3px rgb(15, 95, 151)",
     "a# 'Local Attendance' outline=solid 3px rgb(220, 174, 53)",
     "a# 'Dashboard' outline=solid 3px rgb(220, 174, 53)",
     "a# 'Events' outline=solid 3px rgb(220, 174, 53)",
-    "a# 'Students' outline=solid 3px rgb(220, 174, 53)"
+    "a# 'Students' outline=solid 3px rgb(220, 174, 53)",
+    "a# 'Device overrides' outline=solid 3px rgb(220, 174, 53)"
    ],
+   "tab_sequence_last": "a# 'Back to backups' outline=solid 3px rgb(15, 95, 151)",
    "skip_link_target_focus": "main",
    "touch_sub44": [],
+   "touch_exceptions": [],
    "overflow_360": {
     "sw": 360,
     "iw": 360
@@ -731,15 +894,21 @@
     "outline": "solid 3px rgb(15, 95, 151)",
     "href": "#main"
    },
+   "tab_outline_exceptions": [],
+   "tab_no_outline": [],
+   "tab_stop_count": 13,
    "tab_sequence_first6": [
     "a# 'Skip to content' outline=solid 3px rgb(15, 95, 151)",
     "a# 'Local Attendance' outline=solid 3px rgb(220, 174, 53)",
     "a# 'Dashboard' outline=solid 3px rgb(220, 174, 53)",
     "a# 'Events' outline=solid 3px rgb(220, 174, 53)",
-    "a# 'Students' outline=solid 3px rgb(220, 174, 53)"
+    "a# 'Students' outline=solid 3px rgb(220, 174, 53)",
+    "a# 'Device overrides' outline=solid 3px rgb(220, 174, 53)"
    ],
+   "tab_sequence_last": "button#print-poster 'Print poster' outline=solid 3px rgb(15, 95, 151)",
    "skip_link_target_focus": "main",
    "touch_sub44": [],
+   "touch_exceptions": [],
    "overflow_360": {
     "sw": 360,
     "iw": 360
@@ -754,6 +923,26 @@
   }
  ],
  "flows": {
+  "login-error": {
+   "axe": {
+    "critical": 0,
+    "serious": 0,
+    "moderate": 0,
+    "minor": 0
+   },
+   "violations": [],
+   "touch_sub44": []
+  },
+  "public-error": {
+   "axe": {
+    "critical": 0,
+    "serious": 0,
+    "moderate": 0,
+    "minor": 0
+   },
+   "violations": [],
+   "touch_sub44": []
+  },
   "result": {
    "axe": {
     "critical": 0,
@@ -770,6 +959,15 @@
    "text": "Skip to content",
    "outline": "solid 3px rgb(15, 95, 151)",
    "href": "#main"
+  },
+  "checkout-done": {
+   "axe": {
+    "critical": 0,
+    "serious": 0,
+    "moderate": 0,
+    "minor": 0
+   },
+   "violations": []
   },
   "students-import-report": {
    "axe": {
@@ -789,6 +987,25 @@
    },
    "violations": []
   },
+  "event-create-error": {
+   "axe": {
+    "critical": 0,
+    "serious": 0,
+    "moderate": 0,
+    "minor": 0
+   },
+   "violations": [],
+   "touch_sub44": []
+  },
+  "backups-verify": {
+   "axe": {
+    "critical": 0,
+    "serious": 0,
+    "moderate": 0,
+    "minor": 0
+   },
+   "violations": []
+  },
   "dashboard_poll_focus": {
    "before": "event-id",
    "after": "event-id",
@@ -797,14 +1014,14 @@
  },
  "perf_ms": {
   "public": {
-   "first-paint": 228,
-   "first-contentful-paint": 228,
-   "largest-contentful-paint": 228
+   "first-paint": 132,
+   "first-contentful-paint": 132,
+   "largest-contentful-paint": 132
   },
   "dashboard": {
-   "first-paint": 60,
-   "first-contentful-paint": 60,
-   "largest-contentful-paint": 60
+   "first-paint": 32,
+   "first-contentful-paint": 32,
+   "largest-contentful-paint": 32
   }
  }
 }

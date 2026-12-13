@@ -11,9 +11,9 @@
     <fieldset>
       <legend>Event details</legend>
       <label for="name">Event name</label>
-      <input id="name"{{if .Error}} aria-invalid="true" aria-describedby="form-error"{{end}} name="name" value="{{.Name}}" required maxlength="180">
+      <input id="name"{{if .Error}} aria-describedby="form-error"{{end}} name="name" value="{{.Name}}" required maxlength="180">
       <label for="venue">Venue</label>
-      <input id="venue"{{if .Error}} aria-invalid="true" aria-describedby="form-error"{{end}} name="venue" value="{{.Venue}}" required maxlength="180">
+      <input id="venue"{{if .Error}} aria-describedby="form-error"{{end}} name="venue" value="{{.Venue}}" required maxlength="180">
       <label for="description">Description <span class="muted">(optional)</span></label>
       <textarea id="description" name="description" maxlength="2000" rows="2">{{.Description}}</textarea>
       <label for="event-date">Event date</label>

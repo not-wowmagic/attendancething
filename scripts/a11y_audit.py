@@ -116,16 +116,47 @@ def audit_page(browser, base, name, path, login, shots_dir):
         counts, violations = run_axe(page)
         result["axe"] = counts
         result["violations"] = violations
-        # Keyboard: first Tab must be skip link (admin/public shells) or first control
-        page.keyboard.press("Tab")
-        result["first_tab"] = page.evaluate(KEYBOARD_JS)
+        # Keyboard: full Tab traversal until focus wraps to the first stop.
+        # Every stop must show a focus outline; first stop must be the skip
+        # link on shells that have one.
         seq = []
-        for _ in range(5):
-            info = page.evaluate(KEYBOARD_JS)
-            if info:
-                seq.append(f"{info['tag']}#{info['id']} '{info['text']}' outline={info['outline']}")
+        stops = []
+        seen = set()
+        nostop = []
+        first_key = None
+        for _ in range(300):
             page.keyboard.press("Tab")
-        result["tab_sequence_first6"] = seq
+            info = page.evaluate(KEYBOARD_JS)
+            if info is None:
+                break
+            key = (info["tag"], info["id"], info["name"], info["href"], info["text"])
+            if first_key is None:
+                first_key = key
+                if seq == []:
+                    result["first_tab"] = info
+            elif key == first_key:
+                break
+            seen.add(key)
+            seq.append(f"{info['tag']}#{info['id']} '{info['text']}' outline={info['outline']}")
+            stops.append(info)
+            if info["outline"].startswith("none"):
+                nostop.append(info)
+        # Chromium date/datetime inputs take one Tab stop per internal
+        # segment; at one stop the host reports :focus=false and no outer
+        # outline (the segment stays highlighted internally). That stop is
+        # a logged exception when the same control (same name) showed a
+        # solid outline at another stop; anything else is a gate failure.
+        outlined_names = {(s["name"] or s["id"]) for s in stops
+                          if s["outline"].startswith("solid")}
+        result["tab_outline_exceptions"] = [
+            f"{i['tag']}#{i['id']} name={i['name']} (internal date segment)"
+            for i in nostop if (i["name"] or i["id"]) in outlined_names]
+        result["tab_no_outline"] = [
+            f"{i['tag']}#{i['id']} name={i['name']}"
+            for i in nostop if (i["name"] or i["id"]) not in outlined_names]
+        result["tab_stop_count"] = len(seq)
+        result["tab_sequence_first6"] = seq[:6]
+        result["tab_sequence_last"] = seq[-1] if seq else ""
         # Skip link activation when present
         skip = page.locator(".skip-link")
         if skip.count():
@@ -140,6 +171,12 @@ def audit_page(browser, base, name, path, login, shots_dir):
         targets = page.evaluate(TOUCH_JS)
         result["touch_sub44"] = [t for t in targets if (t["h"] < 44 or t["w"] < 44)
                                  and t["type"] not in ("checkbox", "radio", "hidden")]
+        # Logged exceptions (item 107): native checkbox/radio boxes are
+        # sized by the OS/browser; their <label> rows carry the 44px target.
+        result["touch_exceptions"] = [
+            {**t, "reason": "native checkbox/radio box; label row is the 44px target"}
+            for t in targets if (t["h"] < 44 or t["w"] < 44)
+            and t["type"] in ("checkbox", "radio")]
         ov360 = overflow(page)
         result["overflow_360"] = ov360
         # Reflow at 320 (200% zoom / 400% equivalents)
@@ -188,26 +225,63 @@ def audit_page(browser, base, name, path, login, shots_dir):
         page.close()
 
 
-def flow_pages(browser, base, shots_dir):
-    """Result page (after submit), import report, PIN page, dashboard poll focus."""
+def _axe_entry(page, extra_touch=True):
+    counts, violations = run_axe(page)
+    entry = {"axe": counts, "violations": violations}
+    if extra_touch:
+        # Error-state pages are measured at 360 too (sol-loop R1 S1: the
+        # summary link is an inline anchor that must still meet 44px).
+        page.set_viewport_size({"width": 360, "height": 740})
+        page.wait_for_timeout(200)
+        targets = page.evaluate(TOUCH_JS)
+        entry["touch_sub44"] = [t for t in targets if (t["h"] < 44 or t["w"] < 44)
+                                and t["type"] not in ("checkbox", "radio", "hidden")]
+        page.set_viewport_size({"width": 1280, "height": 900})
+    return entry
+
+
+def flow_pages(browser, base):
+    """Result/checkout/error states, import report, PIN page, backups verify,
+    dashboard poll focus (item 109: every page AND state)."""
     out = {}
     from tests.seed_copy import STUDENTS, ADMIN_USERS
     number, first, _m, last, _p, _y, section, pin = STUDENTS[0]
+    # Login error re-render (generic credential error, role=alert summary)
+    page = browser.new_page(viewport={"width": 1280, "height": 900})
+    try:
+        page.goto(f"{base}/admin/login")
+        page.get_by_label("Username").fill("admin")
+        page.get_by_label("Password").fill("wrong-password")
+        page.get_by_role("button", name="Sign in").click()
+        page.get_by_text("Invalid username or password.").wait_for()
+        out["login-error"] = _axe_entry(page)
+    finally:
+        page.close()
+    # Public error re-render (generic PIN/code error) + success + checkout
     page = browser.new_page(viewport={"width": 1280, "height": 900})
     try:
         page.goto(f"{base}/")
         page.get_by_label("First name").fill(first)
         page.get_by_label("Last name").fill(last)
         page.get_by_label("Section").select_option(section)
-        page.get_by_label("Attendance PIN").fill(pin)
+        page.get_by_label("Attendance PIN").fill("000000")
         page.get_by_label("Event code").fill("741926")
+        page.get_by_role("button", name="Submit attendance").click()
+        page.get_by_text("PIN or event code").wait_for()
+        out["public-error"] = _axe_entry(page)
+        page.get_by_label("Attendance PIN").fill(pin)
+        page.get_by_label("Event code").fill("741926")  # never echoed on errors
         page.get_by_role("button", name="Submit attendance").click()
         page.get_by_text("Attendance recorded").wait_for()
         counts, violations = run_axe(page)
         out["result"] = {"axe": counts, "violations": violations}
-        # Checkout keyboard: Tab to Check out, Enter activates
         page.keyboard.press("Tab")
         out["result_first_tab"] = page.evaluate(KEYBOARD_JS)
+        # Checkout-done state (keyboard + axe)
+        page.get_by_role("button", name="Check out").click()
+        page.get_by_text("Checked out at").wait_for()
+        counts, violations = run_axe(page)
+        out["checkout-done"] = {"axe": counts, "violations": violations}
     finally:
         page.close()
     # Import report + PIN (admin)
@@ -231,6 +305,25 @@ def flow_pages(browser, base, shots_dir):
         page.locator(".pin-value").wait_for()
         counts, violations = run_axe(page)
         out["student-pin"] = {"axe": counts, "violations": violations}
+        # Event-create error re-render (specific validation message +
+        # field association + summary link touch size)
+        page.goto(f"{base}/admin/events")
+        page.locator("#name").fill("Bad Order Event")
+        page.evaluate(
+            "() => { const f = document.querySelector('form[action=\"/admin/events\"]');"
+            " f.querySelector('[name=attendance_open]').value = '2026-12-13T10:00';"
+            " f.querySelector('[name=event_start]').value = '2026-12-13T09:00'; f.submit(); }")
+        page.get_by_text("Check the event details:").wait_for()
+        out["event-create-error"] = _axe_entry(page)
+        # Backups verify flash state
+        page.goto(f"{base}/admin")
+        page.get_by_role("button", name="Create backup").click()
+        page.wait_for_url("**/admin")
+        page.goto(f"{base}/admin/backups")
+        page.get_by_role("button", name="Verify").first.click()
+        page.get_by_text("Integrity check result: ok").wait_for()
+        counts, violations = run_axe(page)
+        out["backups-verify"] = {"axe": counts, "violations": violations}
         # Dashboard poll must not steal focus
         page.goto(f"{base}/admin")
         page.locator("main h1").first.wait_for()
@@ -306,14 +399,8 @@ def main() -> int:
     with tempfile.TemporaryDirectory(prefix="a11y-bin-") as tmp:
         binary = Path(args.binary) if args.binary else build_binary(Path(tmp))
         with sync_playwright() as pw:
-            try:
-                browser = pw.chromium.launch()
-            except Exception:
-                # Installed browser revision may differ from the pip pin;
-                # fall back to any local Playwright chromium build.
-                import glob as _glob
-                exes = sorted(_glob.glob(str(Path.home() / "AppData/Local/ms-playwright/chromium-*/chrome-win64/chrome.exe")))
-                browser = pw.chromium.launch(executable_path=exes[-1])
+            from scripts.screenshot_after import launch_chromium
+            browser = launch_chromium(pw)
             try:
                 for name, path, seed, window, login in PAGES:
                     r = with_server(binary, args.port, window, seed,
@@ -323,7 +410,7 @@ def main() -> int:
                     print(name, r["axe"], "sub44:", len(r["touch_sub44"]),
                           "320:", r["overflow_320"], "unlabelled:", r["unlabelled"])
                 flows = with_server(binary, args.port, "open", {},
-                                    lambda base: flow_pages(browser, base, shots_dir))
+                                    lambda base: flow_pages(browser, base))
                 perf = with_server(binary, args.port, "open", {"with_used_session": True},
                                    lambda base: perf_entries(browser, base))
             finally:
@@ -332,11 +419,44 @@ def main() -> int:
                "pages": results, "flows": flows, "perf_ms": perf}
     Path(args.output).write_text(json.dumps(payload, indent=1), encoding="utf-8")
     print(f"wrote {args.output}")
-    bad = [r for r in results if r["axe"].get("critical", 0) or r["axe"].get("serious", 0)]
-    bad += [v for v in flows.values() if isinstance(v, dict) and v.get("axe") and
-            (v["axe"].get("critical", 0) or v["axe"].get("serious", 0))]
+    # Strict gate (sol-loop R1 S5): any axe violation of any impact, any
+    # sub-44 target outside the logged exceptions, any 320/360 overflow,
+    # unlabelled field, unscoped header, outline-less tab stop, a first
+    # Tab that is not the skip link (where present), or poll focus theft
+    # fails the run. --baseline records the same evidence with exit 0.
+    bad = []
+    for r in results:
+        if any(r["axe"].values()):
+            bad.append(f"{r['page']}: axe {r['axe']}")
+        if r["touch_sub44"]:
+            bad.append(f"{r['page']}: touch_sub44 {len(r['touch_sub44'])}")
+        for w in ("overflow_360", "overflow_320"):
+            if r[w]["sw"] > r[w]["iw"]:
+                bad.append(f"{r['page']}: {w} {r[w]}")
+        if r["unlabelled"]:
+            bad.append(f"{r['page']}: unlabelled {r['unlabelled']}")
+        if r["tables_no_scope"]:
+            bad.append(f"{r['page']}: tables_no_scope {r['tables_no_scope']}")
+        if r.get("tab_no_outline"):
+            bad.append(f"{r['page']}: tab_no_outline {r['tab_no_outline'][:3]}")
+        ft = r.get("first_tab") or {}
+        # Every shell ships the skip link first in the DOM (login included,
+        # now that autofocus is gone), so the first Tab stop must be it.
+        if ft.get("href") != "#main":
+            bad.append(f"{r['page']}: first_tab {ft.get('tag')} href={ft.get('href')!r}")
+    for name, v in flows.items():
+        if not isinstance(v, dict):
+            continue
+        if v.get("axe") and any(v["axe"].values()):
+            bad.append(f"flow {name}: axe {v['axe']}")
+        if v.get("touch_sub44"):
+            bad.append(f"flow {name}: touch_sub44 {v['touch_sub44']}")
+        if v.get("stolen"):
+            bad.append("flow dashboard_poll_focus: focus stolen by poll")
     if bad and not args.baseline:
-        print("CRITICAL/SERIOUS axe violations remain on", len(bad), "pages")
+        print("A11Y GATE FAILURES:")
+        for b in bad:
+            print(" -", b)
         return 1
     return 0
 

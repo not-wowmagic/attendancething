@@ -81,6 +81,20 @@ VIEWPORTS = {320: {"width": 320, "height": 640},
              1280: {"width": 1280, "height": 800}}
 
 
+def launch_chromium(pw):
+    """Launch Chromium, falling back to any local Playwright chromium build
+    when the pip pin's expected revision is not downloaded (sol-loop R1 S6:
+    never mask the launch error when no local build exists)."""
+    try:
+        return pw.chromium.launch()
+    except Exception:
+        import glob as _glob
+        exes = sorted(_glob.glob(str(Path.home() / "AppData/Local/ms-playwright/chromium-*/chrome-win64/chrome.exe")))
+        if not exes:
+            raise
+        return pw.chromium.launch(executable_path=exes[-1])
+
+
 def wait_for_health(port: int, proc: subprocess.Popen, timeout: float = 60.0) -> None:
     deadline = time.time() + timeout
     while time.time() < deadline:
@@ -714,14 +728,7 @@ def main() -> int:
         binary = Path(args.binary) if args.binary else build_binary(Path(tmp))
         print(f"using Go binary: {binary}")
         with sync_playwright() as pw:
-            try:
-                browser = pw.chromium.launch()
-            except Exception:
-                # Installed browser revision may differ from the pip pin;
-                # fall back to any local Playwright chromium build.
-                import glob as _glob
-                exes = sorted(_glob.glob(str(Path.home() / "AppData/Local/ms-playwright/chromium-*/chrome-win64/chrome.exe")))
-                browser = pw.chromium.launch(executable_path=exes[-1])
+            browser = launch_chromium(pw)
             try:
                 for width in VIEWPORTS:
                     written.extend(run_one_width(width, args.port,

@@ -79,6 +79,11 @@ body { margin: 0; min-height: 100dvh; }
 a { color: var(--color-primary); }
 a:hover { color: var(--color-primary-hover); }
 :focus-visible { outline: 3px solid var(--color-focus); outline-offset: 2px; }
+/* Date/datetime inputs take several Tab stops (one per segment) and
+   Chromium drops :focus-visible after the first segment, which would
+   blank the indicator mid-control; hold the outline for the whole
+   control while it has focus (PR-12 keyboard walk). */
+input[type="date"]:focus, input[type="datetime-local"]:focus { outline: 3px solid var(--color-focus); outline-offset: 2px; }
 /* Interaction affordances (antislop R-39): pointer on every enabled
    control, not-allowed on disabled, distinct hover/active states. */
 a[href], button:not(:disabled), select:not(:disabled), summary,
@@ -106,7 +111,9 @@ code { overflow-wrap: anywhere; }
   background: var(--color-surface); color: var(--color-primary);
   padding: var(--space-1) var(--space-2); border-radius: var(--radius-sm);
   box-shadow: var(--shadow-sm); font-weight: 700;
+  min-height: var(--touch-min); display: inline-flex; align-items: center;
 }
+#form-error a { display: inline-flex; align-items: center; min-height: var(--touch-min); }
 .skip-link:focus, .skip-link:focus-visible { top: var(--space-1); }
 
 .public-body { display: flex; flex-direction: column; min-height: 100dvh; }
