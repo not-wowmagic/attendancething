@@ -184,6 +184,7 @@ func TestAdminTemplatesParseAndRender(t *testing.T) {
 		`id="rate"`, "50.0", `id="recent-body"`, "Ana Cruz", `id="program-groups"`, "BSIT",
 		`id="server-time"`, `/static/js/dashboard.js`, `name="event_id"`, "Switch event",
 		`action="/admin/logout"`, `aria-current="page"`, `href="/admin/events"`,
+		`class="skip-link" href="#main"`, "<footer", `id="main"`, `tabindex="-1"`,
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("dashboard missing %q:\n%.400q", want, out)
@@ -358,5 +359,13 @@ func TestTemplatesRenderBase(t *testing.T) {
 	out := buf.String()
 	if !strings.Contains(out, "<!doctype html>") || !strings.Contains(out, "404") || !strings.Contains(out, "/static/css/app.css") {
 		t.Fatalf("rendered = %.300q", out)
+	}
+	// App shell (PR-11 item 95): skip link to main, header/footer landmarks.
+	for _, want := range []string{
+		`class="skip-link" href="#main"`, `id="main"`, "<header", "<footer", `tabindex="-1"`,
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("base shell missing %q:\n%.400q", want, out)
+		}
 	}
 }
