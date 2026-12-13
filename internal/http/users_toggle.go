@@ -54,13 +54,15 @@ func (s *Server) toggleUserActive(w stdhttp.ResponseWriter, r *stdhttp.Request) 
 	}
 	ctx := r.Context()
 	now := s.now()
-	// One retry of the whole transaction on SQLITE_BUSY_SNAPSHOT: in a
-	// true-overlap race the loser's deferred write upgrade fails busy
-	// (rolled back, invariant safe) and the retry re-evaluates the
-	// guards into their proper 400 instead of a 500 (sol-loop R2 S4).
-	var err error
-	for attempt := 0; ; attempt++ {
-		err = s.store.Tx(ctx, func(tx *repo.Store) error {
+	// Retry the WHOLE transaction on SQLITE_BUSY_SNAPSHOT with backoff
+	// (db.WithRetry: 5 attempts): in a true-overlap race the loser's
+	// deferred write upgrade fails busy (rolled back, invariant safe);
+	// a backoff-free immediate retry just collides again (CI round 1:
+	// both Go jobs 500'd), while a spaced retry re-evaluates the guards
+	// into their proper 400. Sentinel refusals are not busy, so they
+	// still return on the first attempt (sol-loop R2 S4).
+	err := db.WithRetry(ctx, db.RetryConfig{}, func() error {
+		return s.store.Tx(ctx, func(tx *repo.Store) error {
 			target, err := tx.GetAdminUserByID(ctx, id)
 			if err != nil {
 				if errors.Is(err, sql.ErrNoRows) {
@@ -99,10 +101,7 @@ func (s *Server) toggleUserActive(w stdhttp.ResponseWriter, r *stdhttp.Request) 
 			})
 			return err
 		})
-		if err == nil || !db.IsBusy(err) || attempt >= 1 {
-			break
-		}
-	}
+	})
 	switch {
 	case errors.Is(err, errToggleUserMissing), errors.Is(err, repo.ErrNotFound):
 		s.writeError(w, stdhttp.StatusNotFound, "Not found", msgAdminUserNotFound)
