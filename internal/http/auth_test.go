@@ -54,6 +54,10 @@ var routeMinimums = []struct {
 	{"POST", "/admin/backup", "event_admin"},                     // app/main.py:446
 	{"POST", "/admin/sessions/1/override", "event_admin"},        // app/main.py:465
 	{"POST", "/admin/users", "super_admin"},                      // app/main.py:490
+	{"POST", "/admin/users/1/toggle-active", "super_admin"},      // new route (PR-08 §9)
+	{"POST", "/admin/users/1/password-reset", "super_admin"},     // new route (PR-08 §9)
+	{"GET", "/admin/account/password", "viewer"},                 // new route (PR-08 §9)
+	{"POST", "/admin/account/password", "viewer"},                // new route (PR-08 §9)
 }
 
 var matrixRoles = []struct{ username, role string }{
