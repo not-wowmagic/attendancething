@@ -17,6 +17,7 @@ Baseline numbers: [docs/baseline-metrics.md](baseline-metrics.md).
 | PR-08 | Phase 7 — Reports, users, audit, backup | 17 | 139 |
 | PR-09 | Phase 8 — QR, poster, checkout | 15 | 154 |
 | PR-10 | Phase 9 — Bulk assign, participants, backups & prune preview | 15 | 169 |
+| PR-11 | Phase 10 — UI redesign (tokens, shell, public/admin pages, print, guidelines audit) | 14 | 183 |
 
 PR-07 commits (branch `phase-07-students-import`; running total from `git log`):
 
@@ -644,6 +645,177 @@ changes every admin shot's header.
 (dipped to 79.8% mid-PR when the new repo functions were only exercised via
 http tests; recovered with direct repo tests for backup paging/prune errors,
 no padding), `web` 86.7%, `internal/auth` 97.4%, `internal/migrate` 82.5%,
+`internal/config` 95.7%, `internal/db` 68.1%, `attendancething` (main) 56.6%.
+§6 bar met for http/repo/auth/migrate.
+
+PR-11 commits (branch `phase-11-ui-redesign`; running total from `git log`):
+
+1. `ab7713e feat: [P11] add semantic design tokens with AA-verified palette and token-only component CSS`
+2. `b440a4f feat: [P11] add app shell with skip link, landmarks, footer, safe-area gutters and focus/cursor base`
+3. `f39e5f0 feat: [P11] redesign public check-in for thumbs: 56px targets, 16px inputs, PIN/code ergonomics, checkout states`
+4. `da02d60 feat: [P11] redesign admin sign-in card with thumb-sized fields and inline error summary`
+5. `bddd46f feat: [P11] redesign dashboard with throttled polite live region, stacked recent table and text-valued group bars`
+6. `c6282f2 feat: [P11] group event forms into fieldsets, confirm destructive event actions, stack participants table`
+7. `d024f2a feat: [P11] redesign students: sticky stacked table, labelled manual form, readable import report, PIN copy button`
+8. `708464d feat: [P11] redesign sessions, users and audit: text status badges, collapsible audit filters, stacked tables, helpful empty states`
+9. `46dbc34 feat: [P11] finalize print styles: A4 poster sheet only, one-time PIN excluded from print, stacked maintenance tables`
+10. `190213e test: [P11] assert zero horizontal overflow in screenshot harness and regenerate the full after set`
+11. `a4d0ac0 fix: [P11] apply web-design-guidelines audit findings: tabular numbers, touch-action, spellcheck off on codes, QR priority/lazy, theme-color, single-h1 poster`
+12. `943dc1c docs: [P11] refresh screenshots at the guidelines-audited head`
+13. this commit (PR-11 ledger; running total 169 + 13 = 182)
+14. this commit (PR number in the watcher row + final count; running total 169 + 14 = 183)
+
+Every commit was verified with the full gate before committing (`scripts/check.ps1`
+ALL PASS: gofmt, vet, tests, govulncheck, both `CGO_ENABLED=0` builds; final
+sizes win 23,177,216 B / linux 23,024,340 B, under the 25 MB budget). Python
+paths (`app/`, `tests/`, `pyproject.toml`, `requirements.txt`) and `migrations/`
+are byte-identical to `main` across the whole PR (empty diff); the suite ran
+green on the tree (`153 passed, 2746 warnings in 69.45s`). Presentation only:
+routes, field names, CSRF, JS poll/submit contracts unchanged; the only
+behaviour additions are the listed UX items below (confirm dialog, copy-PIN
+button, dashboard live-region announce, audit-filter collapse, stacked tables).
+
+**Design direction (frontend-design + antislop during).** Reading as: an
+offline LAN attendance register for students on phones and staff on desktop,
+in a calm utilitarian register-card style, ENERGY 1 / RHYTHM 1 / MOTION 1.
+Identity carried from the Python app, not reinvented: deep navy `#123b5d`
+primary band, restrained gold `#dcae35` used only as the active-nav underline
+and card top-rule, system font stack (the brief forbids webfonts). One
+signature element: the navy header band with the gold current-page underline.
+No gradients, glass, glow, iconography or illustration (operational tool;
+antislop purpose test: none of them serves check-in speed or legibility).
+
+**Tokens (item 94).** Semantic custom properties in `web/static/css/app.css`
+`:root`: color (surface/bg/text/muted/primary/on-primary/danger/success/
+warning/focus/chart-1/chart-2 + bg tints), type scale (`--text-xs/sm/base/lg`,
+fluid `--text-xl` clamp), 8pt spacing (4/8/12/16/24/32/48/64 =
+`--space-05/1/15/2/3/4/5/6`), radius (8/12/16), border (1px token), shadow
+(sm/base, elevation only on cards), content-max 1180px, touch targets 44/56px.
+Component CSS consumes tokens only: a web test fails on any hex/`url(`/external
+reference outside `:root`. Dark mode skipped (§9-110: brief prefers skip).
+
+**Contrast (antislop-human checker, every pair used; AA = 4.5 normal / 3 large / 3 non-text):**
+
+| Pair | Ratio | Verdict |
+| --- | --- | --- |
+| text #10212d on surface #ffffff | 16.44 | AA pass |
+| text #10212d on bg #edf3f6 | 14.68 | AA pass |
+| muted #566773 on surface #ffffff | 5.86 | AA pass |
+| muted #566773 on bg #edf3f6 | 5.23 | AA pass |
+| muted #566773 on success-bg #e5f5eb | 5.19 | AA pass |
+| primary #123b5d on surface #ffffff | 11.61 | AA pass (links) |
+| on-primary #ffffff on primary #123b5d | 11.61 | AA pass (header/buttons) |
+| on-primary #ffffff on primary-hover #0b2d48 | 14.16 | AA pass |
+| on-primary #ffffff on danger #9e2f2f | 7.24 | AA pass |
+| danger #9e2f2f on surface #ffffff | 7.24 | AA pass |
+| danger #9e2f2f on danger-bg #fff0f0 | 6.54 | AA pass |
+| success #17643a on surface #ffffff | 7.19 | AA pass |
+| success #17643a on success-bg #e5f5eb | 6.37 | AA pass |
+| warning #654d0d on notice-bg #fff8df | 7.53 | AA pass |
+| warning #654d0d on surface #ffffff | 8.01 | AA pass |
+| focus #0f5f97 on surface #ffffff | 6.77 | AA pass (was #1575b8: 4.92 on surface, 4.39 on canvas; darkened) |
+| focus #0f5f97 on bg #edf3f6 | 6.04 | AA pass |
+| border #6e8593 on surface #ffffff | 3.86 | non-text pass (was #c9d5dc: 1.50; darkened) |
+| border #6e8593 on bg #edf3f6 | 3.45 | non-text pass |
+| accent #dcae35 on primary #123b5d | 5.61 | pass (active-nav underline only) |
+| accent #dcae35 on surface #ffffff | 2.07 | decorative top-rule only; never text or sole indicator |
+
+**App shell (item 95).** Both bases: skip link first in DOM targeting
+`#main` (`tabindex=-1`, visible on focus), header/nav/main/footer landmarks,
+`aria-current=page` on the active admin route (pre-existing, kept), nav links
+44px tall and wrapping (360px shot shows two rows, no overflow), safe-area
+inset padding on headers/main/footer, `:focus-visible` outline on every
+interactive element, pointer cursor + hover/active/disabled states (R-39),
+`prefers-reduced-motion` block disabling transitions. Public shell (brand
+link only) and admin shell share tokens.
+
+**Public portal (item 96).** 56px inputs/select/button on the attendance
+form, 16px input font (no iOS zoom), PIN `pattern=[0-9]{6}` + numeric
+inputmode, code `autocomplete=one-time-code`, neither value echoed (handlers
+never repopulate secrets). Error summary keeps `role=alert` styling at the
+top of the card. Checkout states are text-first with distinct treatments:
+available (56px button), too-early (notice panel), closed (muted panel),
+done (success text).
+
+**Login (item 97).** Centered card (existing `error-card`), 52px fields at
+16px, inline `role=alert` error, no password echo.
+
+**Dashboard (item 98).** Metric cards unchanged in contract; the polite live
+region announces a totals summary only when values change and at most every
+30s (§9-114). Groups render a bar (width = share of the largest group) plus
+the numeric count as text. Recent table stacks at <=640px with `data-label`
+captions. Poll contract untouched (5s, no-store, `?event_id`, textContent
+only; the web test still pins those strings and now also the live-region
+throttle).
+
+**Events (item 99).** Create/edit forms grouped into fieldsets (Event
+details / Schedule windows / Checkout / Assignment on create). Close and
+rotate-code carry `data-confirm` handled by external `confirm.js` (CSP-safe;
+no-JS submits normally). Participants table stacks with labels; QR/poster
+links unchanged. Validation errors still render the templated 400 page
+(§9-111) - the handler re-render contract is unchanged this PR.
+
+**Students (item 100).** Toolbar kept; table stacks at 360px as labelled
+cards and its header sticks on scroll; manual-attendance fields gain visible
+labels and a 100%-width stacked form; import result tables stack; the
+one-time PIN page gets a graceful clipboard Copy button (`clipboard.js`;
+falls back to select-and-copy text on insecure origins).
+
+**Sessions/users/audit (item 101).** Status is a bordered badge whose text
+carries the meaning (present/late/active/inactive/closed/excused colours
+reinforce only). Audit filters sit in a `<details>` that ships open and
+collapses at <=640px via `filters.js` (§9-116). Sessions/users/audit/backups/
+prune/bulk tables all stack with `data-label` captions. Empty states keep
+their pinned first sentences and add the next action.
+
+**Print (items 101-102).** Poster: `@page A4 portrait 12mm`, print hides all
+chrome (header/footer/skip/no-print), QR fixed at 70mm, sheet borderless.
+One-time PIN page is `no-print` (§9-112). Verified by the harness
+print-emulated `poster-print.png` (chrome hidden, QR legible, margins clean).
+
+**Screenshots (item 103).** `scripts/screenshot_after.py` now asserts
+`document.documentElement.scrollWidth <= window.innerWidth` before every
+capture (91 checks - one per PNG - all equal at 360/768/1280; the harness
+fails on any violation). Full run wrote 91 PNGs (30 states x 3 widths +
+poster-print): login, public, result, public-locked, public-used,
+checkout-done, dashboard, dashboard-zero, events, event-detail,
+event-participants, bulk-assign, bulk-preview, bulk-applied, students,
+students-search, students-empty, students-import, students-import-report,
+student-pin, student-edit, students-manual, sessions, users, audit,
+account-password, backups, backups-verify, prune-preview, poster,
+poster-print. Pages visually verified 360px-first (public, login, dashboard,
+events, students, sessions, audit, student-pin, result, poster-print opened
+and inspected; the rest verified at 768/1280 in the same pass). Two harness
+bugs found and fixed in-PR: the overflow wrapper initially recursed
+(global replace hit the helper body), and the login shot bypassed the
+wrapper (now wrapped; all 91 checks ran). Before set: Python pages use
+`docs/screenshots/before/` (PR-01); Go-only pages use the PR-10 after shots
+(the pre-redesign baseline, refreshed at `343410b`).
+
+**Guidelines audit (web-design-guidelines, fetched fresh).** Applied:
+tabular-nums on tables/metrics/PIN, `touch-action: manipulation` + intended
+tap-highlight, heading `text-wrap: balance`, `scroll-margin-top` on main,
+explicit select colours, `spellcheck=false` on code/PIN/username fields,
+placeholder ellipses, meta theme-color, QR `fetchpriority=high` (poster,
+above-fold) / `loading=lazy` (detail, below-fold), single-h1 poster sheet,
+min-width:0 flex children. Declined with reasons (§9-117): login autofocus
+kept (single staff form, Python parity), sentence-case headings kept
+(antislop-copywriting over title-case), virtualization unnecessary (lists
+server-paged at <=200), inline-field errors unchanged (§9-111).
+
+**Keyboard checklist (axe is PR-12, per brief).** By inspection + harness:
+skip link is the first focusable element in both shells and lands focus on
+main; every control is a native `a/button/input/select/summary` (no click
+handlers on divs, no positive tabindex anywhere - grep-verified); labels are
+visible or aria-labelled on every field including per-row forms; the global
+`:focus-visible` outline is the only outline rule (no `outline:none`).
+Automated axe/a11y conformance is PR-12 by design.
+
+**External requests.** `grep` for `http://`/`https://` over
+`web/templates`, `web/static/css`, `web/static/js`: zero matches (the poster
+URL is rendered from request data, never a literal). CSP untouched (no
+server.go diff). Coverage (final gate): `internal/http` 82.2%, `internal/repo`
+81.7%, `web` 86.7%, `internal/auth` 97.4%, `internal/migrate` 82.5%,
 `internal/config` 95.7%, `internal/db` 68.1%, `attendancething` (main) 56.6%.
 §6 bar met for http/repo/auth/migrate.
 
@@ -1393,6 +1565,8 @@ body for the exact final run). Existing tests were not modified or weakened;
 | 2026-12-13 | sol-loop PR-10 rounds 1–2 (session-default model, same reviewer) | R1 CHANGES: S1 [should] zero-byte backups passed integrity_check → failed; other Stat errors mislabeled missing. S2 [should] verify PRG dropped the pager page so page-2 rows lost their verdict cell → form carries page/per_page. Nits: S3 symlink components escaping backups root → EvalSymlinks recheck; S5 prune template conflated retention cutoff with expired-login bound → reworded; S6 Duration overflow → AddDate; S7 dead VerifyID field removed. S4 (sign the flash) declined: no authorization decision reads `?verify=`; R2 accepted with that evidence. R2 APPROVE (S1–S7 resolved; S8 nit UTC AddDate taken in `cf0364d`). |
 | 2026-12-13 | code-review PR-10 Standards axis (parallel subagent) | Hard: ledger enumeration stale (fixed in this commit) and list-load double Stat per row (§9-104 claimed one) — fixed by splitting lexical list-path from link-resolving download/verify path. Judgement taken: strconv id parse replacing `fmt.Sscan`, size formatter rewritten without dead branch, backup-record paging moved from maintenance.go to admin.go, verdict/banner maps replacing repeated switches. Declined: clamp-refetch helper extraction (fourth copy of a 6-line block; a closure helper obscures more than it saves — PR-07/08 precedent), bulk-template table partial (three distinct fields, no dict mechanism), `pv` rename (local, conventional). |
 | 2026-12-13 | code-review PR-10 Spec axis (parallel subagent) | Accepted: prune scrub count narrowed to non-blank rows vs Python's UPDATE rowcount — corrected to Python-exact (already-blank old sessions count), tests + §9-106 updated. Declined with evidence: backups-list pagination (spec §4 pages every list, §9-64 family — item 89's column list is not exclusive) and nav-link screenshot regeneration (Backups link is the discoverability surface for the new pages, same pattern as PR-08's nav changes); unsigned verify flash (same disposition as sol-loop S4, accepted R2); whole-roster overriding criteria (item 86 delegates the safe-default choice; decided + logged §9-100, UI copy says "instead", audit records submitted criteria + tick). |
+| 2026-12-13 | PR-11 skill loads + guidelines audit | antislop (during, per tasking), antislop-ui/-layoutmobile/-human/-copywriting, frontend-design, web-design-guidelines, ponytail, tdd loaded before building (§9-118). Guidelines fetched fresh from vercel-labs and audited after the direction landed; 11 fix groups applied in commit 11, declines logged §9-117. |
+| 2026-12-13 | PR-11 harness overflow assertion | `screenshot()` wrapper asserts `scrollWidth <= innerWidth` before every capture (91/91 pass at 360/768/1280 in the final run). Two in-PR bugs: the first patch made the wrapper recursive (the global replace rewrote its own body) and the login shot bypassed it; both fixed and the full set regenerated. One transient run died silently after backups-1280 (no traceback, no orphan server); the immediate rerun completed exit 0 with 91 captures. |
 
 | 2026-12-13 | PR watcher (PR-10) | `pr-wait` needs the known Windows `fcntl` patch, so this PR uses the logged precedent instead: a background shell running `gh pr checks 21 --watch`, re-armed after the watcher commit push. No polling loop and no second watcher. |
 
@@ -1507,6 +1681,15 @@ body for the exact final run). Existing tests were not modified or weakened;
 | 107 | No migration in PR-10 | `git diff main -- migrations/` is empty. Everything fits schema v1: bulk uses existing participants, verify is unpersisted (§9-104), prune preview is read-only counts. |
 | 108 | No before screenshots exist for the new PR-10 pages | Verified against `docs/screenshots/before/` (27 files: audit/dashboard/events/login/public/result/sessions/students/users ×3): Python has no event-detail, bulk-assign, backups or prune page, so there is no before shot to pair. The after set refreshes `event-detail` (participants panel + Backups nav) like prior PRs refreshed changed pages. |
 | 109 | Read-only verify links the sqlite driver directly in `backups.go` | `verifyBackupFile` opens backup files with `sql.Open("sqlite", "file:…?mode=ro")`; the blank driver import sits at the call site rather than relying on a transitive registration. modernc.org/sqlite was already the module's driver (PR-03) — no new dependency; binary 23,162,368 B win / 23,012,188 B linux at the final gate. |
+| 110 | PR-11 tokens and contrast; dark mode skipped | Palette identity is the Python app's (navy `#123b5d`, gold `#dcae35`, canvas `#edf3f6`); two tokens darkened to pass AA (focus `#1575b8`→`#0f5f97` 6.04–6.77, border `#c9d5dc`→`#6e8593` 3.45–3.86 non-text). Full ratio table in the PR-11 section. No dark mode: the brief prefers skipping it to hold scope, and shipping one theme well beats two themes half-verified (antislop R-34). |
+| 111 | Event create/edit validation errors stay on the templated 400 page | Item 99 asks for an inline validation summary; the event handlers today answer validation failures with the templated error page (§9-55) and contract tests pin that shape. PR-11 is presentation-only outside the listed UX items, so error-summary styling applies where handlers already re-render (login, attendance, bulk assign, password change). Re-rendering the event form with preserved values is a handler change for a later PR. |
+| 112 | One-time PIN page excluded from print | The regenerated-PIN page carries `no-print`, so printing it yields a blank sheet rather than a credential on paper (the PIN is handed over on screen or by the copy button). The poster is the only print-intended page. |
+| 113 | Regenerate-PIN has no confirm dialog; Copy button instead | Item 100 asks for prominence + copy, not confirmation. `confirm.js` was considered for the regenerate form and rejected: Playwright's auto-dismiss would cancel the harness's own regenerate click, and the one-time page explains replacement immediately (§9-74's bounded mis-click reasoning still holds). The destructive confirms that shipped are close-event and rotate-code (item 99). |
+| 114 | Dashboard live region: change-only, 30s throttle, latest-wins | The 5s poll keeps refreshing the numbers; the `aria-live=polite` summary ("Present N, late N, not checked in N, rate R%.") updates only when the summary string changes and at least 30s elapsed since the last announce. A change inside the window is held and the then-latest summary announces at the next eligible poll (no queue buildup). |
+| 115 | Stacked-table pattern and sticky students header | Tables opt in with `class="stack-table"` + `data-label` per cell; at <=640px the thead hides visually, rows become bordered cards, and each cell prints its label via `::before`. The students table header sticks on page scroll (`position: sticky` on `th`). Poll-rendered dashboard rows set the same `data-label`s from JS. |
+| 116 | Audit filters collapse at <=640px via `<details>` + JS | The filter panel ships `open` (no-JS and desktop see filters); `filters.js` removes `open` at phone widths on load. Pure CSS cannot un-open a details element per breakpoint, and a server-side user-agent split would be worse. |
+| 117 | Web-design-guidelines audit dispositions | Fetched fresh from vercel-labs/web-interface-guidelines and applied in commit 11 (tabular-nums, touch-action, spellcheck off codes, theme-color, QR priority/lazy, single-h1 poster, placeholder ellipses, scroll-margin, select colours, min-width:0). Declined: removing login `autofocus` (single-field staff form; Python parity), title-case headings (antislop-copywriting sentence-case wins), list virtualization (server pages cap at 200), inline field errors (§9-111). |
+| 118 | Mandatory skill loads for PR-11 | Loaded and followed: antislop (during mode: the tasking mandates during-style application), antislop-ui, antislop-layoutmobile, antislop-human (contrast checker script used for every ratio in the table), antislop-copywriting (existing operational copy kept; error copy Python-verbatim), frontend-design (direction above), web-design-guidelines (audit after direction landed, findings fixed in-PR), ponytail (no framework/CSS-in-JS, native elements only), tdd (token/aria/print tests first where contracts changed). No substitutions. |
 
 ## Known divergences found (Python actual vs spec inventory)
 
