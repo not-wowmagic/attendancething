@@ -23,6 +23,20 @@
     <button class="button secondary" type="submit">Search</button>
   </form>
 </section>
+{{if .CanManage}}
+<section class="panel">
+  <h2>Import roster CSV</h2>
+  <form method="post" action="/admin/students/import" enctype="multipart/form-data" class="stack">
+    <input type="hidden" name="csrf" value="{{.CSRF}}">
+    <label for="roster">Roster CSV file</label>
+    <input id="roster" type="file" name="roster" accept=".csv,text/csv" required>
+    <p class="muted">Required columns: student_number, first_name, last_name, program, year_level, section, pin. Extra columns (including middle_name) are allowed. Existing student numbers are skipped unless you tick update existing.</p>
+    <label class="checkbox"><input type="checkbox" name="update_existing" value="true"> Update existing students (name, program, year level, section)</label>
+    <label class="checkbox"><input type="checkbox" name="update_pin" value="true"> Also replace PINs from this CSV (otherwise regenerate a PIN individually; stored PINs are never overwritten by default)</label>
+    <button class="button secondary" type="submit">Import</button>
+  </form>
+</section>
+{{end}}
 <section class="panel">
   <div class="table-wrap">
     <table>

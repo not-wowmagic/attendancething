@@ -7,6 +7,7 @@ import (
 	stdhttp "net/http"
 	"strconv"
 
+	"attendancething/internal/auth"
 	"attendancething/internal/repo"
 )
 
@@ -22,14 +23,15 @@ type studentRow struct {
 }
 
 type studentsPageData struct {
-	User     repo.AdminUser
-	CSRF     string
-	Active   string
-	Q        string
-	Section  string
-	Sections []string
-	Students []studentRow
-	Pager    pager
+	User      repo.AdminUser
+	CSRF      string
+	Active    string
+	Q         string
+	Section   string
+	Sections  []string
+	Students  []studentRow
+	Pager     pager
+	CanManage bool
 }
 
 // studentsPage is GET /admin/students (app/main.py:309-317): search over
@@ -75,8 +77,9 @@ func (s *Server) studentsPage(w stdhttp.ResponseWriter, r *stdhttp.Request) {
 	s.renderAdmin(w, s.adminTemplate(adminStudentsPage), studentsPageData{
 		User: user, CSRF: rawCSRF(r), Active: "students",
 		Q: filter.Term, Section: filter.Section, Sections: sections,
-		Students: rows,
-		Pager:    newPager(p, total, "/admin/students", q),
+		Students:  rows,
+		Pager:     newPager(p, total, "/admin/students", q),
+		CanManage: user.Role == auth.RoleEventAdmin || user.Role == auth.RoleSuperAdmin,
 	})
 }
 
