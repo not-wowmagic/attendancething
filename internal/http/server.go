@@ -12,6 +12,7 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"attendancething/internal/auth"
@@ -44,6 +45,10 @@ type Server struct {
 
 	importReports *importReportStore
 	pinDisplays   *pinDisplayStore
+
+	// backupMu serializes backup target selection + VACUUM INTO (see
+	// backup.go; same-second collisions would otherwise race).
+	backupMu sync.Mutex
 }
 
 // New builds a Server. logger may be nil (defaults to stderr text
@@ -89,6 +94,8 @@ func (s *Server) registerRoutes(mux *stdhttp.ServeMux) {
 	mux.Handle("POST /admin/events/{id}/assign-all", s.SessionAuth(s.RequireRole(auth.RoleEventAdmin, stdhttp.HandlerFunc(s.eventAssignAll))))
 	mux.Handle("POST /admin/events/{id}/rotate-code", s.SessionAuth(s.RequireRole(auth.RoleEventAdmin, stdhttp.HandlerFunc(s.eventRotateCode))))
 	mux.Handle("POST /admin/events/{id}/close", s.SessionAuth(s.RequireRole(auth.RoleEventAdmin, stdhttp.HandlerFunc(s.eventClose))))
+	mux.Handle("GET /admin/events/{id}/report.csv", s.SessionAuth(s.RequireRole(auth.RoleViewer, stdhttp.HandlerFunc(s.csvReport))))
+	mux.Handle("GET /admin/events/{id}/report.pdf", s.SessionAuth(s.RequireRole(auth.RoleViewer, stdhttp.HandlerFunc(s.pdfReport))))
 	mux.Handle("GET /admin/students", s.SessionAuth(s.RequireRole(auth.RoleStaff, stdhttp.HandlerFunc(s.studentsPage))))
 	mux.Handle("POST /admin/students/import", s.SessionAuth(s.RequireRole(auth.RoleEventAdmin, stdhttp.HandlerFunc(s.studentImport))))
 	mux.Handle("GET /admin/students/import/errors", s.SessionAuth(s.RequireRole(auth.RoleStaff, stdhttp.HandlerFunc(s.studentImportErrors))))
@@ -98,6 +105,16 @@ func (s *Server) registerRoutes(mux *stdhttp.ServeMux) {
 	mux.Handle("GET /admin/students/{id}/edit", s.SessionAuth(s.RequireRole(auth.RoleStaff, stdhttp.HandlerFunc(s.studentEditPage))))
 	mux.Handle("POST /admin/students/{id}/edit", s.SessionAuth(s.RequireRole(auth.RoleStaff, stdhttp.HandlerFunc(s.studentEditPost))))
 	mux.Handle("POST /admin/manual-attendance", s.SessionAuth(s.RequireRole(auth.RoleStaff, stdhttp.HandlerFunc(s.manualAttendance))))
+	mux.Handle("GET /admin/sessions", s.SessionAuth(s.RequireRole(auth.RoleEventAdmin, stdhttp.HandlerFunc(s.sessionsPage))))
+	mux.Handle("POST /admin/sessions/{id}/override", s.SessionAuth(s.RequireRole(auth.RoleEventAdmin, stdhttp.HandlerFunc(s.sessionOverride))))
+	mux.Handle("GET /admin/users", s.SessionAuth(s.RequireRole(auth.RoleSuperAdmin, stdhttp.HandlerFunc(s.usersPage))))
+	mux.Handle("POST /admin/users", s.SessionAuth(s.RequireRole(auth.RoleSuperAdmin, stdhttp.HandlerFunc(s.createUser))))
+	mux.Handle("POST /admin/users/{id}/toggle-active", s.SessionAuth(s.RequireRole(auth.RoleSuperAdmin, stdhttp.HandlerFunc(s.toggleUserActive))))
+	mux.Handle("POST /admin/users/{id}/password-reset", s.SessionAuth(s.RequireRole(auth.RoleSuperAdmin, stdhttp.HandlerFunc(s.adminPasswordReset))))
+	mux.Handle("GET /admin/account/password", s.SessionAuth(s.RequireRole(auth.RoleViewer, stdhttp.HandlerFunc(s.accountPasswordPage))))
+	mux.Handle("POST /admin/account/password", s.SessionAuth(s.RequireRole(auth.RoleViewer, stdhttp.HandlerFunc(s.accountPasswordPost))))
+	mux.Handle("GET /admin/audit", s.SessionAuth(s.RequireRole(auth.RoleSuperAdmin, stdhttp.HandlerFunc(s.auditPage))))
+	mux.Handle("POST /admin/backup", s.SessionAuth(s.RequireRole(auth.RoleEventAdmin, stdhttp.HandlerFunc(s.backup))))
 	mux.Handle("POST /admin/logout",
 		s.SessionAuth(s.RequireRole(auth.RoleViewer, stdhttp.HandlerFunc(s.logoutPost))))
 	mux.HandleFunc("/", s.notFound)

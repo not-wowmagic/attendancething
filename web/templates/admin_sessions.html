@@ -1,0 +1,31 @@
+{{define "title"}}Device session overrides{{end}}
+{{define "content"}}
+<div class="page-heading">
+  <div><p class="school-kicker">AUDITED EXCEPTIONS</p><h1>Device session overrides</h1><p>Use only for shared devices, accessibility, replacement phones, or verified technical failures.</p></div>
+</div>
+<section class="panel">
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Student</th><th>Event</th><th>Submitted</th><th>IP</th><th>Override</th></tr></thead>
+      <tbody>
+        {{range .Sessions}}
+        <tr>
+          <td><strong>{{.StudentName}}</strong><small>{{.StudentNumber}}</small></td>
+          <td>{{.EventName}}</td>
+          <td>{{.SubmittedText}}</td>
+          <td>{{.IP}}</td>
+          <td>{{if .OverrideAllowed}}<span class="status late">Allowed once</span>{{else}}
+            <form method="post" action="/admin/sessions/{{.ID}}/override" class="override-form">
+              <input type="hidden" name="csrf" value="{{$.CSRF}}">
+              <input name="reason" minlength="8" placeholder="Specific verified reason" required aria-label="Override reason">
+              <button class="button ghost small" type="submit">Allow one more</button>
+            </form>{{end}}
+          </td>
+        </tr>
+        {{else}}<tr><td colspan="5">No used device sessions.</td></tr>{{end}}
+      </tbody>
+    </table>
+  </div>
+  {{template "pager" .Pager}}
+</section>
+{{end}}

@@ -89,7 +89,7 @@ func (s *Server) studentsPage(w stdhttp.ResponseWriter, r *stdhttp.Request) {
 	}
 	// A ?section= that is not a current option (stale bookmark) must still
 	// show as selected instead of silently falling back to "All sections".
-	sections = withSection(sections, filter.Section)
+	sections = withOption(sections, filter.Section)
 	rows := make([]studentRow, 0, len(students))
 	for _, st := range students {
 		rows = append(rows, studentRow{
@@ -120,19 +120,19 @@ func (s *Server) studentsPage(w stdhttp.ResponseWriter, r *stdhttp.Request) {
 	})
 }
 
-// withSection keeps a value selectable even when it is not among the current
+// withOption keeps a value selectable even when it is not among the current
 // options (a stale list filter, or an inactive student who is not a
-// participant). Empty values mean "All sections" and add nothing.
-func withSection(options []string, section string) []string {
-	if section == "" {
+// participant). Empty values mean the "any" option and add nothing.
+func withOption(options []string, current string) []string {
+	if current == "" {
 		return options
 	}
 	for _, option := range options {
-		if option == section {
+		if option == current {
 			return options
 		}
 	}
-	return append(options, section)
+	return append(options, current)
 }
 
 // adminCurrentEvent is Python's current_event (app/main.py:63-65): today's

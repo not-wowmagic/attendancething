@@ -50,7 +50,7 @@ func (s *Server) studentEditOptions(r *stdhttp.Request, current string) ([]strin
 	if err != nil {
 		return nil, err
 	}
-	return withSection(sections, current), nil
+	return withOption(sections, current), nil
 }
 
 func studentFormDataFor(user repo.AdminUser, csrf string, st repo.Student, sections []string) studentFormData {

@@ -6,6 +6,7 @@
     <h1>{{if .Event}}{{.Event.Name}}{{else}}No active event today{{end}}</h1>
     {{if .Event}}<p class="event-meta">{{.Event.Venue}} · Server time <span id="server-time">{{.ServerTime}}</span></p>{{end}}
   </div>
+  {{if or (eq .User.Role "event_admin") (eq .User.Role "super_admin")}}<form method="post" action="/admin/backup"><input type="hidden" name="csrf" value="{{.CSRF}}"><button class="button secondary" type="submit">Create backup</button></form>{{end}}
   <form method="get" action="/admin" class="switcher">
     <label for="event-id">Event</label>
     <select id="event-id" name="event_id">

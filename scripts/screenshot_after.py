@@ -28,6 +28,12 @@ Captures, per viewport, against the built Go binary:
 - ``student-pin``      the one-time regenerated PIN page (synthetic student).
 - ``student-edit``     GET /admin/students/1/edit.
 - ``students-manual``  the per-row manual attendance form.
+- ``sessions``         GET /admin/sessions on a used-session seed: the
+                       device override list with the reason form.
+- ``users``            GET /admin/users: create form, account list, toggle
+                       and password-reset forms.
+- ``audit``            GET /admin/audit with the action filter applied.
+- ``account-password`` GET /admin/account/password: self-service change form.
 
 Each state gets its own server + seed DB: the public check-in consumes the
 device session, so a shared DB would turn the later captures into
@@ -325,6 +331,42 @@ def capture_manual_form(base_url: str, out_dir: Path, width: int, browser) -> Pa
         page.close()
 
 
+def capture_sessions(base_url: str, out_dir: Path, width: int, browser) -> Path:
+    """Used device sessions list; at 360px the table scrolls sideways, so
+    shoot the override form element itself (the manual-form pattern)."""
+    page = browser.new_page(viewport=VIEWPORTS[width])
+    shot = out_dir / f"sessions-{width}.png"
+    try:
+        admin_login(page, base_url)
+        page.goto(f"{base_url}/admin/sessions")
+        page.get_by_text("Ana Cruz").wait_for()
+        if width == 360:
+            page.locator("form.override-form").first.evaluate(
+                "e => e.scrollIntoView({inline: 'end', block: 'center'})")
+            page.wait_for_timeout(400)
+            page.screenshot(path=str(shot))
+        else:
+            page.screenshot(path=str(shot))
+        return shot
+    finally:
+        page.close()
+
+
+def capture_users(base_url: str, out_dir: Path, width: int, browser) -> Path:
+    return capture_admin_page("/admin/users", "users", base_url, out_dir, width, browser)
+
+
+def capture_audit(base_url: str, out_dir: Path, width: int, browser) -> Path:
+    """Audit page with a filter applied (action dropdown shows selection)."""
+    return capture_admin_page("/admin/audit?action=admin_login", "audit",
+                              base_url, out_dir, width, browser)
+
+
+def capture_account_password(base_url: str, out_dir: Path, width: int, browser) -> Path:
+    return capture_admin_page("/admin/account/password", "account-password",
+                              base_url, out_dir, width, browser)
+
+
 STATES = [
     ("open", capture_dashboard, {"with_used_session": True}),
     (None, capture_dashboard_zero, {}),
@@ -338,6 +380,10 @@ STATES = [
     ("open", capture_student_pin, {}),
     ("open", capture_student_edit, {}),
     ("open", capture_manual_form, {}),
+    ("open", capture_sessions, {"with_used_session": True}),
+    ("open", capture_users, {}),
+    ("open", capture_audit, {}),
+    ("open", capture_account_password, {}),
     ("open", capture_public, {}),
     ("upcoming", capture_locked, {}),
     ("open", capture_used, {"with_used_session": True}),
