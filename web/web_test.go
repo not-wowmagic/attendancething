@@ -98,6 +98,7 @@ func TestAttendanceAndResultTemplatesRender(t *testing.T) {
 		"Seed Event", "Gymnasium", `action="/attendance"`, `name="first_name"`, `name="last_name"`,
 		`name="section"`, `value="1-1" selected`, `name="attendance_pin"`, `name="event_code"`,
 		`name="csrf" value="csrf-token"`, "data-submit-form", "/static/js/form.js", "Submit attendance",
+		`pattern="[0-9]{6}"`, `autocomplete="one-time-code"`, `inputmode="numeric"`,
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("attendance page missing %q:\n%.400q", want, out)

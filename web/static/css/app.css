@@ -166,7 +166,21 @@ code { overflow-wrap: anywhere; }
 .status.present { color: var(--color-success); }
 .status.late { color: var(--color-notice); }
 .checkout-note { color: var(--color-notice); font-weight: 600; }
+.checkout-too-early {
+  background: var(--color-notice-bg); border: var(--border); border-color: var(--color-notice);
+  border-radius: var(--radius-sm); padding: var(--space-15);
+}
+.checkout-closed {
+  color: var(--color-muted); background: var(--color-surface);
+  border: var(--border); border-radius: var(--radius-sm); padding: var(--space-15);
+}
 .checkout-done { color: var(--color-success); font-weight: 700; }
+/* Public portal (item 96): 360-first, thumb-sized targets, 16px inputs so
+   iOS does not zoom on focus. PIN/code values are never echoed by handlers. */
+.attendance-form input, .attendance-form select { min-height: var(--touch-public); font-size: var(--text-base); }
+.attendance-form .button.primary { min-height: var(--touch-public); width: 100%; font-size: var(--text-lg); }
+.result-card .button.primary { min-height: var(--touch-public); width: 100%; font-size: var(--text-lg); }
+.error-summary { text-align: left; }
 
 /* Minimal admin shell, dashboard and events pages (values from the Python
    app.css; full redesign is PR-11). Everything wraps at 360px. */
