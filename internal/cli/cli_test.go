@@ -92,24 +92,24 @@ func TestMigrateStatusApplyAndUsage(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("status missing = %d stderr %q", code, stderr)
 	}
-	if !strings.Contains(stdout, "schema_version=0") || !strings.Contains(stdout, "pending=1") || !strings.Contains(stdout, "database=missing") {
+	if !strings.Contains(stdout, "schema_version=0") || !strings.Contains(stdout, "pending=2") || !strings.Contains(stdout, "database=missing") {
 		t.Fatalf("status missing stdout = %q", stdout)
 	}
 	if _, err := os.Stat(dbPath); !os.IsNotExist(err) {
 		t.Fatalf("status must not create the database file (stat err %v)", err)
 	}
 
-	// Bare migrate applies; status then shows version 1, nothing pending.
+	// Bare migrate applies; status then shows version 2, nothing pending.
 	code, stdout, stderr = runCLI("migrate", "--db", dbPath)
-	if code != 0 || !strings.Contains(stdout, "schema_version=1") {
+	if code != 0 || !strings.Contains(stdout, "schema_version=2") {
 		t.Fatalf("apply = %d stdout %q stderr %q", code, stdout, stderr)
 	}
 	code, stdout, _ = runCLI("migrate", "status", "--db", dbPath)
-	if code != 0 || !strings.Contains(stdout, "schema_version=1") || !strings.Contains(stdout, "pending=0") {
+	if code != 0 || !strings.Contains(stdout, "schema_version=2") || !strings.Contains(stdout, "pending=0") {
 		t.Fatalf("status applied = %d stdout %q", code, stdout)
 	}
 	// Explicit apply is idempotent.
-	if code, stdout, _ = runCLI("migrate", "apply", "--db", dbPath); code != 0 || !strings.Contains(stdout, "schema_version=1") {
+	if code, stdout, _ = runCLI("migrate", "apply", "--db", dbPath); code != 0 || !strings.Contains(stdout, "schema_version=2") {
 		t.Fatalf("re-apply = %d stdout %q", code, stdout)
 	}
 

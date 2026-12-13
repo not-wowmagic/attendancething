@@ -34,7 +34,7 @@ func tableCount(t *testing.T, sqldb *sql.DB) int {
 	return n
 }
 
-func TestFreshDBAppliesV1(t *testing.T) {
+func TestFreshDBAppliesV1AndV2(t *testing.T) {
 	sqldb, _ := openTemp(t)
 	if _, found, err := migrate.Version(testCtx, sqldb); err != nil || found {
 		t.Fatalf("pre Version = found:%v err:%v, want not found", found, err)
@@ -43,8 +43,8 @@ func TestFreshDBAppliesV1(t *testing.T) {
 		t.Fatal(err)
 	}
 	v, found, err := migrate.Version(testCtx, sqldb)
-	if err != nil || !found || v != 1 {
-		t.Fatalf("Version = %d found=%v err=%v, want 1,true,nil", v, found, err)
+	if err != nil || !found || v != 2 {
+		t.Fatalf("Version = %d found=%v err=%v, want 2,true,nil", v, found, err)
 	}
 	// 11 baseline tables + schema_version.
 	if got := tableCount(t, sqldb); got != 12 {
@@ -80,9 +80,10 @@ func TestPythonDBStampedWithoutRerun(t *testing.T) {
 	if err := migrate.Apply(testCtx, sqldb); err != nil {
 		t.Fatal(err)
 	}
+	// Stamps v1 (baseline DDL not re-run), then applies v2 (audit index).
 	v, found, err := migrate.Version(testCtx, sqldb)
-	if err != nil || !found || v != 1 {
-		t.Fatalf("Version = %d found=%v err=%v, want 1,true,nil", v, found, err)
+	if err != nil || !found || v != 2 {
+		t.Fatalf("Version = %d found=%v err=%v, want 2,true,nil", v, found, err)
 	}
 	var n int
 	if err := sqldb.QueryRow("SELECT COUNT(*) FROM students").Scan(&n); err != nil || n != 1 {
@@ -96,13 +97,13 @@ func TestPythonDBStampThenApplyLater(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	v2 := migrate.Migration{Version: 2, Name: "extra", SQL: "CREATE TABLE extra (id INTEGER PRIMARY KEY);"}
-	if err := migrate.ApplyMigrations(testCtx, sqldb, append(migs, v2)); err != nil {
+	v3 := migrate.Migration{Version: 3, Name: "extra", SQL: "CREATE TABLE extra (id INTEGER PRIMARY KEY);"}
+	if err := migrate.ApplyMigrations(testCtx, sqldb, append(migs, v3)); err != nil {
 		t.Fatal(err)
 	}
 	v, found, err := migrate.Version(testCtx, sqldb)
-	if err != nil || !found || v != 2 {
-		t.Fatalf("Version = %d found=%v err=%v, want 2,true,nil (stamp v1 then apply v2)", v, found, err)
+	if err != nil || !found || v != 3 {
+		t.Fatalf("Version = %d found=%v err=%v, want 3,true,nil (stamp v1 then apply v2, v3)", v, found, err)
 	}
 	var n int
 	if err := sqldb.QueryRow("SELECT COUNT(*) FROM students").Scan(&n); err != nil || n != 1 {
@@ -172,8 +173,8 @@ func TestPendingBeforeAndAfterApply(t *testing.T) {
 		t.Fatal(err)
 	}
 	pending, err := migrate.Pending(testCtx, sqldb, migs)
-	if err != nil || len(pending) != 1 {
-		t.Fatalf("pending before = %v, %v, want 1", pending, err)
+	if err != nil || len(pending) != 2 {
+		t.Fatalf("pending before = %v, %v, want 2", pending, err)
 	}
 	if err := migrate.Apply(testCtx, sqldb); err != nil {
 		t.Fatal(err)
@@ -208,13 +209,13 @@ func TestApplySecondGoodMigration(t *testing.T) {
 	if err := migrate.ApplyMigrations(testCtx, sqldb, migs); err != nil {
 		t.Fatal(err)
 	}
-	v2 := migrate.Migration{Version: 2, Name: "extra", SQL: "CREATE TABLE extra (id INTEGER PRIMARY KEY);"}
-	if err := migrate.ApplyMigrations(testCtx, sqldb, append(migs, v2)); err != nil {
+	v3 := migrate.Migration{Version: 3, Name: "extra", SQL: "CREATE TABLE extra (id INTEGER PRIMARY KEY);"}
+	if err := migrate.ApplyMigrations(testCtx, sqldb, append(migs, v3)); err != nil {
 		t.Fatal(err)
 	}
 	v, found, err := migrate.Version(testCtx, sqldb)
-	if err != nil || !found || v != 2 {
-		t.Fatalf("Version = %d found=%v err=%v, want 2,true,nil", v, found, err)
+	if err != nil || !found || v != 3 {
+		t.Fatalf("Version = %d found=%v err=%v, want 3,true,nil", v, found, err)
 	}
 }
 

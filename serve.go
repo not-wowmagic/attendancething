@@ -58,6 +58,37 @@ func runServe(args []string, stdout, stderr io.Writer) int {
 	return serveWithContext(ctx, cfg, logger, stderr)
 }
 
+// HTTP server timeouts (PR-14 item 121, slow-loris defaults for a LAN
+// deployment): headers must arrive within 10s and the whole request body
+// within 30s, idle keep-alive connections close after 60s, and headers are
+// capped at 32 KiB (stdlib default is 1 MiB; this app's cookies are tens of
+// bytes). WriteTimeout is deliberately 120s, not 30s: the roster import
+// hashes one argon2 PIN per row in-request (~44ms/row measured, 1,000 rows
+// ≈ 44s), and report exports stream generated files; 120s bounds a dribbled
+// response while leaving those legitimate flows room. Imports needing more
+// than that must be split (see docs/rewrite-ledger.md PR-14 capacity note).
+const (
+	httpReadHeaderTimeout = 10 * time.Second
+	httpReadTimeout       = 30 * time.Second
+	httpWriteTimeout      = 120 * time.Second
+	httpIdleTimeout       = 60 * time.Second
+	httpMaxHeaderBytes    = 32 << 10
+)
+
+// newHTTPServer builds the hardened stdlib server (extracted so tests can
+// assert the configured timeouts without opening a socket).
+func newHTTPServer(addr string, handler stdhttp.Handler) *stdhttp.Server {
+	return &stdhttp.Server{
+		Addr:              addr,
+		Handler:           handler,
+		ReadHeaderTimeout: httpReadHeaderTimeout,
+		ReadTimeout:       httpReadTimeout,
+		WriteTimeout:      httpWriteTimeout,
+		IdleTimeout:       httpIdleTimeout,
+		MaxHeaderBytes:    httpMaxHeaderBytes,
+	}
+}
+
 // serveWithContext runs the HTTP server until ctx is cancelled or the
 // listener fails.
 func serveWithContext(ctx context.Context, cfg config.Config, logger *slog.Logger, stderr io.Writer) int {
@@ -99,10 +130,7 @@ func serveWithContext(ctx context.Context, cfg config.Config, logger *slog.Logge
 		return 1
 	}
 	srv := apphttp.New(cfg, web.StaticFS(), tmpl, loginTmpl, attTmpl, resultTmpl, adminTmpl, logger, repo.New(sqldb))
-	httpServer := &stdhttp.Server{
-		Handler:           srv.Handler(),
-		ReadHeaderTimeout: 10 * time.Second,
-	}
+	httpServer := newHTTPServer(cfg.Addr(), srv.Handler())
 	listener, err := net.Listen("tcp", cfg.Addr())
 	if err != nil {
 		fmt.Fprintf(stderr, "error: %v\n", err)

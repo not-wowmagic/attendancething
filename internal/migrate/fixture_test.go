@@ -110,8 +110,8 @@ func TestPythonFixtureInPlaceCompat(t *testing.T) {
 		t.Fatal(err)
 	}
 	v, found, err := migrate.Version(testCtx, sqldb)
-	if err != nil || !found || v != 1 {
-		t.Fatalf("Version = %d found=%v err=%v, want 1,true,nil", v, found, err)
+	if err != nil || !found || v != 2 {
+		t.Fatalf("Version = %d found=%v err=%v, want 2,true,nil", v, found, err)
 	}
 	for _, tbl := range baselineTables {
 		sum, n := tableChecksum(t, sqldb, tbl)
@@ -141,6 +141,9 @@ func readSchema(t *testing.T, sqldb *sql.DB) []schemaRow {
 		}
 		if r.name == "schema_version" {
 			continue // Go-only meta table, not part of Python schema equality
+		}
+		if r.name == "ix_audit_logs_action_result_time" {
+			continue // Go-only perf index (migration 0002, PR-14); Python DBs gain it via the runner too
 		}
 		out = append(out, r)
 	}
