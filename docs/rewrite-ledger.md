@@ -21,6 +21,7 @@ Baseline numbers: [docs/baseline-metrics.md](baseline-metrics.md).
 | PR-12 | Phase 11 — A11y + responsive hardening (keyboard, SR semantics, motion/forced-colors, touch, reflow, axe, Lighthouse) | 12 | 200 |
 | PR-13 | Phase 12 — CLI parity (seed/backup/restore/prune/loadcheck/smoke/migrate, help + exit codes) | 13 | 213 |
 | PR-14 | Phase 13 — Perf hardening (EXPLAIN evidence + audit index, import timings, HTTP hardening, panic audit, /health readiness, duplicate storm, loadcheck budget, govulncheck/tidy) | 10 | 223 |
+| PR-15 | Phase 14 - Docs + cutover prep (README, deployment, network, runbook, user guide, security, migration, env vars) | 12 | 235 |
 
 PR-07 commits (branch `phase-07-students-import`; running total from `git log`):
 
@@ -1473,6 +1474,291 @@ documented (§9-132 numbering, §9-133 capacity/httptest measurement, §9-136
 audit scope, baseline stripped sizes now measured: win 16,574,976 B /
 linux 16,384,160 B).
 
+PR-15 commits (branch `phase-15-docs-cutover`; running total from `git log`):
+
+1. `52f8d4f docs: [P15] rewrite README for the shipped Go binary`
+2. `146c45b docs: [P15] rewrite deployment for Windows/Linux binary installs`
+3. `97f0471 docs: [P15] record verified captive probes and LAN networking`
+4. `0de4698 docs: [P15] rewrite event runbook against the shipped UI`
+5. `9f31fa1 docs: [P15] update security model: argon2id, hashed tokens, CSRF, limits`
+6. `9ab7888 docs: [P15] add verified Python-to-Go migration and rollback guide`
+7. `f7a78bb docs: [P15] regenerate the single-file user guide with final screenshots`
+8. `b3bcec7 docs: [P15] document environment variables and drop the secret key`
+9. `f6fc872 fix: [P15] correct sol-loop findings: poster host, prune order, shipped checkout/role/audit behavior`
+10. `3120c95 fix: [P15] remove the last manual-time-out promise from the user guide`
+11. `46c06ba fix: [P15] address code-review axes: size labels, side-by-side cutover, PDF empty marker`
+12. this commit (PR-15 ledger; running total 223 + 12 = 235)
+
+**Scope and gate discipline.** This PR is docs-only: the diff from `f24cf6f` is
+`README.md`, `SECURITY.md`, `.env.example`, seven changed/new files under
+`docs/`, and the guide-render PNGs. `git diff f24cf6f -- '*.go' go.mod go.sum
+migrations app tests scripts pyproject.toml requirements.txt` is empty, so every
+commit is gate-equivalent to `main` and bisectable. The full gate was run on the
+tree before the commit series and rerun at the final head (`scripts/check.ps1`
+ALL PASS: gofmt, vet, `go test -cover`, govulncheck "No vulnerabilities found",
+both `CGO_ENABLED=0` builds (plain gate builds win 24,157,184 B / linux 23,999,897 B; stripped -s -w win 16,587,776 B / linux 16,396,448 B)). Python
+stayed untouched and green: `.\.venv\Scripts\python.exe -m pytest -q` ->
+`153 passed, 2746 warnings in 47.84s`.
+
+**Verification method (items 127-134).** No claim was copied forward. Every
+command, flag, env var, exit code, route, path, UI label, and screenshot in the
+touched docs was checked by running the binary built from this tree
+(`attendancething 0.2.0-test`, `CGO_ENABLED=0`, Windows) and by reading the
+handler/template that implements it. The outputs below are the evidence pasted
+into the docs where relevant.
+
+**README (item 127).** Rewritten Go-first: prerequisites (Go 1.27.5+ per `go.mod`,
+no C compiler/Python; first build fetches modules), both OS build commands,
+run/serve flags, the nine-command table with each real `usage:` line, env vars,
+data layout, operations, gate, security summary, license/attribution. Python
+build/run instructions were removed now; the only Python mention left is the
+conceptual "Upgrading from the Python version" section (no pip/uvicorn/FastAPI/
+pytest command line). Verified: `version` -> `attendancething 0.2.0-test`;
+`--help` and `<cmd> --help` exit 0 on stdout; no args exits 2 with top-level
+usage on stderr; unknown command exits 2; `restore` without `--confirm` refuses
+with exit 2; `seed` rerun is idempotent (`students=1000 generated=0
+demo_event_created=false ... admin_created=false`, exit 0); `serve` exits 0 on
+Ctrl+Break (observed 0 after `CTRL_BREAK_EVENT`); exact Windows and Linux builds
+produced a PE and an ELF (`7f 45 4c 46`, 16,396,448 B stripped). The command
+table's `serve` exit-code line is the one printed by `serve --help`. The poster
+host warning (see S1 below) is in the events bullet.
+
+**Deployment (item 128).** Windows and Linux install-from-binary, firewall
+semantics (inbound TCP 8000 from `10.20.0.0/22` plus the admin VLAN), Task
+Scheduler program/arguments/start-in and a `Register-ScheduledTask` form,
+systemd unit with binary `ExecStart`, data/backups layout, upgrade steps, and a
+clear "optional" marker on the service/proxy extras. All `attendancething`
+command shapes were checked against `--help`; the served paths were exercised on
+Windows. The Linux unit and the `useradd`/`install` lines are documented examples
+and were not executed on this Windows host (no Linux box in this run) - labeled
+as optional examples, not as CI-verified output.
+
+**Probes (item 129).** Against the running binary on 2026-12-13
+(`curl.exe -sS -D - -o NUL http://127.0.0.1:18015/<path>`):
+
+```text
+/generate_204       -> HTTP/1.1 302 Found | Location: /
+/gen_204            -> HTTP/1.1 302 Found | Location: /
+/hotspot-detect.html-> HTTP/1.1 302 Found | Location: /
+/ncsi.txt           -> HTTP/1.1 302 Found | Location: /
+/connecttest.txt    -> HTTP/1.1 302 Found | Location: /
+```
+
+`GET /` -> 200; `GET /admin/login` -> 200; anonymous `GET /admin` -> 303 to
+`/admin/login`; unknown path -> 404. Both NETWORK.md and CAPTIVE_PORTAL.md now
+state the exact status/Location table, the LAN-only/offline expectations, the
+`0.0.0.0` bind requirement, the phone-uses-LAN-IP-not-localhost point, and that
+unknown future probe paths return the normal 404.
+
+**Runbook (item 130).** Rewritten against the shipped pages: staff sign-in
+(`/admin/login`), dashboard labels (Expected/Present/Late/Not checked in/
+Attendance rate/Recent check-ins/Attendance by program/Switch event/Create
+backup, 5s poll pinned in `web/static/js/dashboard.js`), event create fields and
+window order, PIN regeneration (one-time page, Copy PIN), event code rules
+(>=6 digits, hashed, Rotate code), poster flow (event page "Check-in QR &
+poster" -> "Printable poster" -> "Print poster", A4 via `@page`), check-in
+fields, checkout states, Students manual attendance (Present/Late/Excused/
+Incomplete, reason >=5, status only - no Time Out), Device overrides (reason >=8,
+"Allow one more"), close event, exports, backups, and prune preview (live page,
+then stop the server for the CLI). Every label was read from the current
+templates under `web/templates/`.
+
+One shipped-UI defect surfaced and was documented rather than papered over: the
+Python Events list had per-row CSV/PDF links, but the Go events/detail templates
+never render an export button (routes `GET /admin/events/{id}/report.csv|.pdf`
+exist and were verified: CSV 200 `text/csv`, 57,939 B, header
+`Student Number,Name,Program,Year Level,Section,Time In,Time Out,Status,Method`;
+PDF 200 `application/pdf`, 118,138 B, `%PDF`). The runbook and guide therefore
+give the exact report URLs and say plainly that the current UI has no button.
+This is logged as D45 for PR-16's parity/release pass (a one-line template
+addition plus screenshots); it is not fixable in a docs-only PR without changing
+the UI and its screenshot set.
+
+**User guide (item 131).** `docs/USER_GUIDE.html` kept at the same filename/URL,
+regenerated from the final UI and the fresh screenshots. Self-contained: 16 PNGs
+embedded as `data:image/png;base64` (853,226 B total, no relative asset paths),
+inline CSS, no external font/script/style/URL. Playwright opened the file at
+1280 and 360: 16/16 images loaded, zero external requests, zero console errors,
+no horizontal overflow (`scrollWidth == innerWidth`); `code` uses
+`overflow-wrap: anywhere` after the first render caught a 23px overflow at 360.
+The file contains no `src="http`, `href="http`, or `url(http`. Covers login,
+dashboard, events, poster, roster/import, reports, manual/override, checkout,
+backups, audit, staff accounts, FAQ, and day-of checklist. Guide render
+screenshots are committed at `docs/screenshots/after/user-guide-1280.png` and
+`user-guide-360.png`; the pre-rewrite guide render is
+`docs/screenshots/before/user-guide-1280.png` (from `f24cf6f`), giving the pair.
+
+**Screenshot freshness.** The full harness was rerun at this head into a temp dir
+(`python -m scripts.screenshot_after --binary tmp/pr15/attendancething.exe`):
+126 PNGs captured; 74 are byte-identical to the committed `after/` set and the
+52 that differ do so only in dynamic values (server time, random regenerated
+PIN, backup filename/time, attendance timestamps, prune cutoff date). Static
+pages (login, events, students, users, bulk forms) are byte-identical, which
+confirms no template/CSS change since PR-12. The guide embeds these fresh
+captures; the committed app screenshot set was not churned for time-only diffs.
+
+**Security (item 132).** SECURITY.md now documents the shipped model, with
+details read from code: argon2id `m=19456,t=2,p=1`, 16-byte salt, 32-byte key,
+PHC-stored params, fail-closed bounds; 32-byte random session/CSRF tokens with
+SHA-256 digests at rest and no signing key (`ATTENDANCE_SECRET_KEY` ignored);
+12h admin / 24h public sessions; cookies `HttpOnly; SameSite=Strict` with
+`Secure` only under `ATTENDANCE_SECURE_COOKIES=true` (observed header:
+`Set-Cookie: attendance_session=...; Path=/; Max-Age=86400; HttpOnly; Secure;
+SameSite=Strict`); session-bound CSRF (form body only, digest compared, not a
+double-submit cookie - the phase brief's "double-submit" wording is superseded
+by the stronger shipped mechanism, logged as §9-142); public 5 failures/10 min
+per event identity/session/IP and login 5 failures/10 min per username+IP; role
+matrix (under-role requests 303-redirect, 403 only for bad CSRF); PIN/code
+hashing and one-time display; offline/no-telemetry plus CSP `default-src
+'self'`; backups audited for create/download, CLI restore outside the web audit
+with the pre-restore copy as its record. The old reporting section (Security tab
+-> private report, 7-day acknowledgement, profile fallback) is preserved.
+
+**Migration (item 133).** `docs/MIGRATION_PYTHON_TO_GO.md` (path chosen, logged):
+stop Python, back up, test on a copy, migrate (or let `serve` migrate), verify
+`/health`, cut over, rollback via `v0.1.0-python-final` and the pre-upgrade copy,
+"test on a copy first" warning, side-by-side checklist. Verified on a
+Python-shaped fixture DB generated by the PR-03 fixture generator, always on a
+copy:
+
+```text
+$ attendancething migrate status --db migrate-copy.db
+schema_version=0 pending=2
+$ attendancething migrate --db migrate-copy.db
+schema_version=2
+$ attendancething migrate status --db migrate-copy.db
+schema_version=2 pending=0
+```
+
+Serve auto-migration on a second copy preserved rows exactly:
+
+```text
+before: {'admin_users': 4, 'students': 3, 'events': 1, 'event_participants': 2, 'attendance': 0, 'audit_logs': 1}
+health: {"status":"ok","db":"ok","schema_version":2,"time":"2026-12-13T16:49:47+08:00","offline":true}
+after:  {'admin_users': 4, 'students': 3, 'events': 1, 'event_participants': 2, 'attendance': 0, 'audit_logs': 1}
+```
+
+Rollback proof: the Python models read the Go-migrated copy
+(`python reads migrated DB: students 3 admins 4 events 1`, `schema_version: 2`).
+The guide explains the real semantics: Python DBs report v0/pending=2, the
+runner stamps v1 for the existing baseline and applies v2; each migration is one
+transaction, so a later failure is rolled back without pretending earlier
+versions were not stamped.
+
+**.env.example (item 134).** `ATTENDANCE_SECRET_KEY` is dropped from the active
+set and kept only as a one-line deprecation note; the four real variables carry
+their real defaults. `internal/config` accepts exactly these
+(`ATTENDANCE_DATABASE_URL`, `ATTENDANCE_TIMEZONE`, `ATTENDANCE_SECURE_COOKIES`,
+`ATTENDANCE_SESSION_RETENTION_DAYS`; `SECRET_KEY` warns and is ignored).
+Verified by running serve/prune:
+
+```text
+DATABASE_URL=sqlite:///tmp/pr15/data/attendance.db, TIMEZONE=Asia/Manila,
+SECURE_COOKIES=true, RETENTION_DAYS=45, SECRET_KEY=ignored-demo-value
+-> cookie gets "Secure"; /health 200 schema_version=2;
+   stderr: ATTENDANCE_SECRET_KEY is set but ignored: session tokens are random and hashed at rest...
+RETENTION_DAYS=45 -> prune log retention_days=45
+SECURE_COOKIES=yes -> exit 1, error: ATTENDANCE_SECURE_COOKIES "yes": want true/false
+RETENTION_DAYS=-1  -> exit 1, error: want a non-negative integer
+TIMEZONE=Mars/Olympus -> exit 1, error: unknown time zone
+DATABASE_URL=postgres://x/y -> exit 1, unsupported database URL
+```
+
+The binary reads the process environment only and does not parse `.env`; the
+file now says so instead of implying a loader, and README repeats it (D46).
+
+**CLI paths used elsewhere in docs, all executed:** `backup` printed
+`tmp\pr15\backups\2026-12-13\165008.db` (sibling of the DB directory, §9-143);
+`restore <file> --confirm` restored 1,000 students after a deletion, printed
+`Current database preserved at ...\pre-restore\20261213-165025.db` and
+`schema_version=2`; `prune --dry-run` printed `dry-run scrubbed
+attendance_sessions=0 deleted_failed_attempts=0 expired_logins=0`; `smoke` printed
+7 PASS lines (`health`, `public-form`, `login`, `dashboard`, `admin-pages`,
+`backup`, `pdf`, `dashboard_expected=1000 pdf_bytes=118138`); `loadcheck
+--requests 200 --workers 20` printed `requests=200 p50=7.4ms p95=36.4ms
+max=47.5ms`.
+
+**§9 defaults (PR-15).**
+- §9-138: README drops all Python build/run instructions in PR-15 (item 127),
+  not PR-16; a conceptual "Upgrading from the Python version" section remains
+  and links the migration guide. No pip/uvicorn/FastAPI command lines in any
+  new Go doc.
+- §9-139: `.env.example` is a reference template only - the binary reads the
+  process environment and never parses `.env` (verified: no dotenv dependency or
+  code). Stating this prevents a silent "my .env is ignored" failure.
+- §9-140: migration guide path `docs/MIGRATION_PYTHON_TO_GO.md`; rollback keeps
+  tag `v0.1.0-python-final` and the pre-upgrade DB copy; `serve` auto-migration
+  is documented as equivalent to `migrate` for the live file.
+- §9-141: USER_GUIDE stays a single file at the existing path with all 16
+  screenshots inlined as data URIs (853 KB) so double-click offline works;
+  relative screenshot paths were rejected because the guide must work when
+  copied or emailed alone.
+- §9-142: CSRF is documented as the shipped session-bound token (form body,
+  digest compared) rather than "double-submit"; the shipped design is stronger
+  and the brief's wording would have been false.
+- §9-143: backups root is `<parent-of-db-dir>/backups/`, not literally beside the
+  database file (`data/attendance.db` -> `backups/`); all docs use the real
+  layout.
+- §9-144: report exports have no UI button in the shipped redesign; docs give the
+  exact routes and log D45 instead of inventing a button.
+- §9-145: seed prints the demo admin and event code; PINs stay only in
+  `demo_pins.csv` beside the DB (0600 best-effort). README/guide say exactly
+  that.
+- §9-146: the app screenshot set is not refreshed for time-only differences; the
+  harness rerun comparison (74 identical, 52 dynamic-only) is the freshness
+  evidence, and the guide uses the fresh captures.
+- §9-147: the migration guide's user steps omit dev-only fixture commands;
+  fixture provenance and exact migrate outputs are recorded here instead.
+- §9-148: the QR/poster address is the request Host (`internal/http/qr.go`), so
+  the docs require generating/printing from the LAN address and warn that a
+  `localhost` poster sends every phone to itself. No code change in a docs PR;
+  the operational rule is the fix.
+
+**Review dispositions.** sol-loop round 1 (session-default reviewer): CHANGES
+with 2 blockers and 9 shoulds, all fixed in `f6fc872`:
+S1 [blocker] poster printed from localhost encodes localhost (confirmed
+`checkinURL` uses `r.Host`) - docs now mandate LAN-address printing in README,
+DEPLOYMENT, NETWORK, runbook and guide. S2 [blocker] prune preview requires the
+running server - runbook now previews first, stops, then prunes. S3 [should] no
+admin screen sets Time Out - runbook/guide now say so. S4 [should] under-role
+requests 303, not 403 - SECURITY corrected. S5 [should] CLI restore is not in
+the web audit - corrected. S6 [should] first build needs module access -
+corrected. S7 [should] no per-individual assign UI - corrected to the shipped
+bulk criteria. S8 [should] DHCP pool held 762 of 1,022 - corrected to
+`10.20.0.11 - 10.20.3.254`. S9 [should] roster edit alone does not assign -
+corrected. S10 [should] dashboard shows 10 newest and Students has no attendance
+column - corrected to the event Participants list. S11 [should] firewall blocked
+the admin VLAN - admin subnet added to the Windows/UFW examples. S12-S15 [nits]
+health's `offline` flag, test-only gozxing, host-default wording, and "admin
+change" wording fixed. A self-caught regression (guide overflowed 360px after
+the new LAN-address text) was fixed with `overflow-wrap: anywhere` and re-proven.
+sol-loop round 2 confirmed 14/15 resolved and left one guide FAQ line still promising a manual Time Out; 3120c95 replaced it, the guide was re-rendered at both widths, and round 3 returned APPROVE. Total: 3 rounds with the session-default reviewer; verdict approved.
+code-review Standards+Spec (both axes run sequentially because the plan's in-flight
+subagent limit is two): Standards found 2 hard issues - the ledger labelled the gate's
+plain builds without saying so (fixed by recording both plain 24,157,184 / 23,999,897 B
+and stripped 16,587,776 / 16,396,448 B), and .env.example claimed --host/--port override
+environment variables that do not exist (fixed) - plus 9 judgement calls: filled the
+review dispositions (this paragraph), added the pre-rewrite guide render so the guide has
+a before/after pair, removed the "preserved from the previous guide" editorial phrase,
+added the admin subnet to NETWORK's address plan, used `0.2.0-dev` in build examples so
+no unshipped tag is implied, listed gofpdf/v2 and the modernc transitives in the license
+note, and made the screenshot command reproducible; declined splitting the poster-host
+warning out of five docs (it must be seen at each entry point - README, deploy, network,
+runbook, the print moment in the guide - so a link is the wrong shape for a safety rule).
+Spec found 2 partials and 2 wrong statements: added the side-by-side Python/Go cutover
+table and the `.venv` activation step to rollback; the before guide render was still
+untracked at review time (now committed); and the guide said absent students get blank
+PDF time fields when the PDF prints `-` (fixed). No scope creep found; all fixes in
+`46c06ba`, guide re-rendered. CI: <pending>.
+
+**Blockers and resolutions.** None of the 10 hard-stop conditions was hit. The
+one product defect found during docs verification (missing report export links,
+D45) is a parity gap, not a migration/data-loss/CI stop; it is documented in
+both user-facing docs and deferred to PR-16 with the exact template fix. The
+Linux-only deployment examples were not executable on this Windows host; they
+are labeled optional examples, and every binary invocation they contain was
+checked against `--help` (logged here rather than claiming an unrun proof).
+
 PR-03 commits (branch `phase-03-db-migrations`):
 
 1. `54568e1 feat: [P3] adopt modernc.org/sqlite driver with Python-parity pragmas (spike)`
@@ -2235,6 +2521,14 @@ body for the exact final run). Existing tests were not modified or weakened;
 | 2026-12-13 | code-review PR-13 Standards axis (parallel subagent) | Hard (2): missing `file:line` parity citations — added throughout `internal/cli`, `internal/backup`, `internal/repo` seed/prune comments; unused `versionInfo` param on `cli.Run` — removed (main no longer passes it). Judgement taken: prune uses `repo.PrunePreview` directly (no anonymous copy struct), smoke get/post share one `request` helper, one `pruneCutoff` helper, concrete `*repo.Store` replaces the single-implementation `Vacuumer` interface, `preset`→`subcommandGiven`, `usageText` middle-man deleted, restore outside-error literal deduped. Declined: unifying the four command registrations (Commands/UsageText/helpTexts/Run switch) into one registry — each site carries distinct content (summary line, full help, dispatch) and a registry refactor is larger than the drift risk it removes; `serve`/`version` dispatch in main predates cli and mirrors it. |
 | 2026-12-13 | code-review PR-13 Spec axis (parallel subagent) | Accepted: `serve help` (same as sol-loop S1); smoke §117 section match is now unconditional (`--db` default-resolves via config, missing DB fails the step; `TestSmokeBareUsesDefaultDBPath`); `.gitignore` now covers `demo_pins.csv` at any depth (custom `--db` roots included); loadcheck times headers only like Python (body read removed). Declined with evidence: restore's newer-schema pre-refusal and 0-byte refusal (§9-126 + shared `backup.Verify` PR-10 precedent — a truncated 0-byte file must not replace a good DB; safety over obscure parity); backup `-2` suffix (§9-89/D34, decided in PR-08); smoke `--db` flag itself (D43 — item 117's DB match is impossible without it). |
 
+| 2026-12-13 | PR-15 doc verification: probes, health, cookies, env vars | Built `attendancething 0.2.0-test` from the branch tree. Probes `/generate_204` `/gen_204` `/hotspot-detect.html` `/ncsi.txt` `/connecttest.txt` -> `302 Found`, `Location: /`; `/health` -> 200 `{"status":"ok","db":"ok","schema_version":2,...}`; `/admin` anonymous -> 303 login; cookies `HttpOnly; SameSite=Strict`, `Secure` only with `ATTENDANCE_SECURE_COOKIES=true`; `SECRET_KEY` warning; invalid `SECURE_COOKIES`/`RETENTION_DAYS`/`TIMEZONE`/DB URL exit 1; `RETENTION_DAYS=45` -> prune `retention_days=45`. |
+| 2026-12-13 | PR-15 migration proof on a Python fixture copy | `scripts/make_fixture_db.py` -> copy; `migrate status` `schema_version=0 pending=2`; `migrate` -> `schema_version=2`; status `2 pending=0`. Second copy through `serve`: `/health` 200 `schema_version=2`, row counts identical before/after (4 admins, 3 students, 1 event, 2 participants, 1 audit). Python models read the migrated copy (`students 3 admins 4 events 1`, schema 2). |
+| 2026-12-13 | PR-15 CLI proof: backup/restore/prune/smoke/loadcheck | `backup` -> `tmp\pr15\backups\2026-12-13\165008.db`; delete one student (1000->999), `restore <file> --confirm` -> restored 1000 + `pre-restore\20261213-165025.db`; restore without `--confirm` -> exit 2; `prune --dry-run` counts 0/0/0; `smoke` 7 PASS + `pdf_bytes=118138`; `loadcheck --requests 200 --workers 20` -> `p50=7.4ms p95=36.4ms max=47.5ms`. |
+| 2026-12-13 | PR-15 screenshot harness rerun (fresh final-UI captures) | `python -m scripts.screenshot_after --output-dir tmp/pr15/shots --binary tmp/pr15/attendancething.exe` -> 126 PNGs, all overflow checks `scrollWidth == innerWidth`. Comparison to committed `after/`: 74 byte-identical; 52 differ only in timestamps/random PIN/backup names. Static pages (login/events/students/users) identical. |
+| 2026-12-13 | PR-15 USER_GUIDE render proof | Playwright opened `docs/USER_GUIDE.html` at 1280 and 360: 16/16 data-URI images loaded, zero external requests, zero console errors, no overflow. A 360px overflow introduced by the added LAN-address text was fixed with `code { overflow-wrap: anywhere }`; re-run clean. Guide render PNGs committed under `docs/screenshots/after/`. |
+| 2026-12-13 | sol-loop PR-15 rounds 1-3 (session-default reviewer, same session) | R1 CHANGES: 2 blockers (S1 poster host from `r.Host`; S2 prune preview vs stopped server) + 9 shoulds (manual Time Out, 303 vs 403, restore audit, build network, individual assign, DHCP pool, roster-vs-participant, dashboard/students visibility, firewall admin VLAN) + 4 nits, all verified against code and fixed in `f6fc872`. R2 resolved 14/15, left one guide FAQ manual-Time-Out line -> fixed in `3120c95`; guide re-rendered. R3 APPROVE. 3 rounds total. |
+| 2026-12-13 | PR-15 local gate + Python suite | `scripts/check.ps1` ALL PASS (final tree: plain win 24,157,184 B / linux 23,999,897 B; stripped -s -w win 16,587,776 B / linux 16,396,448 B; govulncheck clean); `.venv\Scripts\python.exe -m pytest -q` -> `153 passed, 2746 warnings in 47.84s`; Go/app/tests diff vs main empty. |
+
 ## §9 defaults invoked
 
 | # | Decision | Why / evidence |
@@ -2370,6 +2664,17 @@ body for the exact final run). Existing tests were not modified or weakened;
 | 135 | POST body caps: 64 KiB forms / 2 MiB import via buffered LimitReader + MaxBytesReader middleware | Oversize answers templated 413 (chunked included); import keeps its 400 domain copy. Buffering is safe at these caps and makes chunked oversize deterministic. |
 | 136 | Panic audit action `internal_error` (result `error`, metadata method+path only) | The audited 500 is the panic-recovered one (item 122 middleware scope); ordinary handler 500s log structured errors at call sites with no audit row. Audited even on partial writes; nil-store audit no-ops. Recovery wraps bodyLimit/securityHeaders too. |
 | 137 | /health caches nothing; expected schema version computed once in `New` | A 1s success-cache trial measured no p95 change (25.8ms vs 25.0/32.6ms direct) and was removed; latency is loopback churn, not the ping. Embedded-migration load failures log in `New` while readiness stays fail-closed 503. |
+| 138 | README drops all Python build/run instructions in PR-15 (item 127), keeping only a conceptual upgrade section | Item 137's grep gate lands in PR-16, but PR-15's README already describes the shipped runtime; no pip/uvicorn/FastAPI command line remains in any new Go doc. |
+| 139 | `.env.example` is a reference template; the binary never parses `.env` | The Go loader reads the process environment only (no dotenv dependency or code). Saying so prevents a silent "my .env is ignored" failure; Python's pydantic settings did read `.env` (D46). |
+| 140 | Migration guide at `docs/MIGRATION_PYTHON_TO_GO.md`; rollback keeps `v0.1.0-python-final` and the pre-upgrade DB copy | `serve` auto-migrates the live file, so it is documented as equivalent to `migrate`; the guide proves both on a Python fixture copy and shows Python reading the migrated DB. |
+| 141 | USER_GUIDE remains a single file at the existing path with 16 screenshots as data URIs (853 KB) | The guide must work by double-click offline and when emailed alone; relative paths would break. Size is acceptable for one local file. |
+| 142 | CSRF documented as the shipped session-bound token, not "double-submit" | The implementation stores a per-session CSRF digest, renders the token into forms and compares the POST body value; a double-submit description would be weaker and false. |
+| 143 | Backups root is `<parent-of-db-dir>/backups/`, not literally beside the DB file | `internal/backup.RootFor` derives it from the DB directory; with `data/attendance.db` the root is `backups/`. All docs use the real layout. |
+| 144 | Report exports have no UI button in the shipped redesign; docs give the routes and log D45 | The CSV/PDF routes work (verified 200 + content), but no template renders a link (Python's Events list had one). A docs-only PR documents reality and defers the UI fix to PR-16. |
+| 145 | Seed prints the demo admin and event code; PINs only in `demo_pins.csv` | Verified seed output; PINs are never printed or logged, and the file is 0600 best-effort (D40). |
+| 146 | The committed app screenshot set is not refreshed for time-only differences | The harness rerun captured 126 PNGs; 74 are byte-identical to `after/`, the 52 others differ only in timestamps/random PIN/backup names. Static pages are identical, proving no template/CSS change since PR-12; the guide embeds the fresh captures. |
+| 147 | The migration guide's user steps omit dev-only fixture commands | The guide is for operators; fixture provenance and exact `migrate` outputs are recorded in this ledger rather than as an instruction that dies with `scripts/` in PR-16. |
+| 148 | QR/poster address is the request Host; docs require printing from the LAN address | `internal/http/qr.go` builds `scheme://r.Host/?e=<id>`, so a poster printed from `localhost` sends every phone to itself. This is an operational rule, not a code change in a docs PR. |
 
 ## Known divergences found (Python actual vs spec inventory)
 
@@ -2423,6 +2728,8 @@ not fixed in Python.
 | D42 | `prune --dry-run` exists in Go; Python's script always applies | Cheap reuse of the PR-10 preview counts (item 114 permits it if cheap); the real run's output line and predicates are Python's verbatim. | `internal/cli/prune.go`; `TestPruneDryRunThenRealRunParity` |
 | D43 | `smoke --db` is a Go-only flag (defaulting to the configured database path); Python's smoke never opens the database | Item 117 requires section options to MATCH the DB, which an HTTP-only client cannot know; the flag default-resolves through config so the check runs even for the bare Python-shaped invocation, and a missing database fails the step. | `internal/cli/smoke.go`; `TestSmokePassesAgainstSeededServer`, `TestSmokeBareUsesDefaultDBPath` |
 | D44 | Go `GET /health` is a readiness probe (DB ping + `schema_version`, 503 when unavailable/pending/newer); Python's was static and PR-04's §9-34 kept Go's static deliberately | PR-14 item 123 supersedes §9-34: load balancers/probes should go red when the DB or migrations are broken, not just when the process is up. 200 shape is additive (`status`/`time`/`offline` kept; `db`/`schema_version` added); 503 bodies carry only a generic detail. Python app/tests unchanged; Go smoke now requires `db==ok` + exact embedded version. | `internal/http/server.go` health; `internal/repo` Ping/SchemaVersion; `TestHealth*`, `TestSmokePassesAgainstSeededServer` |
+| D45 | Go events/detail templates render no CSV/PDF export link (Python's Events list had per-row CSV/PDF buttons); the report routes themselves work | PR-15 docs verification found the missing buttons: `GET /admin/events/{id}/report.csv` returned 200 `text/csv` (57,939 B) and `.pdf` 200 `application/pdf` (118,138 B), but `grep report web/templates` finds no link. Runbook + USER_GUIDE document the URLs and say there is no button; PR-16 should add the link in the events/detail templates with screenshots. | `web/templates/admin_events.html`, `admin_event_detail.html` vs `app/templates/events.html`; `internal/http/reports.go`; PR-15 verification run |
+| D46 | The Go binary does not parse a `.env` file; Python's pydantic settings did | The Go config reads `os.Getenv` only (no dotenv package/code). PR-15 documents process-environment-only configuration in README and `.env.example`; a migrated operator who relied on `.env` must export the variables in the service/task environment. | `internal/config/config.go` `Load(os.Getenv, ...)`; `grep -rn "dotenv\|\.env" --include=*.go` finds only a test helper name |
 
 ## Blockers and resolutions
 
