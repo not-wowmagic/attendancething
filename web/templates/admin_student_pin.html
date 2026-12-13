@@ -1,0 +1,16 @@
+{{define "title"}}New attendance PIN{{end}}
+{{define "content"}}
+<section class="panel one-time-secret">
+  {{if .PIN}}
+  <p class="school-kicker">DISPLAYED ONCE</p>
+  <h1>New attendance PIN</h1>
+  <p>Give this PIN privately to <strong>{{.StudentName}}</strong> ({{.StudentNumber}}).</p>
+  <div class="pin-value" aria-label="New PIN">{{.PIN}}</div>
+  <div class="alert notice" role="alert">This PIN is not stored in plaintext and cannot be shown again. Copy it now and hand it over privately.</div>
+  {{else}}
+  <h1>PIN already displayed</h1>
+  <p>This PIN was shown once and is not stored in plaintext, so it cannot be displayed again. Regenerate the PIN if you still need it.</p>
+  {{end}}
+  <a class="button primary" href="/admin/students?q={{.StudentNumber}}">Return to students</a>
+</section>
+{{end}}

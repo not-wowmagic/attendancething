@@ -4,6 +4,8 @@
 package http
 
 import (
+	"database/sql"
+	"errors"
 	stdhttp "net/http"
 	"strconv"
 
@@ -32,6 +34,7 @@ type studentsPageData struct {
 	Students  []studentRow
 	Pager     pager
 	CanManage bool
+	Columns   int
 }
 
 // studentsPage is GET /admin/students (app/main.py:309-317): search over
@@ -74,12 +77,18 @@ func (s *Server) studentsPage(w stdhttp.ResponseWriter, r *stdhttp.Request) {
 			Status: st.Status, StatusTitle: titleCase(st.Status),
 		})
 	}
+	canManage := user.Role == auth.RoleEventAdmin || user.Role == auth.RoleSuperAdmin
+	columns := 4
+	if canManage {
+		columns = 5
+	}
 	s.renderAdmin(w, s.adminTemplate(adminStudentsPage), studentsPageData{
 		User: user, CSRF: rawCSRF(r), Active: "students",
 		Q: filter.Term, Section: filter.Section, Sections: sections,
 		Students:  rows,
 		Pager:     newPager(p, total, "/admin/students", q),
-		CanManage: user.Role == auth.RoleEventAdmin || user.Role == auth.RoleSuperAdmin,
+		CanManage: canManage,
+		Columns:   columns,
 	})
 }
 
@@ -90,4 +99,15 @@ func pathID(r *stdhttp.Request) (int64, bool) {
 		return 0, false
 	}
 	return id, true
+}
+
+// studentError renders Python's "Student not found" 404 for a missing row and
+// a templated 500 for anything else.
+func (s *Server) studentError(w stdhttp.ResponseWriter, op string, err error) {
+	if errors.Is(err, sql.ErrNoRows) {
+		s.writeError(w, stdhttp.StatusNotFound, "Not found", msgAdminStudentNotFound)
+		return
+	}
+	s.logger.Error(op, "error", err)
+	s.internalError(w)
 }

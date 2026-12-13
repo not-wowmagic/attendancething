@@ -55,6 +55,7 @@ type AdminPages struct {
 	EventForm      *template.Template
 	Students       *template.Template
 	StudentsImport *template.Template
+	StudentPIN     *template.Template
 }
 
 // AdminTemplates parses the admin layout with each admin page.
@@ -70,6 +71,7 @@ func AdminTemplates() (*AdminPages, error) {
 		{"admin_event_form.html", &pages.EventForm},
 		{"admin_students.html", &pages.Students},
 		{"admin_students_import.html", &pages.StudentsImport},
+		{"admin_student_pin.html", &pages.StudentPIN},
 	} {
 		tmpl, err := template.ParseFS(assets, "templates/admin_base.html", "templates/"+p.file)
 		if err != nil {

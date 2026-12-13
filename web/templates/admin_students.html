@@ -40,7 +40,7 @@
 <section class="panel">
   <div class="table-wrap">
     <table>
-      <thead><tr><th>Student</th><th>Program</th><th>Year / Section</th><th>Status</th></tr></thead>
+      <thead><tr><th>Student</th><th>Program</th><th>Year / Section</th><th>Status</th>{{if .CanManage}}<th>PIN</th>{{end}}</tr></thead>
       <tbody>
         {{range .Students}}
         <tr>
@@ -48,8 +48,14 @@
           <td>{{.Program}}</td>
           <td>{{.YearSection}}</td>
           <td><span class="status {{.Status}}">{{.StatusTitle}}</span></td>
+          {{if $.CanManage}}<td>
+            <form method="post" action="/admin/students/{{.ID}}/regenerate-pin">
+              <input type="hidden" name="csrf" value="{{$.CSRF}}">
+              <button class="button ghost small" type="submit">Regenerate PIN</button>
+            </form>
+          </td>{{end}}
         </tr>
-        {{else}}<tr><td colspan="4">No matching students.</td></tr>{{end}}
+        {{else}}<tr><td colspan="{{.Columns}}">No matching students.</td></tr>{{end}}
       </tbody>
     </table>
   </div>
