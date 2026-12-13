@@ -14,6 +14,7 @@ Baseline numbers: [docs/baseline-metrics.md](baseline-metrics.md).
 | PR-05 | Phase 4 — Public check-in | 18 | 93 |
 | PR-06 | Phase 5 — Dashboard + events | 13 | 106 |
 | PR-07 | Phase 6 — Students + import | 16 | 122 |
+| PR-08 | Phase 7 — Reports, users, audit, backup | 16 | 138 |
 
 PR-07 commits (branch `phase-07-students-import`; running total from `git log`):
 
@@ -175,6 +176,190 @@ layout so its inputs do not clip.
 `internal/config` 95.7%, `internal/db` 68.1%, `attendancething` (main) 56.6%.
 §6 bar met for http/repo/auth/migrate; no padding tests.
 
+
+PR-08 commits (branch `phase-08-reports-users-audit`; running total from `git log`):
+
+1. `b2a3993 feat: [P8] add report rows, used-session, audit-page and account repo queries`
+2. `47b1c52 feat: [P8] add streaming CSV report export with Python column and audit parity`
+3. `bbf6cef feat: [P8] add gofpdf PDF report with repeated header and export audit`
+4. `f0ee59b feat: [P8] add used device sessions page and one-more-attempt override`
+5. `e6d7a5f feat: [P8] add staff account creation and listing with Python validation parity`
+6. `71bed53 feat: [P8] add account activation toggle with self and last-super-admin guards`
+7. `a3983df feat: [P8] add self-service password change and super-admin password reset`
+8. `1ff0fdf feat: [P8] add filtered, paginated audit log page`
+9. `92477e1 feat: [P8] add dashboard backup button using the configured database path`
+10. `390d81d test: [P8] extend the role matrix to reports, sessions, users, audit and backup routes`
+11. `513d61e feat: [P8] capture sessions, users, audit and account password screenshots`
+12. `1b950be fix: [P8] bound backup naming, serialize backups, make toggle guards atomic (sol-loop R1)`
+13. `444a165 fix: [P8] retry busy toggle once and scope backup cleanup to own partial files (sol-loop R2 nits)`
+14. `74bf696 fix: [P8] address code-review findings: CSV audit-link errors, validation order, orphan backup, handler PDF perf`
+15. this commit (PR-08 ledger)
+16. final count/watcher commit (running total 122 + 16 = 138)
+
+Every commit was verified with the full gate before committing (`scripts/check.ps1`
+ALL PASS: gofmt, vet, tests, govulncheck, both `CGO_ENABLED=0` builds). Python paths
+(`app/`, `tests/`, `pyproject.toml`, `requirements.txt`) are byte-identical to
+`main` across the whole PR (empty diff); the suite ran green on the final tree
+(`153 passed, 2746 warnings in 50.33s`).
+
+**CSV report (item 67).** `GET /admin/events/{id}/report.csv` (viewer+, Python
+`app/main.py:390`) streams rows from `repo.ForEachReportRow` through
+`encoding/csv` with `UseCRLF` — Python `csv` module parity (CRLF terminators,
+minimal quoting; a comma/quote name round-trips through Go's reader in tests).
+Columns/order/titles/timestamp format (`Jan 02, 2006 03:04:05 PM` in the
+configured zone), `Absent`/empty markers, filename `event-{id}-attendance.csv`,
+`text/csv; charset=utf-8`, `Cache-Control: no-store`, and the `report_exported`
+audit (`{"format":"csv"}`, event/admin link, empty IP — Python writes no IP)
+are Python's. No PIN/hash/code value is ever exported (asserted in tests).
+Unknown numeric id → 200 header-only: Python parity kept exactly (D10, §9-80).
+The one structural difference from Python's buffered body: Go streams, so the
+audit is appended after a completed stream (§9-81); the audit's event FK link
+is decided pre-stream (exists → linked; `ErrNoRows` → nil link; any other fault
+→ templated 500 before headers, code-review Standards).
+
+**Time Out column (§9-79).** Neither export gains a Time Out column this PR:
+both stay at Python's exact eight columns so Go report shape matches the
+PR-01-pinned Python shape byte-for-byte at the header level. PR-09 (item 83,
+checkout) adds the column together with the values that fill it, in both
+formats at once.
+
+**PDF report (item 68).** `GET /admin/events/{id}/report.pdf` (viewer+) via
+`github.com/jung-kurt/gofpdf/v2 v2.17.3` — the only new dependency this PR
+(binary 22,851,584 B win / 22,709,203 B linux, still under the 25 MB budget;
+govulncheck clean every gate run). jung-kurt was kept per the fallback rule:
+v2.17.3 is not conclusively abandoned-broken — it builds and renders correctly
+on go1.27.5 (spike + committed tests: `%PDF` magic, landscape A4, header row
+repeated on all 35 pages of a 1,000-row render via `SetHeaderFunc`, footer
+`Generated locally YYYY-MM-DD hh:mm AM` + `Page N/M` via the `{nb}` alias), so
+the signintech fallback was not triggered (§9-82). Unknown event → templated
+404 `Event not found`, no audit (Python's other half of D10). Python's title
+block (event name, `venue - YYYY-MM-DD`), column set, widths (mm), header
+colour `#123B5D`, zebra rows and grid carry over; two deliberate deltas:
+`Page N/M` replaces Python's `Page N` (item 68 requires the total) and cells
+never wrap (§9-82). Unicode strategy: every user string passes gofpdf's
+cp1252 `UnicodeTranslatorFromDescriptor`, so Latin-1 accents (José, Ñuble —
+pinned as cp1252 bytes in the inflated content streams) render correctly;
+characters outside cp1252 degrade to the translator's replacement glyph
+(documented limitation, CSV stays exact UTF-8). Verification without a PDF
+extractor dependency: pure builder tests inflate FlateDecode streams with
+stdlib `compress/zlib` and assert header text, accents, footers and
+header-once-per-page, plus `/Count` page count from the raw bytes.
+Performance (<2 s budget, 1,000 rows): builder-only 100,424 bytes in 76 ms and
+full handler end-to-end (event lookup + DB streaming + build + audit + write)
+100,080 bytes in 47 ms on the baseline machine (AMD Ryzen 5 3550H, Windows 11,
+go1.27.5; `TestBuildReportPDFAccentsPagesAndPerf1000`,
+`TestPDFReportHandler1000RowsEndToEndPerf`).
+
+**Sessions + override (item 69).** `GET /admin/sessions` (event_admin+, Python
+`app/main.py:456`) lists USED sessions only through Python's inner joins
+(student + event; a used session without a student never appears), newest
+first, server-side paged via the shared PR-07 helper instead of Python's
+`LIMIT 200` (D26 pattern). Columns are Python's (Student, Event, Submitted in
+the configured zone, IP, Override). `POST /admin/sessions/{id}/override`
+keeps Python's exact gate order — CSRF (403), trimmed reason ≥8 runes
+(`A specific override reason is required`, 400), used-session existence
+(`Used attendance session not found`, 404) — then `device_session_override`
+audit with event/student/session links, admin, IP and `{"reason":…}`. Proven
+end to end through the real public pipeline: admin override → second
+submission succeeds once (override consumed) → third attempt device-locked.
+Reason boundaries pinned at 7/8 trimmed runes incl. multibyte; staff denial
+303s to login with no audit.
+
+**Users (items 70–71).** `GET|POST /admin/users` (super_admin+, Python
+`app/main.py:481-503`): paged list in username order (create form + per-row
+toggle/reset forms in one row), creation in Python's validation order —
+role set (`Invalid role`), ≥12-rune policy (`auth.ValidatePassword`, Python
+copy), then blank name/username (Go-only copy replacing Python's Form 422),
+then the UNIQUE constraint mapped to 409 `Username already exists`. Audit
+`admin_user_created` with Python's exact metadata bytes
+(`{"created_user_id":N,"role":"…"}` via an ordered struct, empty IP).
+Toggle is the new `POST /admin/users/{id}/toggle-active` (§9-86): super_admin
+only; the target load, both guards and the flip run in ONE transaction with
+an active-only UPDATE (sol-loop R1 S3 — no stale-hash rewrites), one
+whole-transaction retry on `db.IsBusy` so a `SQLITE_BUSY_SNAPSHOT` loser
+re-evaluates into the guard's 400 (R2 S4). Guard order: last-active-super
+first (sole super_admin self-deactivation gets that copy), then self
+(`You cannot deactivate your own account.`); both pinned by tests, plus a
+concurrent mutual-deactivation race asserting exactly one super_admin
+survives. Deactivation also deletes the target's login sessions and
+reactivation never resurrects them (§9-86). Audits
+`admin_user_activated`/`admin_user_deactivated` with `{"target_user_id":N}`.
+
+**Passwords (item 72).** New routes (§9-87; Python has neither): self-service
+`GET|POST /admin/account/password` at viewer minimum (nav `Account` link for
+every role), fields `current_password`/`new_password`/`confirm_password`.
+Order: CSRF → current-password verify (`Current password is incorrect.`) →
+≥12 policy (Python copy) → confirmation (`New passwords do not match.`);
+failures re-render the form at 400 with the message and never echo a
+password. Success rotates the hash, deletes the user's OTHER login sessions
+and keeps the current one, audits `password_changed`/`{"target_user_id":N}`,
+and 303s to `?changed=1` (PRG notice). Admin reset
+`POST /admin/users/{id}/password-reset` (super_admin) takes the form field
+`password` (creation's name), ≥12 policy, audits `password_reset`, deletes
+ALL of the target's sessions (including the caller's own on a self-reset),
+303 to `/admin/users`. Both flows proven end to end through real logins with
+the new password (old → generic 401, new → 303 `/admin`); no password value
+appears in any audit row (asserted).
+
+**Audit page (item 73).** `GET /admin/audit` (super_admin+, Python
+`app/main.py:508`) keeps Python's columns (Time, Action, Result, Event,
+Student, Details) and adds the spec's filters over the shared pager:
+action/result dropdowns sourced from the distinct values present (a stale
+submitted value stays selectable via `withOption`), event/student id inputs,
+and `date_from`/`date_to` date inputs converted in the configured zone —
+from = start-of-day inclusive, to = next-day start exclusive — to UTC query
+bounds (§9-88). Invalid ids/dates are ignored (lenient list-parameter
+handling, §9-64 family). Metadata renders as the raw stored JSON escaped by
+`html/template` (an injected `<script>` payload is pinned escaped). Tests
+cover each filter alone and combined, both day boundaries, a Manila
+rollover row (16:30Z = next-day 00:30 local) and out-of-range page clamping.
+
+**Backup (item 74).** `POST /admin/backup` (event_admin+, Python route +
+dashboard button with Python's role gate) now copies the CONFIGURED database
+(`cfg.DatabasePath`) — fixing Python's hardcoded `ROOT/data/attendance.db`
+(D9) — into `<parent-of-db-dir>/backups/YYYY-MM-DD/HHMMSS.db` in the configured
+zone, writes the `manual` backups row and `backup_created` audit in one
+transaction (Python commits them separately), and 303s to `/admin`.
+Mechanism evidence (§9-89): a spike against modernc.org/sqlite proved
+`VACUUM INTO` via `ExecContext` works (the HTTP layer `MkdirAll`s the parent
+first; the copy passes `PRAGMA integrity_check` and row counts in repo and
+handler tests), and refuses existing targets — hence same-second collisions
+take `-2`/`-3` suffixes instead of Python's silent overwrite. Target-picking
++ VACUUM + partial cleanup run under a server mutex (single-process app), so
+concurrent backups uniquify instead of racing; cleanup removes only a
+verified-absent candidate this request created (sol-loop R2 S5), and a copy
+whose record transaction fails is removed rather than orphaned (code-review
+Spec). `backupTargetFor` advances only while `Stat` succeeds — any other
+error returns the candidate so `MkdirAll` answers the templated 500 instead
+of spinning forever on ENOTDIR/EACCES (sol-loop R1 S1, the Linux hang).
+Custom-path proof: the handler test boots the binary path
+`<tmp>/data/attendance.db` (never the CWD default) and gets
+`backups/2026-12-13/080000.db` beside it, twice (second uniquified), both
+integrity-clean.
+
+**Role matrix (item 75).** `routeMinimums` gains the four new routes; the
+dummy-handler matrix re-runs automatically, and
+`TestPR08RouteMatrixRealRouter` exercises every PR-08 route on the real
+router × all four roles + anonymous: exports viewer, sessions/backup
+event_admin, users/toggle/reset/audit super_admin, account viewer;
+anonymous and authenticated-insufficient both 303 to `/admin/login` (D11).
+
+**Screenshots.** `scripts/screenshot_after.py` gains 4 states × 3 widths =
+12 PNGs: `sessions` (used-session seed; 360px shoots the scrolled-to
+override form inside the sideways-scrolling table), `users`, `audit`
+(action filter applied), `account-password`. The full run wrote 63 PNGs.
+Before set: `docs/screenshots/before/{sessions,users,audit}-{360,768,1280}.png`
+(account-password has no Python page — no before shot exists). Layout fixes
+found by the shots: vertical stacked override/reset forms with an 180px
+min-width so the sessions table stays usable at 360px. Reports are not
+screenshot-able: PR body notes the CSV/PDF artifacts and sizes instead
+(1,000-row PDF ≈100 KB, see above).
+
+**Coverage (final gate):** `internal/http` 82.8%, `internal/repo` 81.0%,
+`web` 86.7%, `internal/auth` 97.4%, `internal/migrate` 82.5%,
+`internal/config` 95.7%, `internal/db` 68.1%, `attendancething` (main) 56.6%.
+§6 bar met for http/repo/auth/migrate (§9-90: the dip to 79.9% mid-PR was
+recovered with direct-handler nil-store/closed-DB fault tests, not padding).
 
 PR-03 commits (branch `phase-03-db-migrations`):
 
@@ -897,6 +1082,14 @@ body for the exact final run). Existing tests were not modified or weakened;
 | 2026-12-13 | code-review PR-07 Spec axis (parallel subagent, session-default model) | Accepted two real gaps: (1) the roster's event now uses Python's `current_event` (today's active latest opener, window ignored), so the manual-attendance form and participant sections survive the window closing (§9-77, new closed-window test); (2) `update_pin` alone was a silent skip — it now replaces the PIN without touching names, with matrix controls and tests (§9-78). Accepted the pager-markup gap: `web/templates/pager.html` is shared by the parser so PR-08 reuses the partial, not just the Go helper. Declined with evidence: the six-digit import PIN rule (tasking's explicit rule; D25 logs the 7+-digit remedy), the 2 MiB cap (tasking required a conservative cap now; PR-14/ D30 owns the final value), and the `pathID` consolidation (it removes a duplicate parser; §9-73). |
 | 2026-12-13 | sol-loop PR-07 round 3 (final budget, same reviewer) | Verdict APPROVE: S11/S12/S13 resolved; independently re-checked `adminCurrentEvent` against Python's `current_event`, the untouched public resolver, the unified import apply path (skip only when both boxes off, PIN gate only when a hash changes, names untouched on PIN-only), and the shared pager partial parse. One doc nit S14: §9-73 still said "every non-viewer" and §9-77 did not spell out that a later-today not-yet-open event outranks the open one for the roster — both reworded in this commit (no code change). |
 | 2026-12-13 | PR watcher (PR-07) | `pr-wait` from the babysit-pr skill needs the known Windows `fcntl` patch, so this PR uses the tasking's logged precedent instead: a background shell running `gh pr checks 18 --watch`, re-armed after every push. No polling loop and no second watcher. |
+| 2026-12-13 | VACUUM INTO spike (PR-08 item 74) | Throwaway repo test against modernc.org/sqlite v1.64.0: `ExecContext("VACUUM INTO …")` succeeds on a live WAL database once the parent dir exists (missing parent → clean `unable to open database file`); copy opens integrity-clean; second run to an existing target fails `output file already exists`. Verdict: adopt (spike deleted, mechanism re-proven by committed repo/handler tests). |
+| 2026-12-13 | gofpdf spike (PR-08 item 68) | `go get github.com/jung-kurt/gofpdf/v2@v2.17.3` (module time 2021-11-13) + throwaway render test on go1.27.5: landscape A4, `SetHeaderFunc` repeats (8 pages for 200 rows), `UnicodeTranslatorFromDescriptor("")` maps é/Ñ to cp1252 bytes, `/Count` parseable from raw output. Verdict: not abandoned-broken → jung-kurt kept, signintech fallback not triggered (§9-82). |
+| 2026-12-13 | Local gates + Python suite (PR-08) | `scripts/check.ps1` ALL PASS before every commit (final head: win 22,851,584 B / linux 22,709,203 B; govulncheck clean incl. gofpdf). Python: `.\.venv\Scripts\python.exe -m pytest -q` → `153 passed` in 50.33s on the PR-08 tree; `git diff main -- app/ tests/ pyproject.toml requirements.txt` empty. |
+| 2026-12-13 | 1,000-row PDF measurements (PR-08 item 68) | Builder: 100,424 B in 76 ms. Handler end-to-end: 100,080 B in 47 ms. Both < 2 s budget with ~25× headroom (baseline machine AMD Ryzen 5 3550H, go1.27.5). |
+| 2026-12-13 | Go screenshots (PR-08) | `python -m scripts.screenshot_after` → 63 PNGs (previous 51 plus 12 new: `sessions`, `users`, `audit`, `account-password` × 360/768/1280). First pass exposed a clipped sessions table at 360px — fixed with vertical override/reset forms (180px override min-width) and a scrolled-into-view 360px capture; re-ran clean. |
+| 2026-12-13 | sol-loop PR-08 rounds 1–3 (session-default model, same reviewer) | R1 CHANGES: S1 [blocker] backup naming looped forever on non-`IsNotExist` Stat errors (ENOTDIR/EACCES — a hang on Linux CI with a blocked backups root) — fixed: advance only while Stat succeeds; S2 [nit] concurrent same-second backups could delete each other's file — fixed with a server mutex; S3 [nit] toggle guards read stale snapshots outside the Tx (mutual deactivation / hash revert) — fixed: guards+flip in one Tx with active-only UPDATE. R2 APPROVE with S4 [nit] busy-snapshot loser 500s instead of 400 → whole-Tx retry once on `db.IsBusy`; S5 [nit] backup cleanup after unlock could remove a pre-existing file → cleanup inside lock, verified-absent only. R3 APPROVE (all resolved; reviewer locally ran the mutual-toggle race 25×). |
+| 2026-12-13 | code-review PR-08 Standards axis (parallel subagent) | Hard: ledger missing (this commit); CSV audit-link existence check swallowed DB faults as "unknown event" — fixed: pre-stream lookup maps `ErrNoRows`→nil link, other faults→500 before headers. Judgement dedupes taken: `sessionColsPrefixed` derives from `sessionCols`, shared `renderAdminStatus`, `reportFormat` struct, `withSection`→`withOption`, `strconv.Itoa` page number, `reportFilenameBase` reuse in CSV. Compliant: shared pager reused in all three new lists per §9-64. |
+| 2026-12-13 | code-review PR-08 Spec axis (parallel subagent) | Accepted: handler-level 1,000-row PDF perf test (<2 s end-to-end, was builder-only); users validation order restored to Python (role→policy→blank, blank+bad-role pinned); backup copy removed when its record Tx fails (no orphan). Declined with §9 evidence: deactivate-deletes-sessions (§9-86, hardening item 71 is silent on), backup `-2` suffix (§9-89, VACUUM INTO refuses existing), PDF cell wrap (§9-82 logged limitation), streaming audit-after-body (§9-81, item-mandated streaming). No PR-09/PR-10 creep; Python paths byte-identical. |
 
 
 ## §9 defaults invoked
@@ -977,7 +1170,19 @@ body for the exact final run). Existing tests were not modified or weakened;
 | 75 | Manual attendance keeps Python's 303 to `/admin/students?q=<student_id>`, not the student number | Python's own route redirects to the numeric id (app/main.py:379) and its characterization test pins the Location (`tests/test_characterization_students.py:155`). Item 64 says to derive the exact params/behavior; changing the landing page would break parity and the frozen test contract. The odd search result is Python's behavior, logged here as a known usability wart (the edit form returns to the student number). |
 | 76 | Import uses POST→303→`GET /admin/students/import/result?report=<token>` | The same refresh hazard as the PIN page (D28): rendering the report from the POST response would re-run the import (rewriting updated rows and appending another audit) on a browser refresh. The result page is read-only, owner-bound, no-store, and re-renders the stored counts; the token also feeds the rejected-row download. |
 | 77 | The admin roster's "current event" is Python's `current_event` (today's active event, latest opener, window ignored), not PR-05's resolver | Manual attendance is a staff action at any hour: once the window closes, Python still offers the row form and keeps participant sections because `current_event` filters only on `status='active' AND event_date=today`. The public form's in-window/upcoming resolution (D17) is a check-in concern and stays unchanged. Flip side of the same order: a later-today, not-yet-open event outranks the currently open one for the roster's manual form — Python's latest-opener choice, accepted with the fix. The section filter also always renders and keeps a stale `?section=` selected instead of showing "All sections" over a filtered list. |
-| 78 | `update_pin` is independent of `update_existing` | The checkbox is described as separate and explicit; a PIN-only import (fix a migrated 7-digit PIN without touching names) is the useful case. Existing rows are skipped only when neither checkbox is set; `update_pin` alone replaces the hash and leaves name/program/year/section/status untouched. Validation still runs for every row whose PIN would change, and the matrix is in the PR-07 section. |
+| 78 | `update_pin` is independent of `update_existing` | The checkbox is described as separate and explicit; a PIN-only import (fix a migrated 7-digit PIN without touching names) is the useful case. Existing rows are skipped only when neither checkbox is set; `update_pin` alone replaces the hash and leaves name/program/year/section/status untouched. Validation runs for every row whose PIN would change, and the matrix is in the PR-07 section. |
+| 79 | No Time Out column in CSV/PDF until PR-09 | Item 67 floats adding the header now (`time_out` values are all NULL until checkout, D8), but PR-09 item 83 owns the column with its values. Adding an always-empty ninth column here would break byte-level parity with the PR-01-pinned Python report shape for zero functional gain; both formats gain it together in PR-09. The row projection already carries the fields a Time Out column needs (`repo.ReportRow`). |
+| 80 | Unknown-event reports keep Python's split: CSV 200 header-only, PDF 404 | Matched exactly instead of unifying (D10): the CSV handler never checks the event (streams zero rows) and the PDF handler 404s before building. Unifying (both 404) would silently change a Python-observed status code nobody asked to change; the divergence is already D-listed from PR-01. Non-numeric ids are the templated 404 in both (Python's FastAPI 422 has no copy, §9-55 family). |
+| 81 | Streaming CSV audits after the body; the audit event-link is decided pre-stream | Item 67 mandates streaming (no full buffer), which is incompatible with Python's audit-then-buff­ered-response order: a delivered CSV whose audit append fails is logged, never claimed audited, and a mid-stream row error ends a truncated 200 (headers already sent — unavoidable while streaming). What IS decided pre-stream is the FK link: existence checked before headers (exists → linked audit; `ErrNoRows` → nil link, since `audit_logs.event_id` is an enforced FK in Go and Python's unknown-event audit could not have committed either — D31; other faults → templated 500). Code-review Standards caught the first cut treating DB faults as "unknown event". |
+| 82 | gofpdf stays jung-kurt v2.17.3; cp1252 translator; PDF cells never wrap | Fallback rule applied: signintech is used ONLY if jung-kurt is conclusively abandoned-broken. It is not — v2.17.3 (last release 2021-11-13) builds on go1.27.5, renders the full report correctly in committed tests, and is govulncheck-clean; age alone is not breakage. Core fonts are Latin-1, so all user text passes `UnicodeTranslatorFromDescriptor` (cp1252): José/Ñuble render correctly (pinned as cp1252 bytes); non-cp1252 characters (CJK, emoji) degrade to the translator's replacement glyph — accepted limitation, CSV remains exact UTF-8. Cells are fixed-height `CellFormat` (no wrap): a name longer than its column truncates visually in PDF only, where ReportLab wraps and grows the row (D32). MultiCell row-height parity is left to PR-11 if ever needed. Console-verified alternative (embedded TTF) rejected: font file + licensing + binary growth for a local-app report. |
+| 83 | PDF perf measured at builder AND handler level | Builder: 1,000 rows → 100,424 B in 76 ms. Handler end-to-end (event lookup + DB stream + build + audit + write): 100,080 B in 47 ms (`TestPDFReportHandler1000RowsEndToEndPerf`) — both far under the <2 s budget on the baseline machine. Variance between runs is tens of ms; the budget has ~25× headroom, so no streaming-to-PDF refactor is warranted (the handler buffers rows + PDF bytes so build/audit failures can still answer 500 pre-headers). |
+| 84 | Sessions list is Python's inner-join USED set, paged; override semantics unchanged from PR-05 | `ListUsedSessionsPage` joins students+events exactly like Python (used sessions without a student are invisible), newest first with `id` tiebreak, shared pager replacing `LIMIT 200`. The override write path is Python's verbatim (reason ≥8 runes after trim — code points like Python `len`; 400/404 copies; `device_session_override` audit with reason). Exactly-one-more consumption was already enforced by PR-05's public pipeline; this PR adds the admin write path and proves it end to end. |
+| 85 | User creation validates in Python's handler order; blank name is Go's 422 replacement | Role (`Invalid role`) → password policy (≥12 runes, Python copy) → blank username/full name → DB UNIQUE → 409 `Username already exists`. Python's FastAPI returns 422 before the handler for missing fields; Go answers the templated 400 `Username and full name are required.` AFTER role/policy so a bad role still wins over a blank name, matching Python's handler-visible order (code-review Spec pinned blank+bad-role → `Invalid role`). No duplicate pre-check query: the UNIQUE constraint is the authority (repo precedent §9-25). |
+| 86 | Toggle route, audit names, guard order, session deletion | New route `POST /admin/users/{id}/toggle-active` (super_admin, the users-page minimum), audit `admin_user_activated`/`admin_user_deactivated` with `{"target_user_id":N}`, copies `Admin user not found` / `You cannot deactivate your own account.` / `Cannot deactivate the last active super admin.` — all §9-defined (no Python route). Guards run last-super BEFORE self inside one transaction with an active-only UPDATE and one `db.IsBusy` whole-tx retry (sol-loop R1 S3 / R2 S4): a sole super_admin deactivating themselves gets the last-super copy; with a peer, the self copy. Deactivation deletes the target's login sessions and reactivation never resurrects them — beyond item 71's text (which specifies invalidation only for resets, item 72) but required for the guard to mean anything: an inactive-then-reactivated account would otherwise silently regain pre-deactivation sessions (code-review Spec noted, kept deliberately). |
+| 87 | Password routes, fields, session-invalidation split | New routes `GET\|POST /admin/account/password` (viewer minimum, nav `Account` for all roles) with fields `current_password`/`new_password`/`confirm_password`, and `POST /admin/users/{id}/password-reset` (super_admin) with field `password` (creation's name). Copies `Current password is incorrect.` / `New passwords do not match.` are §9-defined; the policy copy is Python's. Audits `password_changed` (self) / `password_reset` (admin), success only, always `{"target_user_id":N}`, never a password value. Invalidation split (the item-72 decision): self-change deletes the user's OTHER sessions and keeps the current one (the actor just proved the old password; forcing re-login would be pure friction); admin reset deletes ALL target sessions including the caller's own on self-reset (the credential was changed by someone else's authority). Self-change success 303s to `?changed=1` (PRG notice, no flash store). Order in self-change: current-password verify BEFORE policy/confirm so unauthenticated-shape probes learn nothing. |
+| 88 | Audit filters: distinct-value dropdowns, configured-zone day bounds, lenient invalids | Python's audit page has no filters (newest 300 unfiltered); the spec's filter set is new surface. Action/result selects list the DISTINCT values present in the table (no invented enum — results in the wild are `success`/`rejected`, not the spec's `success/denied` prose); a stale submitted value stays selectable via `withOption`. `date_from` = configured-zone start-of-day inclusive; `date_to` = next-day start exclusive; both converted zone→UTC (Manila rollover pinned: 16:30Z belongs to the NEXT local day). Invalid ids/dates are ignored rather than 400 (the §9-64 lenient-list precedent: a stale bookmark still shows data). Metadata JSON displays raw-but-escaped (html/template): the stored bytes are shown compact, never injected as HTML; XSS payload pinned escaped in tests. |
+| 89 | Backup uses VACUUM INTO on the configured path; mutex, suffix, cleanup rules | Mechanism proven by spike + tests on modernc.org/sqlite v1.64.0 (`ExecContext` VACUUM INTO; parent must pre-exist → handler MkdirAlls; copy passes `integrity_check`). Source = `cfg.DatabasePath` (D9 fix: Python hardcodes `ROOT/data/attendance.db` and 500s otherwise). Layout `<parent-of-db-dir>/backups/YYYY-MM-DD/HHMMSS.db` in the configured zone (Python uses system-local `datetime.now()`; the configured zone is the Go server's local time — same instant naming for the default deployment). Record stores forward-slash relative `backups/…` (Python `str(Path)` is OS-separator-dependent). Deviations kept deliberately: same-second collisions uniquify `-2`/`-3` (VACUUM INTO refuses existing files; Python's sqlite3 backup silently overwrote); target-pick+VACUUM+cleanup serialize on a server mutex; cleanup removes only verified-absent own partials inside the lock, and a copy whose record Tx fails is removed (no orphan .db without a row). |
+| 90 | Fault-branch tests call handlers directly (nil store / closed DB) | Coverage dipped to 79.9% mid-PR as nine new handlers landed error branches the happy-path tests can't reach through the router (middleware short-circuits a nil store to 303 before handlers run). `handlers_fault_test.go` calls the handlers directly with a nil store and a closed DB, asserting the templated 500 (or, for CSV, the pre-stream 500) — the same legitimate fault-injection family as PR-07's import tests. Recovered to 82.8% http / 81.0% repo with no padding tests for unreachable lines (hash-failure branches stay honestly uncovered). |
 
 ## Known divergences found (Python actual vs spec inventory)
 
@@ -1016,6 +1221,11 @@ not fixed in Python.
 | D28 | Regenerate PIN: Python's POST renders the PIN page (200); Go POST 303s to a one-shot GET page | PRG prevents a refresh from minting another PIN; the one-time state also makes the "shown once" promise server-enforced. | `app/main.py:348-359`; `internal/http/students_pin.go` |
 | D29 | Import audit metadata adds `updated/skipped/rejected` counts | Python wrote `{"created":N}` only; the spec asks for new-vs-existing counts, and the audit is the durable copy. Additive, no secrets. | `app/main.py:343`; `TestImportCreatesSkipsExistingAndAudits` |
 | D30 | Import body cap: 2 MiB in Go this phase; Python had none | PR-14 sets the final documented limit; the cap is enforced on ContentLength, MaxBytesReader and the file part (chunked uploads covered). | `maxImportCSVBytes`; `TestImportHeaderAndBodyErrors`, `TestImportOversizedChunkedBodyIsCapped` |
+| D31 | Unknown-event CSV export audits with a nil event link in Go | `audit_logs.event_id` is an enforced FK under Go's connection (`foreign_keys=1`, PR-03), so Python's `event_id=9999` audit row cannot be written as-is; the export itself is still audited (§9-81). Python's own runtime evidently does not enforce that FK on its connection (its characterization test gets the 200). | `internal/http/reports.go` pre-stream lookup; `TestCSVReportUnknownEventHeaderOnly200` |
+| D32 | PDF: `Page N/M` footer (spec over Python `Page N`); cells truncate instead of wrapping | Item 68 requires `Page N/M`; gofpdf fixed-height cells clip overlong text where ReportLab wraps/grows rows (only long names/programs, PDF only — CSV is exact). cp1252-only glyphs: non-Latin-1 text degrades to replacement glyphs in PDF (§9-82). | `internal/http/report_pdf.go`; `TestBuildReportPDFAccentsPagesAndPerf1000` |
+| D33 | Toggle, password-change and password-reset routes + audit actions have no Python counterpart | Python has users create/list only. Go adds `POST /admin/users/{id}/toggle-active`, `GET\|POST /admin/account/password`, `POST /admin/users/{id}/password-reset` at the Python users-page minimums (super_admin / viewer), auditing `admin_user_activated`, `admin_user_deactivated`, `password_changed`, `password_reset` (§9-86/87). | `internal/http/users_toggle.go`, `passwords.go`; role matrix |
+| D34 | Backup: configured DB path (D9 fix), `-2` same-second suffix, atomic record+audit, zone-named files | Python hardcodes the source path (500s on a custom `ATTENDANCE_DATABASE_URL`), overwrites same-second files via sqlite3 backup, and commits record and audit separately. Go uses the configured path, uniquifies, and commits row+audit in one Tx behind the completed VACUUM (§9-89). | `internal/http/backup.go`; `TestBackupCreatesCopyRecordAndAudit` |
+| D35 | Deactivation deletes login sessions (no resurrection on reactivation) | No Python toggle exists to copy; item 71 specifies guards/audit/role only. Deleting sessions keeps a deactivated-then-reactivated account from silently regaining stale sessions (§9-86). | `TestToggleDeactivateKillsSessionsAndActivateRestores` |
 
 ## Blockers and resolutions
 
@@ -1041,3 +1251,5 @@ not fixed in Python.
 | PR-04: role-matrix test initially 303'd every authenticated request | Root cause (systematic-debugging): the test composed middleware as `RequireRole(SessionAuth(handler))`, so the role check ran before the session was loaded. Direct `loadSession` probe passed, isolating the composition order. Fixed the test to `SessionAuth(RequireRole(handler))` — the order the production logout route uses. Also fixed inactive-user seeding (repo create always activates per Python default; deactivation now goes through `UpdateAdminUser`). |
 | PR-07: oversized-import test passed ParseMultipartForm despite a 2 MiB+ body | Root cause: Go's multipart parser can complete without surfacing MaxBytesReader's error for a known-length part, and a chunked request would bypass the ContentLength guard entirely. Fixed with three layers — an explicit `ContentLength > cap` 400, MaxBytesReader, and an `io.LimitReader` on the file part (also rejects a known body that slipped through). `TestImportOversizedChunkedBodyIsCapped` pins the chunked path. |
 | PR-07: screenshot harness crashed deleting its temp upload CSV on Windows | Chromium keeps the uploaded file handle open briefly after `page.close()`, so `Path.unlink` raised WinError 32. The harness now treats cleanup as best-effort (`PermissionError` ignored); the file lives in the OS temp dir. |
+| PR-08: backup naming would hang forever on Linux with a blocked backups root | Root cause (sol-loop R1 S1): `backupTargetFor` advanced suffixes while `os.IsNotExist(Stat err)` was false; ENOTDIR (regular file at the backups root) is not `IsNotExist` on Linux, so every candidate failed identically — an infinite loop the Windows blocked-root test could not see (Windows maps it to not-exist). Fixed pre-CI: advance only while Stat succeeds; any other error surfaces via `MkdirAll` as the templated 500. Regression: `TestBackupTargetForBlockedRootReturns` (goroutine + timeout). |
+| PR-08: http coverage dipped to 79.9% mid-PR | Nine new handlers' fault branches are unreachable through the router (middleware 303s a nil store first). Fixed with direct-handler nil-store/closed-DB fault tests (§9-90), back to 82.8%; no padding tests added. |
