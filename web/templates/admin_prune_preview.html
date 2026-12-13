@@ -11,7 +11,7 @@
       <thead><tr><th>What</th><th>Rows</th><th>Prune action</th></tr></thead>
       <tbody>
         <tr><td>Failed check-in attempts older than the retention window</td><td>{{.FailedAttempts}}</td><td>Deleted</td></tr>
-        <tr><td>Device sessions older than the retention window still holding an IP or user-agent</td><td>{{.SessionsToScrub}}</td><td>IP and user-agent scrubbed</td></tr>
+        <tr><td>Device sessions older than the retention window</td><td>{{.SessionsToScrub}}</td><td>IP and user-agent scrubbed</td></tr>
         <tr><td>Admin login sessions already expired</td><td>{{.ExpiredLoginSessions}}</td><td>Deleted</td></tr>
       </tbody>
     </table>

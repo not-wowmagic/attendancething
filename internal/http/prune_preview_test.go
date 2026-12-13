@@ -59,7 +59,8 @@ func TestPrunePreviewBoundaryCountsRendered(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	// 1 old device session with IP (scrub), 1 old already-blank (no-op).
+	// 2 old device sessions: one with IP, one already blank — Python's
+	// UPDATE rowcount includes both, and so does the preview.
 	for _, sess := range []repo.AttendanceSession{
 		{EventID: ev.ID, SessionTokenHash: "old-ip", CSRFTokenHash: "c", IPAddress: "1.1.1.1", UserAgentHash: "ua", FirstSeen: cutoff.Add(-time.Hour)},
 		{EventID: ev.ID, SessionTokenHash: "old-blank", CSRFTokenHash: "c", IPAddress: "", UserAgentHash: "", FirstSeen: cutoff.Add(-time.Hour)},
@@ -87,11 +88,12 @@ func TestPrunePreviewBoundaryCountsRendered(t *testing.T) {
 		t.Fatalf("prune preview = %d %.200q", rec.Code, rec.Body.String())
 	}
 	body := rec.Body.String()
-	// Each boundary count is exactly 2 / 1 / 1 → distinct cells "<td>2</td>","<td>1</td>","<td>1</td>".
-	if !strings.Contains(body, "<td>2</td>") {
-		t.Fatalf("failed-attempts count 2 missing: %.500q", body)
+	// Counts are exactly failed=2, scrub=2 (blank old session included,
+	// Python rowcount), expired logins=1.
+	if n := strings.Count(body, "<td>2</td>"); n != 2 {
+		t.Fatalf("count-2 cells = %d, want 2 (failed attempts + scrub); body %.500q", n, body)
 	}
-	if n := strings.Count(body, "<td>1</td>"); n != 2 {
-		t.Fatalf("count-1 cells = %d, want 2 (scrub + expired logins); body %.500q", n, body)
+	if n := strings.Count(body, "<td>1</td>"); n != 1 {
+		t.Fatalf("count-1 cells = %d, want 1 (expired logins); body %.500q", n, body)
 	}
 }

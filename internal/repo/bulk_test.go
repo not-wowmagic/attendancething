@@ -269,8 +269,9 @@ func TestPrunePreviewCountsBoundaries(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	// Device sessions: old with IP counts; old but already scrubbed does not;
-	// exactly cutoff does not.
+	// Device sessions (Python rowcount semantics): old with IP counts; old
+	// but already blank ALSO counts (Python's UPDATE touches it); exactly
+	// cutoff does not.
 	mkSess := func(firstSeen time.Time, ip, ua string) {
 		if _, err := s.CreateSession(ctx, repo.AttendanceSession{
 			EventID: eventID, SessionTokenHash: "tok-" + ip + firstSeen.Format("150405"),
@@ -298,8 +299,8 @@ func TestPrunePreviewCountsBoundaries(t *testing.T) {
 	if !pv.Cutoff.Equal(cutoff) {
 		t.Fatalf("cutoff = %v, want %v", pv.Cutoff, cutoff)
 	}
-	if pv.FailedAttempts != 1 || pv.SessionsToScrub != 1 || pv.ExpiredLoginSessions != 1 {
-		t.Fatalf("prune preview = %+v, want 1/1/1 (strict-< boundaries, blank sessions excluded)", pv)
+	if pv.FailedAttempts != 1 || pv.SessionsToScrub != 2 || pv.ExpiredLoginSessions != 1 {
+		t.Fatalf("prune preview = %+v, want 1/2/1 (strict-< boundaries; Python counts already-blank old sessions too)", pv)
 	}
 	// Nothing old → zeros.
 	pv, err = s.PrunePreviewCounts(ctx, cutoff, 30)

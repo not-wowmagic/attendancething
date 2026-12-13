@@ -8,49 +8,13 @@ import (
 	"attendancething/internal/db"
 )
 
-// GetBackupRecord returns one backups row; sql.ErrNoRows when absent.
-func (s *Store) GetBackupRecord(ctx context.Context, id int64) (BackupRecord, error) {
-	row := s.sqldb.QueryRowContext(ctx, "SELECT "+backupCols+" FROM backups WHERE id = ?", id)
-	return scanBackup(row)
-}
-
-// ListBackupRecordsPage returns one page of backups (newest first) plus the
-// unpaginated total.
-func (s *Store) ListBackupRecordsPage(ctx context.Context, limit, offset int) ([]BackupRecord, int, error) {
-	var total int
-	if err := s.sqldb.QueryRowContext(ctx, "SELECT COUNT(*) FROM backups").Scan(&total); err != nil {
-		return nil, 0, fmt.Errorf("count backup records: %w", err)
-	}
-	if limit <= 0 {
-		limit = 50
-	}
-	if offset < 0 {
-		offset = 0
-	}
-	rows, err := s.sqldb.QueryContext(ctx,
-		"SELECT "+backupCols+" FROM backups ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?", limit, offset)
-	if err != nil {
-		return nil, 0, fmt.Errorf("list backup records page: %w", err)
-	}
-	defer rows.Close()
-	var out []BackupRecord
-	for rows.Next() {
-		b, err := scanBackup(rows)
-		if err != nil {
-			return nil, 0, opErr("list backup records page", err)
-		}
-		out = append(out, b)
-	}
-	return out, total, rows.Err()
-}
-
 // PrunePreview holds the counts the Python prune script would act on at one
 // instant (scripts/prune_sessions.py), derived exactly from that script:
 //
 //   - failed_attempts: DELETE WHERE attempted_at < cutoff
 //   - attendance_sessions: UPDATE ip_address="", user_agent_hash=""
-//     WHERE first_seen < cutoff — preview counts only rows that still carry
-//     an IP or user-agent hash (already-blank rows would be no-op updates)
+//     WHERE first_seen < cutoff (Python counts every matched row,
+//     including already-blank ones — preview matches that rowcount exactly)
 //   - login_sessions: DELETE WHERE expires_at < now (strict)
 //
 // cutoff = now − retentionDays (Python: utcnow() − timedelta(days=…), and
@@ -78,7 +42,7 @@ func (s *Store) PrunePreviewCounts(ctx context.Context, now time.Time, retention
 		dst *int
 	}{
 		{"SELECT COUNT(*) FROM failed_attempts WHERE attempted_at < ?", db.FormatTime(cutoff), &pv.FailedAttempts},
-		{"SELECT COUNT(*) FROM attendance_sessions WHERE first_seen < ? AND (ip_address <> '' OR user_agent_hash <> '')",
+		{"SELECT COUNT(*) FROM attendance_sessions WHERE first_seen < ?",
 			db.FormatTime(cutoff), &pv.SessionsToScrub},
 		{"SELECT COUNT(*) FROM login_sessions WHERE expires_at < ?", db.FormatTime(now), &pv.ExpiredLoginSessions},
 	}

@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 
 	"attendancething/internal/repo"
@@ -45,12 +46,27 @@ type backupsPageData struct {
 	VerifyText string
 }
 
-// backupFilePath resolves a backups row to its on-disk path, refusing
-// anything that escapes the backups root: rows store a forward-slash
-// relative name ("backups/YYYY-MM-DD/HHMMSS.db") resolved against the
-// parent of the backups root, and the result must stay inside the root
-// (lexically, after cleaning). Absolute names are refused outright.
+// backupFilePath resolves a backups row to its on-disk path for download/
+// verify, refusing anything that escapes the backups root: rows store a
+// forward-slash relative name ("backups/YYYY-MM-DD/HHMMSS.db") resolved
+// against the parent of the backups root, and the result must stay inside
+// the root (lexically, after cleaning; absolute names refused outright).
+// When the target exists, symlinks are resolved on both sides and the
+// inside-root check re-runs on the real paths (sol-loop R1 S3), so a
+// symlinked component cannot smuggle the file outside.
 func (s *Server) backupFilePath(rec repo.BackupRecord) (string, bool) {
+	return s.resolveBackupPath(rec, true)
+}
+
+// backupListPath is backupFilePath without the symlink resolution/Stat:
+// the list page stats each file exactly once (for its size) and never
+// serves content, so the lexical check suffices there (code-review
+// Standards: one Stat per row on list load, §9-104).
+func (s *Server) backupListPath(rec repo.BackupRecord) (string, bool) {
+	return s.resolveBackupPath(rec, false)
+}
+
+func (s *Server) resolveBackupPath(rec repo.BackupRecord, checkLinks bool) (string, bool) {
 	root := backupRootFor(s.cfg.DatabasePath)
 	clean := filepath.Clean(filepath.FromSlash(rec.Filename))
 	if filepath.IsAbs(clean) || clean == "." {
@@ -61,41 +77,39 @@ func (s *Server) backupFilePath(rec repo.BackupRecord) (string, bool) {
 	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
 		return "", false
 	}
-	// Symlink hardening (sol-loop R1 S3): when the target exists, resolve
-	// links on both sides and re-run the inside-root check on the real
-	// paths, so a symlinked component cannot smuggle the file outside.
-	if _, err := os.Stat(full); err == nil {
-		evalRoot, err1 := filepath.EvalSymlinks(root)
-		evalFull, err2 := filepath.EvalSymlinks(full)
-		if err1 == nil && err2 == nil {
-			rel, err := filepath.Rel(evalRoot, evalFull)
-			if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
-				return "", false
+	if checkLinks {
+		if evalRoot, err1 := filepath.EvalSymlinks(root); err1 == nil {
+			if evalFull, err2 := filepath.EvalSymlinks(full); err2 == nil {
+				rel, err := filepath.Rel(evalRoot, evalFull)
+				if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+					return "", false
+				}
+				return evalFull, true
 			}
-			return evalFull, true
 		}
 	}
 	return full, true
 }
 
-// backupSizeText renders a file size for the list; a missing file is shown
-// as such rather than hiding the row.
+// backupSizeText renders a file size for the list (the one Stat per row);
+// a missing file is shown as such rather than hiding the row.
 func backupSizeText(path string) string {
 	info, err := os.Stat(path)
 	if err != nil {
 		return "missing"
 	}
-	n := float64(info.Size())
-	for _, unit := range []string{"B", "KiB", "MiB", "GiB"} {
-		if n < 1024 || unit == "GiB" {
-			if unit == "B" {
-				return fmt.Sprintf("%d B", info.Size())
-			}
-			return fmt.Sprintf("%.1f %s", n, unit)
-		}
+	size := info.Size()
+	units := []string{"B", "KiB", "MiB", "GiB"}
+	n := float64(size)
+	i := 0
+	for n >= 1024 && i < len(units)-1 {
 		n /= 1024
+		i++
 	}
-	return fmt.Sprintf("%d B", info.Size())
+	if i == 0 {
+		return fmt.Sprintf("%d B", size)
+	}
+	return fmt.Sprintf("%.1f %s", n, units[i])
 }
 
 // backupsPage is GET /admin/backups (event_admin+).
@@ -127,16 +141,11 @@ func (s *Server) backupsPage(w stdhttp.ResponseWriter, r *stdhttp.Request) {
 	for _, rec := range records {
 		integrity := "not checked"
 		if rec.ID == verifyID {
-			switch verifyStatus {
-			case "ok":
-				integrity = "ok"
-			case "failed":
-				integrity = "failed"
-			case "missing":
-				integrity = "missing"
+			if verdict, known := verifyVerdicts[verifyStatus]; known {
+				integrity = verdict
 			}
 		}
-		path, inside := s.backupFilePath(rec)
+		path, inside := s.backupListPath(rec)
 		sizeText := "missing"
 		if inside {
 			sizeText = backupSizeText(path)
@@ -157,21 +166,28 @@ func (s *Server) backupsPage(w stdhttp.ResponseWriter, r *stdhttp.Request) {
 }
 
 func parseVerifyID(raw string) int64 {
-	var id int64
-	fmt.Sscan(raw, &id)
+	id, err := strconv.ParseInt(raw, 10, 64)
+	if err != nil {
+		return 0
+	}
 	return id
 }
 
+// verifyVerdicts maps the flashed ?verify= status to the row cell text;
+// verifyBannerText maps it to the banner sentence. One table per shape,
+// shared by the list render (code-review Standards: no repeated switches).
+var verifyVerdicts = map[string]string{
+	"ok": "ok", "failed": "failed", "missing": "missing",
+}
+
+var verifyBanners = map[string]string{
+	"ok":      "Integrity check result: ok",
+	"failed":  "Integrity check result: failed",
+	"missing": "Integrity check result: backup file missing",
+}
+
 func verifyBannerText(status string) string {
-	switch status {
-	case "ok":
-		return "Integrity check result: ok"
-	case "failed":
-		return "Integrity check result: failed"
-	case "missing":
-		return "Integrity check result: backup file missing"
-	}
-	return ""
+	return verifyBanners[status]
 }
 
 type backupDownloadMeta struct {
