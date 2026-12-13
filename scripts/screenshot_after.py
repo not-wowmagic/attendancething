@@ -34,6 +34,9 @@ Captures, per viewport, against the built Go binary:
                        and password-reset forms.
 - ``audit``            GET /admin/audit with the action filter applied.
 - ``account-password`` GET /admin/account/password: self-service change form.
+- ``poster``           GET /admin/events/1/poster: printable QR sheet.
+- ``poster-print``     the poster with print media emulated at A4 size.
+- ``checkout-done``    the result page after clicking Check out.
 
 Each state gets its own server + seed DB: the public check-in consumes the
 device session, so a shared DB would turn the later captures into
@@ -367,6 +370,68 @@ def capture_account_password(base_url: str, out_dir: Path, width: int, browser) 
                               base_url, out_dir, width, browser)
 
 
+def _wait_qr_loaded(page) -> None:
+    page.locator("img.poster-qr").wait_for()
+    ok = page.evaluate(
+        "document.querySelector('img.poster-qr').naturalWidth > 0")
+    assert ok, "poster QR image did not load (admin session must authorize qr.png)"
+
+
+def capture_poster(base_url: str, out_dir: Path, width: int, browser) -> Path:
+    """Printable poster at a normal viewport (admin chrome visible)."""
+    page = browser.new_page(viewport=VIEWPORTS[width])
+    shot = out_dir / f"poster-{width}.png"
+    try:
+        admin_login(page, base_url)
+        page.goto(f"{base_url}/admin/events/1/poster")
+        _wait_qr_loaded(page)
+        page.screenshot(path=str(shot))
+        return shot
+    finally:
+        page.close()
+
+
+def capture_poster_print(base_url: str, out_dir: Path, browser) -> Path:
+    """One print-emulated A4 capture: print CSS must hide the admin chrome."""
+    page = browser.new_page(viewport={"width": 794, "height": 1123})  # A4 @96dpi
+    shot = out_dir / "poster-print.png"
+    try:
+        admin_login(page, base_url)
+        page.emulate_media(media="print")
+        page.goto(f"{base_url}/admin/events/1/poster")
+        _wait_qr_loaded(page)
+        page.screenshot(path=str(shot))
+        print("poster print emulation ok (A4)")
+        return shot
+    finally:
+        page.close()
+
+
+def capture_checkout_done(base_url: str, out_dir: Path, width: int, browser) -> Path:
+    """Check in (seed code/PIN), then click Check out: the done result page."""
+    from tests.seed_copy import STUDENTS
+
+    _number, first, _middle, last, _program, _year, section, pin = STUDENTS[0]
+    page = browser.new_page(viewport=VIEWPORTS[width])
+    shot = out_dir / f"checkout-done-{width}.png"
+    try:
+        page.goto(f"{base_url}/")
+        page.get_by_label("First name").fill(first)
+        page.get_by_label("Last name").fill(last)
+        page.get_by_label("Section").select_option(section)
+        page.get_by_label("Attendance PIN").fill(pin)
+        page.get_by_label("Event code").fill("741926")  # seed_copy synthetic code
+        page.get_by_role("button", name="Submit attendance").click()
+        page.get_by_text("Attendance recorded").wait_for()
+        page.get_by_role("button", name="Check out").click()
+        page.get_by_text("Checked out at").wait_for()
+        page.screenshot(path=str(shot))
+        print(f"checkout done ok at {width}px")
+        return shot
+    finally:
+        page.close()
+
+
 STATES = [
     ("open", capture_dashboard, {"with_used_session": True}),
     (None, capture_dashboard_zero, {}),
@@ -384,6 +449,8 @@ STATES = [
     ("open", capture_users, {}),
     ("open", capture_audit, {}),
     ("open", capture_account_password, {}),
+    ("open", capture_poster, {}),
+    ("open", capture_checkout_done, {}),
     ("open", capture_public, {}),
     ("upcoming", capture_locked, {}),
     ("open", capture_used, {"with_used_session": True}),
@@ -430,6 +497,13 @@ def run_one_width(width: int, port: int, out_dir: Path, browser, binary: Path) -
     return written
 
 
+def run_poster_print(port: int, out_dir: Path, browser, binary: Path) -> list[Path]:
+    """The single print-emulated capture (not per-width)."""
+    return with_fresh_server(
+        "open", port, binary,
+        lambda base: capture_poster_print(base, out_dir, browser))
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output-dir", default=str(ROOT / "docs" / "screenshots" / "after"))
@@ -458,6 +532,8 @@ def main() -> int:
                 for width in VIEWPORTS:
                     written.extend(run_one_width(width, args.port,
                                                  Path(args.output_dir), browser, binary))
+                written.extend(run_poster_print(args.port, Path(args.output_dir),
+                                                browser, binary))
             finally:
                 browser.close()
     for path in written:
