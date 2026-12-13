@@ -15,6 +15,7 @@ Baseline numbers: [docs/baseline-metrics.md](baseline-metrics.md).
 | PR-06 | Phase 5 — Dashboard + events | 13 | 106 |
 | PR-07 | Phase 6 — Students + import | 16 | 122 |
 | PR-08 | Phase 7 — Reports, users, audit, backup | 17 | 139 |
+| PR-09 | Phase 8 — QR, poster, checkout | 14 | 153 |
 
 PR-07 commits (branch `phase-07-students-import`; running total from `git log`):
 
@@ -361,6 +362,169 @@ screenshot-able: PR body notes the CSV/PDF artifacts and sizes instead
 `internal/config` 95.7%, `internal/db` 68.1%, `attendancething` (main) 56.6%.
 §6 bar met for http/repo/auth/migrate (§9-90: the dip to 79.9% mid-PR was
 recovered with direct-handler nil-store/closed-DB fault tests, not padding).
+
+PR-09 commits (branch `phase-09-qr-checkout`; running total from `git log`):
+
+1. `d4c4eb1 feat: [P9] carry time_out in report rows and dashboard recent queries`
+2. `8f01268 feat: [P9] add Time Out column to CSV and PDF reports`
+3. `f1c4692 feat: [P9] surface time_out additively in dashboard JSON and recent list`
+4. `5996cac feat: [P9] add server-side QR PNG endpoint for the check-in URL`
+5. `9f3f19a feat: [P9] add printable poster page and event-detail QR section`
+6. `44e2dc5 feat: [P9] surface checkout window inputs in event create and edit forms`
+7. `2e76401 feat: [P9] add idempotent time_out update to attendance repo`
+8. `13d5438 feat: [P9] add device-session checkout endpoint and result-page checkout states`
+9. `03c1d45 test: [P9] prove QR deep-link records under the pinned event end to end`
+10. `6d786f0 feat: [P9] capture QR, poster, print and checkout screenshots`
+11. `c6079c7 docs: [P9] add event runbook QR poster and checkout procedures`
+12. `79783e0 fix: [P9] always pin checkout action to the resolved event (sol-loop R1 S1)`
+13. `20223ff fix: [P9] address code-review findings: restore runbook sections, unify pin builder and window logic, fault-table and parity tests`
+14. this commit (PR-09 ledger; running total 139 + 14 = 153)
+
+Every commit was verified with the full gate before committing (`scripts/check.ps1`
+ALL PASS: gofmt, vet, tests, govulncheck, both `CGO_ENABLED=0` builds). Python paths
+(`app/`, `tests/`, `pyproject.toml`, `requirements.txt`) are byte-identical to
+`main` across the whole PR (empty diff); the suite ran green on the final tree
+(`153 passed, 2746 warnings in 46.62s`). No migration: `git diff main -- migrations/`
+is empty — `attendance.time_out` and `events.checkout_open/close` exist since
+schema v1 (item 84, §9-98).
+
+**QR endpoint (item 76).** `GET /admin/events/{id}/qr.png` (event_admin+) renders
+server-side with `github.com/skip2/go-qrcode v0.0.0-20200617195104-da1b6568686e`
+(the §1-mandated encoder; pure Go, no CGO — gate builds both OS green, binary
+23,035,904 B win / 22,890,027 B linux at the final gate, under the 25 MB budget).
+PNG is the only implemented format: the library's API has no SVG output (§9-91).
+The payload encodes ONLY the absolute check-in URL
+`<scheme>://<request Host>/?e=<event id>` — scheme from `ATTENDANCE_SECURE_COOKIES`
+(https only when Secure cookies are on), host from `r.Host`, no
+X-Forwarded-* trust (LAN deployment, §9-91) — no code, PIN or secret.
+`Content-Type: image/png`, `Cache-Control: no-store`, Medium error correction,
+256px, deterministic bytes. Not audited (§9-91): the payload leaks only the
+public URL already printed on the poster and shown on the event detail.
+Proof is a real decode, not structure: tests decode the served PNG with
+`github.com/makiuchi-d/gozxing v0.1.1` (a ZXing port imported only by tests —
+it is a direct require in go.mod because test imports count for `go mod tidy`,
+but it is never linked into the binary; govulncheck clean, §9-92) and assert
+the payload is exactly `http://example.com/?e=<id>` (and the https variant
+under SecureCookies), plus role/404/no-store pins.
+
+**Poster (item 77).** `GET /admin/events/{id}/poster` (event_admin+,
+`web/templates/admin_poster.html` over `admin_base`): event name, venue, date,
+the configured-zone attendance window, three scan steps, the QR via a
+same-origin `<img src="/admin/events/{id}/qr.png">` (the admin session
+authorizes it; the harness asserts `naturalWidth > 0`), and the plain URL as
+a no-camera fallback. The event code is never printed — the copy says staff
+hand it out at the venue, and the test seeds a real code value and asserts
+neither it nor its digest nor any PIN appears. Print CSS (`app.css`
+`@media print` + `@page { size: A4 portrait; margin: 12mm }`, §9-93) hides
+the admin header/skip-link/`.no-print` controls; the print button is an
+external `poster.js` listener (CSP blocks inline handlers). `no-store` on
+the page. The event detail gains a **Check-in QR & poster** panel with the
+QR image and links to both routes.
+
+**Deep-link chain (item 78).** `TestQRDeepLinkEndToEnd` closes the loop the
+PR-05 resolver tests left open: admin downloads event B's QR (A opens later,
+so unpinned would land on A) → real ZXing decode → open the decoded URL →
+B's pinned form → submit → exactly one attendance row, under B, none under
+A. B's upcoming sibling C's QR lands locked `Attendance is not open yet.`
+Unknown/other-day/non-numeric pins keep PR-05's none-state parity (already
+pinned in `attendance_resolver_test.go`).
+
+**Checkout window fields (item 79).** Create/edit forms gain optional
+`checkout_open`/`checkout_close` (`step="1"`, seconds preserved like the
+other windows) and the detail page shows the window when set. Validation
+matrix (§9-94): both-or-neither (`Provide both checkout times or neither.`,
+PR-06) → open ≤ close (`Checkout times must be in opening, closing
+order.`, PR-06) → **new** checkout_open ≥ attendance_open (`Checkout must
+start at or after attendance opens.`); no relation to attendance_close/
+start/late is imposed because checkout legitimately runs past close.
+Python has no such validation; all messages follow its copy style. Blank
+pair stores NULLs (fallback semantics). Edit semantics split on key
+*presence*: a posted pair (even blank) wins and blank clears; an edit
+posting neither key preserves the stored window (PR-06 dormant rule for
+programmatic callers) — pinned by
+`TestEventEditCheckoutPrefillBlankClearsAndOmissionPreserves`.
+
+**Checkout endpoint (items 80–82).** `POST /attendance/checkout` (public).
+Resolution is check-in's (`ListActiveEventsOnDate` + `resolveCurrentEvent`,
+`?e=` honored). The device session is REQUIRED and never minted: cookie
+token must match an unexpired (24h), used session row for the resolved
+event with a student attached, and an attendance row must exist for that
+student+event. The resolved window is `repo.Event.CheckoutWindow()` —
+explicit pair when both bounds set, else the attendance window (half-pairs
+from direct DB writes fall back too). Gate order: 404 set (unresolvable
+event / no cookie / unknown, expired, unused or student-less session /
+no attendance row — one `Checkout is not available.` copy, no oracle) →
+CSRF (400 form-expired, no audit/write, §9-49 family) → already checked
+out (200 done page, NO second audit, §9-95) → outside window (400
+too-early/closed result page, no write/audit) → `UpdateAttendanceTimeOut`
+(`time_out IS NULL` guard; a lost race re-renders done) → audit
+`attendance_checkout`/`success` (§4's fixed name) with ordered-struct
+metadata `{"event_id":N,"student_id":M,"time_out":"YYYY-MM-DD HH:MM:SS"}`
+(naive UTC text, no secrets; event/student/session columns + IP set like
+check-in audits). Status/method/time_in are untouched and the session row
+is never modified, so the PR-05 device lock survives checkout:
+`TestCheckoutDoesNotUnlockDeviceForCheckin` proves the next check-in from
+the same device is still device-locked. The result-page form action is
+ALWAYS pinned to the resolved event (`checkoutActionFor(event.ID)`,
+sol-loop R1 S1): an unpinned post after attendance_close resolves no
+event (or the wrong upcoming one) even inside an explicit checkout
+window, while the pinned post records correctly — regression test
+`TestCheckoutAfterAttendanceCloseUsesPinnedAction` (bare-URL check-in,
+kept confirmation page, clock moved past close).
+
+**§81 interpretation (ambiguity resolution).** Spec: button while
+now ∈ [checkout_open, checkout_close] (fallback to event window if
+checkout null); "no checkout endpoint exists when window is entirely
+null → button hidden, endpoint 404s cleanly". Resolved reading (§9-95):
+the resolved window (pair else event window) is never absent for a
+resolved event because every event carries an attendance window, so
+"entirely null" applies to the unresolvable-event case, which 404s.
+Button states on the result page: `available` (in window, no time_out →
+form), `too_early` ("Checkout opens at <window open>."), `closed`
+("Checkout has closed."), `done` ("Checked out at <time>."). All four
+are pinned by handler tests incl. fallback-closed via a moved clock.
+
+**Reports Time Out (item 83).** `repo.ReportRow.TimeOut` (selected in the
+report query) fills a new `Time Out` column after `Time In` in BOTH
+formats — header mirrors `Time In`'s style exactly (§9-97). CSV: full
+datetime layout, empty when not checked out. PDF: `hh:mm AM` layout,
+`-` empty marker (per-format conventions unchanged); widths narrowed
+Name 48→42mm and Program 25→22mm to fund the 25mm column on landscape
+A4. PR-08's §9-79 deferral is discharged: `TestReportsTimeOutParityCSVVsPDF`
+compares both HTTP exports of one event (same instant, per-format
+layout), and header/width shapes are pinned directly.
+
+**Dashboard (item 83, D36).** `DashboardRecent.TimeOut` plus an additive
+`time_out` string ("" until checkout, same `%I:%M:%S %p` layout as
+`time`) in `dashboard.json` recent rows, the HTML recent table (Time In /
+Time Out columns) and the poll JS. Python's recent row had exactly four
+keys; Go's has five — an intentional, additive divergence (D36): existing
+polls ignore unknown keys, and the shape test now pins the row key set
+exactly (`name,number,time,time_out,status`).
+
+**Docs (item 85).** `docs/EVENT_RUNBOOK.md` already existed on main with
+Before/During/After sections; PR-09's first cut overwrote it (the
+code-review Spec axis caught this) — the fix commit restores the original
+text byte-for-byte and APPENDS the QR-poster steps, the check-out
+procedure and PIN/code issuance pointers (`git diff main` for the file is
+pure additions plus one Before-list pointer bullet, §9-99). The full
+runbook remains PR-15.
+
+**Screenshots.** `scripts/screenshot_after.py` gains `poster` (360/768/1280),
+`poster-print` (one print-emulated A4 capture: admin chrome hidden, sheet
+only), and `checkout-done` (360/768/1280: real check-in, then Check out).
+The `result` shots now show the available Check out button; `event-detail`
+shows the QR panel. The full run wrote 70 PNGs. Before set:
+`docs/screenshots/before/{result,events}-{360,768,1280}.png` (poster,
+event-detail and checkout have no Python page — no before shot exists).
+Hygiene: no code/PIN values appear in any new shot (the poster prints
+neither; the check-in harness uses the seed's synthetic fixtures on a
+throwaway DB, as before).
+
+**Coverage (final gate):** `internal/http` 82.8%, `internal/repo` 80.9%,
+`web` 86.7%, `internal/auth` 97.4%, `internal/migrate` 82.5%,
+`internal/config` 95.7%, `internal/db` 68.1%, `attendancething` (main) 56.6%.
+§6 bar met for http/repo/auth/migrate; no padding tests.
 
 PR-03 commits (branch `phase-03-db-migrations`):
 
@@ -1092,6 +1256,14 @@ body for the exact final run). Existing tests were not modified or weakened;
 | 2026-12-13 | code-review PR-08 Standards axis (parallel subagent) | Hard: ledger missing (this commit); CSV audit-link existence check swallowed DB faults as "unknown event" — fixed: pre-stream lookup maps `ErrNoRows`→nil link, other faults→500 before headers. Judgement dedupes taken: `sessionColsPrefixed` derives from `sessionCols`, shared `renderAdminStatus`, `reportFormat` struct, `withSection`→`withOption`, `strconv.Itoa` page number, `reportFilenameBase` reuse in CSV. Compliant: shared pager reused in all three new lists per §9-64. |
 | 2026-12-13 | code-review PR-08 Spec axis (parallel subagent) | Accepted: handler-level 1,000-row PDF perf test (<2 s end-to-end, was builder-only); users validation order restored to Python (role→policy→blank, blank+bad-role pinned); backup copy removed when its record Tx fails (no orphan). Declined with §9 evidence: deactivate-deletes-sessions (§9-86, hardening item 71 is silent on), backup `-2` suffix (§9-89, VACUUM INTO refuses existing), PDF cell wrap (§9-82 logged limitation), streaming audit-after-body (§9-81, item-mandated streaming). No PR-09/PR-10 creep; Python paths byte-identical. |
 | 2026-12-13 | PR watcher (PR-08) | `pr-wait` needs the Windows `fcntl` patch and OpenChamber's PR `wait.start` was refused (no GitHub account connected), so per the PR-07 precedent: background `gh pr checks 19 --watch` shells, re-armed after the CI-fix push. CI round 1 red on both Go jobs (toggle race 500) → `86f9ef0` → round 2 green all checks. |
+| 2026-12-13 | Heavy-job helper (PR-09) | `heavy.cjs wait "pr09-gate"` returned a claimable slot immediately this time (`668770a2…`); the baseline gate was claimed through the helper in the foreground and passed. Later gates ran in foreground shells per PR-01–08 precedent; numbers unaffected. |
+| 2026-12-13 | QR library spike (PR-09 items 76/78) | `go get github.com/skip2/go-qrcode` (v0.0.0-20200617195104) + `github.com/makiuchi-d/gozxing v0.1.1`; throwaway in-package test proved skip2 `PNG(256)` → stdlib `png.Decode` → gozxing `DecodeWithoutHints` round-trips the payload exactly (deleted after; the committed decode helper in `qr_test.go` re-proves it on every gate). skip2 exposes PNG only (no SVG method) → PNG-only (§9-91). govulncheck clean with both deps; both-OS builds green every gate. |
+| 2026-12-13 | Local gates + Python suite (PR-09) | `scripts/check.ps1` ALL PASS before every commit (final head pre-ledger: win 23,035,904 B / linux 22,890,027 B; govulncheck clean incl. both new deps). Python: `.\.venv\Scripts\python.exe -m pytest -q` → `153 passed` in 46.62s on the PR-09 tree; `git diff main -- app/ tests/ pyproject.toml requirements.txt migrations/` empty. |
+| 2026-12-13 | Go screenshots (PR-09) | `python -m scripts.screenshot_after` → 70 PNGs (previous 63 plus `poster` ×3, `poster-print` ×1 print-emulated A4, `checkout-done` ×3). Poster captures assert the QR img loads (`naturalWidth > 0`, proving the admin session authorizes qr.png in-browser); checkout-done performs a real check-in + Check out click per viewport. Visually verified: poster sheet, print rendering (nav hidden), available and done result states. |
+| 2026-12-13 | sol-loop PR-09 rounds 1–2 (session-default model, same reviewer) | R1 CHANGES with one should: S1 the checkout form action preserved only a request ?e pin, so a bare-URL check-in's kept confirmation posted unpinned and 404'd after attendance_close inside an explicit checkout window — fixed by always pinning the action to the resolved event (`79783e0` + regression test). R2 APPROVE (S1 resolved; reviewer re-ran targeted tests). |
+| 2026-12-13 | code-review PR-09 Standards axis (parallel subagent) | Hard (3): checkout copy strings were inline literals (now const block); three divergent ?e= builders (now one `pinAction` for resolved-event URLs; `formActionFor` keeps its raw-string path pre-resolution); `attendanceCheckout` missing from both fault tables (added). Judgement (5): accepted — single window decision via `checkoutView` (was duplicated open/close branches), `repo.Event.CheckoutWindow()` method (was http-side helper, `IsOpenAt` precedent), `optionalTimeText` for the two time-of-day sites, shared `eventByPathID` loader for QR/poster/edit pages, logged QR write errors. Declined: extracting the check-in/checkout session prologue (checkout must-not-mint vs check-in minting — a shared helper needs a mode branch that hides the security-relevant difference). |
+| 2026-12-13 | code-review PR-09 Spec axis (parallel subagent) | Accepted: ledger now written (this section, §9-91–99, D36); CSV/PDF parity strengthened to a handler-level cross-format test; dashboard recent-row shape now pins the exact key set; runbook overwrite repaired (original sections restored byte-for-byte, PR-09 sections appended — see blockers). Declined with evidence: event-detail QR panel and detail checkout display (tasking names the detail-with-QR screenshot; detail display follows item 79's surfacing), `step="1"` on create attendance inputs (aligns create with edit's PR-06 seconds preservation), PDF width narrowing (required to fit item 83's ninth column on A4). |
+| 2026-12-13 | PR watcher (PR-09) | `pr-wait` needs the Windows `fcntl` patch and the PR-08 precedent applies: background shell `gh pr checks <n> --watch`, re-armed after any fix push. No polling loop and no second watcher. |
 
 
 ## §9 defaults invoked
@@ -1185,6 +1357,15 @@ body for the exact final run). Existing tests were not modified or weakened;
 | 88 | Audit filters: distinct-value dropdowns, configured-zone day bounds, lenient invalids | Python's audit page has no filters (newest 300 unfiltered); the spec's filter set is new surface. Action/result selects list the DISTINCT values present in the table (no invented enum — results in the wild are `success`/`rejected`, not the spec's `success/denied` prose); a stale submitted value stays selectable via `withOption`. `date_from` = configured-zone start-of-day inclusive; `date_to` = next-day start exclusive; both converted zone→UTC (Manila rollover pinned: 16:30Z belongs to the NEXT local day). Invalid ids/dates are ignored rather than 400 (the §9-64 lenient-list precedent: a stale bookmark still shows data). Metadata JSON displays raw-but-escaped (html/template): the stored bytes are shown compact, never injected as HTML; XSS payload pinned escaped in tests. |
 | 89 | Backup uses VACUUM INTO on the configured path; mutex, suffix, cleanup rules | Mechanism proven by spike + tests on modernc.org/sqlite v1.64.0 (`ExecContext` VACUUM INTO; parent must pre-exist → handler MkdirAlls; copy passes `integrity_check`). Source = `cfg.DatabasePath` (D9 fix: Python hardcodes `ROOT/data/attendance.db` and 500s otherwise). Layout `<parent-of-db-dir>/backups/YYYY-MM-DD/HHMMSS.db` in the configured zone (Python uses system-local `datetime.now()`; the configured zone is the Go server's local time — same instant naming for the default deployment). Record stores forward-slash relative `backups/…` (Python `str(Path)` is OS-separator-dependent). Deviations kept deliberately: same-second collisions uniquify `-2`/`-3` (VACUUM INTO refuses existing files; Python's sqlite3 backup silently overwrote); target-pick+VACUUM+cleanup serialize on a server mutex; cleanup removes only verified-absent own partials inside the lock, and a copy whose record Tx fails is removed (no orphan .db without a row). |
 | 90 | Fault-branch tests call handlers directly (nil store / closed DB) | Coverage dipped to 79.9% mid-PR as nine new handlers landed error branches the happy-path tests can't reach through the router (middleware short-circuits a nil store to 303 before handlers run). `handlers_fault_test.go` calls the handlers directly with a nil store and a closed DB, asserting the templated 500 (or, for CSV, the pre-stream 500) — the same legitimate fault-injection family as PR-07's import tests. Recovered to 82.8% http / 81.0% repo with no padding tests for unreachable lines (hash-failure branches stay honestly uncovered). |
+| 91 | QR: skip2/go-qrcode PNG only; payload is the bare check-in URL; origin from Host + SecureCookies scheme; no audit | Encoder is §1-mandated (pure Go; spike in invocation log). The library has no SVG output, so PNG is the one implemented format. Payload `scheme://r.Host/?e=<id>` carries no secret — the same surface the poster prints — so generation is not audited as an export (event detail renders the same URL unaudited). No X-Forwarded-* trust: the LAN deployment's Host header is the address students actually dial; SecureCookies supplies only the scheme. |
+| 92 | QR decode proof uses gozxing as a test-only dependency | `github.com/makiuchi-d/gozxing v0.1.1` (ZXing port) is imported only by `qr_test.go`/`qr_e2e_test.go`. It appears as a direct require because `go mod tidy` counts test imports, but it is never linked into the binary (test-only packages do not reach `main`; binary grew only by skip2's ~150 KB) and govulncheck is clean. The alternative — structural assertions on PNG bytes — would not prove the printed code scans to the right URL, which is the feature's whole point; the decoder is tooling, the mandated encoder stays skip2. |
+| 93 | Poster: same-origin QR img, A4 portrait print CSS, external print-button script | The QR `<img>` reuses the qr.png route so the admin session authorizes it (no per-poster token, no data-URI copy of the PNG). `@page { size: A4 portrait }` + `@media print` hiding `.admin-header`/`.skip-link`/`.no-print` keeps paper output to the sheet; landscape was considered and rejected (portrait tapes and reads better at a queue). The print button needs JS (window.print) in an external file because CSP blocks inline handlers (§9-74 family). |
+| 94 | Checkout window validation: both-or-neither, open ≤ close, open ≥ attendance_open; nothing else | PR-06 already enforced the pair + order rules on the dormant backend. PR-09 adds only checkout_open ≥ attendance_open: checkout before check-in opens is meaningless, while any relation to attendance_close/start/late would forbid legitimate post-event windows (the base form's 12:00–13:00 checkout after a 12:00 close is the canonical shape). Blank pair = NULL = fallback window. Edit: posted keys (even blank) win, omitted keys preserve (key-presence, not value-emptiness, decides). |
+| 95 | Checkout endpoint: resolved-window + 404 set + idempotent second checkout + always-pinned action | `repo.Event.CheckoutWindow()` resolves pair-else-attendance-window (half-pairs fall back). 404 (one copy, no oracle) for: unresolvable event, missing/unknown/expired(24h)/unused/student-less device session, missing attendance row — this is the §81 "entirely null" case (§81 ambiguity resolution in the PR-09 section). CSRF failure is a 400 with no audit (check-in §9-49 parity). Second checkout renders done with no duplicate audit (the time_out IS NULL guard makes it structurally once-only). The form action is always pinned to the resolved event (sol-loop R1 S1) so a kept confirmation page still resolves after attendance_close inside an explicit window. |
+| 96 | Result-page checkout states and copy | `available` (form), `too_early` ("Checkout opens at %s."), `closed` ("Checkout has closed."), `done` ("Checked out at %s.") — const-block copy (§9 family), window texts via `localTimeText`. The state is computed at render time from the same `CheckoutWindow()` the endpoint enforces, so page and endpoint cannot disagree. |
+| 97 | Time Out column: header `Time Out` after `Time In`; PDF widths 48→42 / 25→22 | Mirrors the `Time In` header string exactly (spec item 83's "mirror Time In style"). Both formats share `reportCells`; only empty markers/layouts differ (CSV "" + full datetime, PDF "-" + hh:mm). The ninth column's 25mm is funded by narrowing Name/Program (landscape A4 printable ≈273mm; row now 223mm) — PDF-only cosmetic change, CSV unaffected. |
+| 98 | Dashboard recent `time_out` is additive (D36); no migration this PR | `time_out` is "" (string, like `time`) until checkout, same `%I:%M:%S %p` layout. Adding a key diverges from Python's pinned four-key row — intentional per item 83, additive-only so existing poll consumers are unaffected; the shape test pins the exact five-key set. No `0002` migration: `attendance.time_out` and `events.checkout_open/close` exist since schema v1 and are round-tripped since PR-06; `git diff main -- migrations/` is empty. |
+| 99 | Runbook: extend, never replace | `docs/EVENT_RUNBOOK.md` pre-existed with Before/During/After operations sections. PR-09's first cut overwrote it with a fresh file; code-review Spec caught it. The fix restores the original text and appends the QR/checkout sections (pure-addition diff plus one Before bullet). The full runbook rewrite remains PR-15; this PR only adds its sections. |
 
 ## Known divergences found (Python actual vs spec inventory)
 
@@ -1228,6 +1409,7 @@ not fixed in Python.
 | D33 | Toggle, password-change and password-reset routes + audit actions have no Python counterpart | Python has users create/list only. Go adds `POST /admin/users/{id}/toggle-active`, `GET\|POST /admin/account/password`, `POST /admin/users/{id}/password-reset` at the Python users-page minimums (super_admin / viewer), auditing `admin_user_activated`, `admin_user_deactivated`, `password_changed`, `password_reset` (§9-86/87). | `internal/http/users_toggle.go`, `passwords.go`; role matrix |
 | D34 | Backup: configured DB path (D9 fix), `-2` same-second suffix, atomic record+audit, zone-named files | Python hardcodes the source path (500s on a custom `ATTENDANCE_DATABASE_URL`), overwrites same-second files via sqlite3 backup, and commits record and audit separately. Go uses the configured path, uniquifies, and commits row+audit in one Tx behind the completed VACUUM (§9-89). | `internal/http/backup.go`; `TestBackupCreatesCopyRecordAndAudit` |
 | D35 | Deactivation deletes login sessions (no resurrection on reactivation) | No Python toggle exists to copy; item 71 specifies guards/audit/role only. Deleting sessions keeps a deactivated-then-reactivated account from silently regaining stale sessions (§9-86). | `TestToggleDeactivateKillsSessionsAndActivateRestores` |
+| D36 | dashboard.json recent rows gain a fifth key, `time_out`, in Go | Python's recent row is exactly `{name,number,time,status}` (pinned in PR-06). Item 83 requires the dashboard recent list to show Time Out; Go adds `time_out` ("" until checkout, `%I:%M:%S %p` like `time`) to the JSON, the HTML table and the poll JS. Additive-only: the four Python keys keep their names, order values and types, so existing consumers ignore the new key; the Go shape test now pins recent-row keys to exactly the five. | `internal/http/dashboard.go` (`recentJSON.TimeOut`); `TestDashboardJSONPythonShapeAndValues` |
 
 ## Blockers and resolutions
 
@@ -1257,3 +1439,4 @@ not fixed in Python.
 | PR-08: http coverage dipped to 79.9% mid-PR | Nine new handlers' fault branches are unreachable through the router (middleware 303s a nil store first). Fixed with direct-handler nil-store/closed-DB fault tests (§9-90), back to 82.8%; no padding tests added. |
 | PR-08 CI round 1: mutual-toggle race 500 on both Go jobs | The loser's whole-transaction retry was immediate (no backoff) and re-collided with the winner's write lock, surfacing a templated 500 instead of the guard's 400. Fixed with `db.WithRetry` (5 attempts, 20→500 ms backoff) around the toggle transaction (`86f9ef0`); local `-count=10` green, CI round 2 green on both OSes. CI fix round 1 of max 3. |
 | PR-08: PR watcher (PR-07 precedent) | `pr-wait` needs the known Windows `fcntl` patch (unavailable), and OpenChamber's `wait.start` PR source was refused (no GitHub account connected for github.com), so this PR used the logged precedent instead: background shells running `gh pr checks 19 --watch`, re-armed after the CI-fix push. No polling loop and no second watcher. |
+| PR-09: runbook overwritten by new-file write | Root cause (code-review Spec): `docs/EVENT_RUNBOOK.md` already existed on main (Before/During/After operations sections); the PR-09 docs commit replaced it wholesale with a fresh QR/checkout file, deleting requested-to-keep content (§9-99). Fixed in `20223ff`: original text restored byte-for-byte, PR-09 sections appended; `git diff origin/main -- docs/EVENT_RUNBOOK.md` is now pure additions plus one Before-list pointer bullet. |
