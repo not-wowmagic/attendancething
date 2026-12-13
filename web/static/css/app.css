@@ -1,35 +1,66 @@
-/* Design tokens only (values reused from the Python app.css). Page redesign
-   lands later; this file carries the token custom properties and the minimal
-   layout the skeleton error pages need. No external fonts or requests. */
+/* Design tokens (PR-11). Palette/type identity comes from the Python app:
+   deep navy primary, restrained gold accent, light canvas. ENERGY 1 /
+   RHYTHM 1 / MOTION 1: a calm register, one navy band, gold only as the
+   active-nav underline and focus-adjacent accent. System font stack only;
+   no webfonts, no external requests. Component CSS consumes tokens only:
+   no hex outside this block (enforced in web/web_test.go). Contrast ratios
+   for every pair below are listed in docs/rewrite-ledger.md (PR-11). */
 :root {
   --color-ink: #10212d;
+  --color-text: #10212d;
   --color-muted: #566773;
   --color-primary: #123b5d;
   --color-primary-hover: #0b2d48;
+  --color-on-primary: #ffffff;
   --color-accent: #dcae35;
   --color-surface: #ffffff;
+  --color-bg: #edf3f6;
   --color-canvas: #edf3f6;
-  --color-border: #c9d5dc;
+  --color-border: #6e8593;
+  --color-border-soft: #6e8593;
   --color-success: #17643a;
   --color-success-bg: #e5f5eb;
   --color-danger: #9e2f2f;
   --color-danger-bg: #fff0f0;
+  --color-warning: #654d0d;
   --color-notice: #654d0d;
   --color-notice-bg: #fff8df;
-  --color-focus: #1575b8;
+  --color-focus: #0f5f97;
+  --color-chart-1: #123b5d;
+  --color-chart-2: #0f5f97;
+  --color-print-border: #767676;
+  --color-white: #ffffff;
 
   --font-sans: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Consolas, monospace;
   --font-size-base: 1rem;
+  --text-xs: 0.75rem;
+  --text-sm: 0.875rem;
+  --text-base: 1rem;
+  --text-lg: 1.125rem;
+  --text-xl: clamp(1.4rem, 3vw, 2rem);
   --line-height: 1.5;
 
+  /* 8pt grid steps: 4/8/12/16/24/32/48/64. */
+  --space-05: 0.25rem;
   --space-1: 0.5rem;
+  --space-15: 0.75rem;
   --space-2: 1rem;
   --space-3: 1.5rem;
   --space-4: 2rem;
+  --space-5: 3rem;
+  --space-6: 4rem;
 
   --radius-sm: 8px;
   --radius: 12px;
+  --radius-lg: 16px;
+  --border-width: 1px;
+  --border: var(--border-width) solid var(--color-border);
+  --shadow-sm: 0 2px 8px rgb(16 33 45 / 8%);
   --shadow: 0 12px 30px rgb(16 33 45 / 10%);
+  --content-max: 1180px;
+  --touch-min: 44px;
+  --touch-public: 56px;
 
   font-family: var(--font-sans);
 }
@@ -85,7 +116,7 @@ a { color: var(--color-primary); }
   min-height: 44px; padding: 10px 16px; border: 1px solid transparent;
   border-radius: var(--radius-sm); font: inherit; font-weight: 750; cursor: pointer;
 }
-.button.primary { margin-top: 14px; color: #fff; background: var(--color-primary); }
+.button.primary { margin-top: 14px; color: var(--color-on-primary); background: var(--color-primary); }
 .button.primary:hover { background: var(--color-primary-hover); }
 .alert { margin: 20px 0; padding: 12px 14px; border-left: 4px solid; border-radius: 6px; text-align: left; }
 .alert.error { color: var(--color-danger); background: var(--color-danger-bg); border-color: var(--color-danger); }
@@ -112,11 +143,11 @@ a { color: var(--color-primary); }
    app.css; full redesign is PR-11). Everything wraps at 360px. */
 .admin-header {
   display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center;
-  padding: var(--space-2); background: var(--color-primary); color: #fff;
+  padding: var(--space-2); background: var(--color-primary); color: var(--color-on-primary);
 }
-.admin-header .brand { color: #fff; font-weight: 800; text-decoration: none; }
+.admin-header .brand { color: var(--color-on-primary); font-weight: 800; text-decoration: none; }
 .admin-header nav { display: flex; flex-wrap: wrap; gap: var(--space-2); }
-.admin-header nav a { color: #fff; text-decoration: none; padding: 8px 4px; }
+.admin-header nav a { color: var(--color-on-primary); text-decoration: none; padding: 8px 4px; }
 .admin-header nav a[aria-current="page"] { border-bottom: 3px solid var(--color-accent); }
 .admin-header form { margin-left: auto; }
 .admin-main { width: min(100%, 1180px); margin: 0 auto; padding: var(--space-3) var(--space-2) var(--space-4); }
@@ -148,9 +179,9 @@ a { color: var(--color-primary); }
 .checkbox input { min-height: 0; width: auto; }
 .button.secondary { color: var(--color-primary); background: var(--color-surface); border-color: var(--color-primary); }
 .button.ghost { color: var(--color-primary); background: transparent; border-color: var(--color-border); text-decoration: none; }
-.button.danger { color: #fff; background: var(--color-danger); }
+.button.danger { color: var(--color-on-primary); background: var(--color-danger); }
 .button.small { min-height: 38px; padding: 6px 12px; font-size: .9rem; }
-.admin-header .button.ghost { color: #fff; border-color: rgb(255 255 255 / 45%); }
+.admin-header .button.ghost { color: var(--color-on-primary); border-color: rgb(255 255 255 / 45%); }
 .event-row { display: flex; flex-wrap: wrap; gap: var(--space-2); justify-content: space-between; align-items: center; padding: 12px 0; border-bottom: 1px solid var(--color-border); }
 .event-row span { display: block; color: var(--color-muted); font-size: .875rem; }
 .detail-list { display: grid; grid-template-columns: minmax(120px, 1fr) 2fr; gap: 6px 12px; }
@@ -188,8 +219,8 @@ a { color: var(--color-primary); }
 .poster-sheet { text-align: center; }
 @media print {
   @page { size: A4 portrait; margin: 12mm; }
-  body { background: #fff; min-height: 0; }
+  body { background: var(--color-white); min-height: 0; }
   .admin-header, .skip-link, .no-print { display: none !important; }
   .admin-main { width: 100%; padding: 0; }
-  .panel { box-shadow: none; border: 1px solid #999; }
+  .panel { box-shadow: none; border: var(--border-width) solid var(--color-print-border); }
 }

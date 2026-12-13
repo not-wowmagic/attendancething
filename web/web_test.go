@@ -12,8 +12,28 @@ func TestStaticFSContainsTokens(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ReadFile css/app.css: %v", err)
 	}
-	if !strings.Contains(string(b), "--color-primary: #123b5d") {
-		t.Fatal("app.css missing --color-primary token from Python palette")
+	css := strings.ReplaceAll(string(b), "\r\n", "\n")
+	for _, want := range []string{
+		"--color-primary: #123b5d", "--color-bg:", "--color-text:", "--color-surface:",
+		"--color-muted:", "--color-danger:", "--color-success:", "--color-warning:",
+		"--color-focus:", "--color-chart-1:", "--space-05: 0.25rem", "--space-6: 4rem",
+		"--radius-sm:", "--radius:", "--shadow:", "--font-sans:",
+	} {
+		if !strings.Contains(css, want) {
+			t.Errorf("app.css missing token %q", want)
+		}
+	}
+	// No hex colour outside the :root token block, and no external refs
+	// (fully offline: system font stack, self-hosted CSS/JS only).
+	rootEnd := strings.Index(css, "\n}\n")
+	if rootEnd < 0 {
+		t.Fatal("app.css missing :root block terminator")
+	}
+	rest := css[rootEnd:]
+	for _, bad := range []string{"#fff", "#999", "http://", "https://", "@import", "url("} {
+		if strings.Contains(rest, bad) {
+			t.Errorf("app.css component CSS contains %q outside :root (tokens only consume)", bad)
+		}
 	}
 }
 
