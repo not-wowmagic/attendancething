@@ -28,6 +28,7 @@
     </table>
   </div>
   <p class="muted">PIN values are never shown in this report.</p>
+  {{if .ReportURL}}<p><a class="button secondary" href="{{.ReportURL}}">Download rejected rows (CSV)</a></p>{{end}}
 </section>
 {{end}}
 {{end}}

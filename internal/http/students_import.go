@@ -69,6 +69,7 @@ type importErrorRow struct {
 	Line   int
 	Number string
 	Reason string
+	Raw    []string
 }
 
 // importResultData is the POST import report page.
@@ -82,6 +83,7 @@ type importResultData struct {
 	Rejected       int
 	UpdateExisting bool
 	Errors         []importErrorRow
+	ReportURL      string
 }
 
 // parseStudentCSV validates the header and splits rows. It returns the
@@ -307,7 +309,7 @@ func (s *Server) studentImport(w stdhttp.ResponseWriter, r *stdhttp.Request) {
 		s.internalError(w)
 		return
 	}
-	_, rows, msg := parseStudentCSV(buf.Bytes())
+	header, rows, msg := parseStudentCSV(buf.Bytes())
 	if msg != "" {
 		s.writeError(w, stdhttp.StatusBadRequest, "Bad request", msg)
 		return
@@ -336,8 +338,18 @@ func (s *Server) studentImport(w stdhttp.ResponseWriter, r *stdhttp.Request) {
 	for _, row := range outcome.Rejected {
 		data.Errors = append(data.Errors, importErrorRow{
 			Line: row.Line, Number: strings.TrimSpace(row.Values["student_number"]),
-			Reason: row.Reason,
+			Reason: row.Reason, Raw: row.Raw,
 		})
+	}
+	if len(outcome.Rejected) > 0 {
+		report := importReportData{OwnerID: user.ID, CreatedAt: now, Header: header, Rows: data.Errors}
+		token, err := s.importReports.put(report, now)
+		if err != nil {
+			s.logger.Error("store import report", "error", err)
+			s.internalError(w)
+			return
+		}
+		data.ReportURL = csvDownloadURL(token)
 	}
 	w.Header().Set("Cache-Control", "no-store")
 	s.renderAdmin(w, s.adminTemplate(adminStudentsImportPage), data)

@@ -40,6 +40,8 @@ type Server struct {
 	store      *repo.Store
 	now        func() time.Time
 	limiter    *auth.Limiter
+
+	importReports *importReportStore
 }
 
 // New builds a Server. logger may be nil (defaults to stderr text
@@ -53,6 +55,7 @@ func New(cfg config.Config, static fs.FS, tmpl, loginTmpl, attTmpl, resultTmpl *
 		cfg: cfg, static: static, tmpl: tmpl, loginTmpl: loginTmpl,
 		attTmpl: attTmpl, resultTmpl: resultTmpl, admin: admin, logger: logger,
 		store: store, now: time.Now, limiter: auth.NewLimiter(),
+		importReports: newImportReportStore(),
 	}
 }
 
@@ -85,6 +88,7 @@ func (s *Server) registerRoutes(mux *stdhttp.ServeMux) {
 	mux.Handle("POST /admin/events/{id}/close", s.SessionAuth(s.RequireRole(auth.RoleEventAdmin, stdhttp.HandlerFunc(s.eventClose))))
 	mux.Handle("GET /admin/students", s.SessionAuth(s.RequireRole(auth.RoleStaff, stdhttp.HandlerFunc(s.studentsPage))))
 	mux.Handle("POST /admin/students/import", s.SessionAuth(s.RequireRole(auth.RoleEventAdmin, stdhttp.HandlerFunc(s.studentImport))))
+	mux.Handle("GET /admin/students/import/errors", s.SessionAuth(s.RequireRole(auth.RoleStaff, stdhttp.HandlerFunc(s.studentImportErrors))))
 	mux.Handle("POST /admin/logout",
 		s.SessionAuth(s.RequireRole(auth.RoleViewer, stdhttp.HandlerFunc(s.logoutPost))))
 	mux.HandleFunc("/", s.notFound)
