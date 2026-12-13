@@ -96,7 +96,14 @@ func TestRestoreHappyPathSafetyAndWALCleanup(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("restore = %d stderr %q", code, stderr)
 	}
-	if !strings.Contains(stdout, "Restored "+l.source+" to "+l.dbPath) {
+	// The source is printed symlink-resolved (Python resolve()
+	// parity), which differs from t.TempDir()'s short form on Windows
+	// CI (RUNNER~1 vs runneradmin) — compare resolved forms.
+	resolvedSource, err := filepath.EvalSymlinks(l.source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(stdout, "Restored "+resolvedSource+" to "+l.dbPath) {
 		t.Fatalf("stdout = %q, want Python Restored line", stdout)
 	}
 	if !strings.Contains(stdout, "schema_version=1") {
