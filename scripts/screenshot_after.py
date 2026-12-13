@@ -679,12 +679,15 @@ def with_fresh_server(window, port: int, binary: Path, capture, seed_kwargs=None
                 proc.kill()
 
 
-def run_one_width(width: int, port: int, out_dir: Path, browser, binary: Path) -> list[Path]:
+def run_one_width(width: int, port: int, out_dir: Path, browser, binary: Path,
+                  only: set[str] | None = None) -> list[Path]:
     written: list[Path] = []
     # Login first on a plain open-window DB (no submission side effects).
     written.extend(with_fresh_server(
         "open", port, binary, lambda base: capture_login(base, out_dir, width, browser)))
     for window, capture, seed_kwargs in STATES:
+        if only is not None and capture.__name__.removeprefix("capture_").replace("_", "-") not in only:
+            continue
         written.extend(with_fresh_server(
             window, port, binary,
             lambda base, c=capture: c(base, out_dir, width, browser), seed_kwargs))
@@ -711,6 +714,9 @@ def main() -> int:
     parser.add_argument("--port", type=int, default=18767)
     parser.add_argument("--binary", default=None,
                         help="prebuilt attendancething binary (default: go build to a temp dir)")
+    parser.add_argument("--only", default="",
+                        help="comma-separated capture names (e.g. dashboard,event-detail) "
+                             "to capture a subset; empty means every state")
     args = parser.parse_args()
 
     try:
@@ -729,14 +735,16 @@ def main() -> int:
         print(f"using Go binary: {binary}")
         with sync_playwright() as pw:
             browser = launch_chromium(pw)
+            only = {n.strip() for n in args.only.split(",") if n.strip()} or None
             try:
                 for width in VIEWPORTS:
                     written.extend(run_one_width(width, args.port,
-                                                 Path(args.output_dir), browser, binary))
-                written.extend(run_poster_print(args.port, Path(args.output_dir),
-                                                browser, binary))
-                written.extend(run_pin_print(args.port, Path(args.output_dir),
-                                             browser, binary))
+                                                 Path(args.output_dir), browser, binary, only))
+                if only is None:
+                    written.extend(run_poster_print(args.port, Path(args.output_dir),
+                                                    browser, binary))
+                    written.extend(run_pin_print(args.port, Path(args.output_dir),
+                                                 browser, binary))
             finally:
                 browser.close()
     for path in written:

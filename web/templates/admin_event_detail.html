@@ -6,7 +6,11 @@
     <h1>{{.Event.Name}}</h1>
     <p class="event-meta">{{.Event.Venue}} · {{.Event.DateText}} · {{.Event.StatusTitle}}</p>
   </div>
-  <a class="button secondary small" href="/admin/events">Back to events</a>
+  <div class="action-stack">
+    <a class="button secondary small" href="/admin/events/{{.Event.ID}}/report.csv">Export CSV</a>
+    <a class="button secondary small" href="/admin/events/{{.Event.ID}}/report.pdf">Export PDF</a>
+    <a class="button secondary small" href="/admin/events">Back to events</a>
+  </div>
 </div>
 <div class="split-layout">
   <section class="panel">
@@ -29,7 +33,9 @@
       <dt>Present</dt><dd>{{.Event.Present}}</dd>
       <dt>Late</dt><dd>{{.Event.Late}}</dd>
     </dl>
-    <a class="button secondary small" href="/admin/events/{{.Event.ID}}/edit">Edit event</a>
+    <div class="action-stack">
+      <a class="button secondary small" href="/admin/events/{{.Event.ID}}/edit">Edit event</a>
+    </div>
   </section>
 </div>
 <section class="panel">

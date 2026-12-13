@@ -1759,6 +1759,33 @@ Linux-only deployment examples were not executable on this Windows host; they
 are labeled optional examples, and every binary invocation they contain was
 checked against `--help` (logged here rather than claiming an unrun proof).
 
+PR-16 commits (branch `phase-16-release`; running total from `git log`):
+
+1. `feat: [P16] link the CSV/PDF exports from the dashboard and event detail (D45)`
+
+**D45 - report export links (decided: add the minimal links).** PR-15's docs
+verification proved both export routes work (`report.csv` 200 text/csv,
+`report.pdf` 200 application/pdf) while `grep report web/templates` found no
+link; the shipped docs told staff to type the URL. Python's events list had
+per-row export buttons, so this is a parity gap, not a feature request. The
+minimal fix keeps the redesigned token system: an `action-stack` of
+`button secondary small` links on the dashboard (`/admin`, viewer+, the only
+export page a viewer can reach) and on the event detail page
+(`/admin/events/{id}`, event_admin+, next to `Back to events`). Exact routes
+and filenames are unchanged (`/admin/events/{id}/report.csv|.pdf`,
+`event-{id}-attendance.csv`), the audit-on-export already written by
+`csvReport`/`pdfReport` is untouched, and the dashboard links follow the
+selected event (`?event_id=`) because they render from `{{.Event.ID}}`.
+A day with no event renders no dangling link. Tests:
+`TestReportExportLinksRenderOnDashboardAndEventDetail` (viewer dashboard,
+event_admin detail, empty dashboard). Before/after pairs for the two
+affected pages are committed at `docs/screenshots/d45/{before,after}/`
+(320/360/768/1280; `before` = the PR-15 head captures, `after` = this tree)
+and the overflow assertions stayed green at every width. The two affected
+IMAGE pairs were also re-embedded in `docs/USER_GUIDE.html` so the guide
+shows the buttons it now describes. README, the event runbook and the
+migration guide no longer say "no export button".
+
 PR-03 commits (branch `phase-03-db-migrations`):
 
 1. `54568e1 feat: [P3] adopt modernc.org/sqlite driver with Python-parity pragmas (spike)`
@@ -2675,6 +2702,7 @@ body for the exact final run). Existing tests were not modified or weakened;
 | 146 | The committed app screenshot set is not refreshed for time-only differences | The harness rerun captured 126 PNGs; 74 are byte-identical to `after/`, the 52 others differ only in timestamps/random PIN/backup names. Static pages are identical, proving no template/CSS change since PR-12; the guide embeds the fresh captures. |
 | 147 | The migration guide's user steps omit dev-only fixture commands | The guide is for operators; fixture provenance and exact `migrate` outputs are recorded in this ledger rather than as an instruction that dies with `scripts/` in PR-16. |
 | 148 | QR/poster address is the request Host; docs require printing from the LAN address | `internal/http/qr.go` builds `scheme://r.Host/?e=<id>`, so a poster printed from `localhost` sends every phone to itself. This is an operational rule, not a code change in a docs PR. |
+| 149 | D45: export links are two `button secondary small` anchors on the dashboard and event detail, not a new export screen or per-row list buttons | Item 135/tasking asks for "minimal export links ... using the redesigned tokens". The dashboard serves every role that can export (viewer+) and follows the selected event; the detail page carries the same pair beside `Back to events`. Adding Python's per-row buttons to the list would duplicate the detail surface and require a count/date column the list view does not render; a dedicated export panel would be new surface for two existing routes. The routes, filenames and audit rows stay exactly as shipped. |
 
 ## Known divergences found (Python actual vs spec inventory)
 
@@ -2728,7 +2756,7 @@ not fixed in Python.
 | D42 | `prune --dry-run` exists in Go; Python's script always applies | Cheap reuse of the PR-10 preview counts (item 114 permits it if cheap); the real run's output line and predicates are Python's verbatim. | `internal/cli/prune.go`; `TestPruneDryRunThenRealRunParity` |
 | D43 | `smoke --db` is a Go-only flag (defaulting to the configured database path); Python's smoke never opens the database | Item 117 requires section options to MATCH the DB, which an HTTP-only client cannot know; the flag default-resolves through config so the check runs even for the bare Python-shaped invocation, and a missing database fails the step. | `internal/cli/smoke.go`; `TestSmokePassesAgainstSeededServer`, `TestSmokeBareUsesDefaultDBPath` |
 | D44 | Go `GET /health` is a readiness probe (DB ping + `schema_version`, 503 when unavailable/pending/newer); Python's was static and PR-04's §9-34 kept Go's static deliberately | PR-14 item 123 supersedes §9-34: load balancers/probes should go red when the DB or migrations are broken, not just when the process is up. 200 shape is additive (`status`/`time`/`offline` kept; `db`/`schema_version` added); 503 bodies carry only a generic detail. Python app/tests unchanged; Go smoke now requires `db==ok` + exact embedded version. | `internal/http/server.go` health; `internal/repo` Ping/SchemaVersion; `TestHealth*`, `TestSmokePassesAgainstSeededServer` |
-| D45 | Go events/detail templates render no CSV/PDF export link (Python's Events list had per-row CSV/PDF buttons); the report routes themselves work | PR-15 docs verification found the missing buttons: `GET /admin/events/{id}/report.csv` returned 200 `text/csv` (57,939 B) and `.pdf` 200 `application/pdf` (118,138 B), but `grep report web/templates` finds no link. Runbook + USER_GUIDE document the URLs and say there is no button; PR-16 should add the link in the events/detail templates with screenshots. | `web/templates/admin_events.html`, `admin_event_detail.html` vs `app/templates/events.html`; `internal/http/reports.go`; PR-15 verification run |
+| D45 | Go events/detail templates rendered no CSV/PDF export link (Python's Events list had per-row CSV/PDF buttons); the report routes themselves work | Found by PR-15 docs verification: `GET /admin/events/{id}/report.csv` returned 200 `text/csv` (57,939 B) and `.pdf` 200 `application/pdf` (118,138 B), but `grep report web/templates` found no link. Resolved in PR-16 (first commit, §9-149): the dashboard and event detail render **Export CSV** / **Export PDF** buttons (viewer+/event_admin+ respectively, i.e. every role that may export), exact routes and filenames unchanged, audit-on-export untouched, with before/after pairs under `docs/screenshots/d45/`. | `web/templates/admin_dashboard.html`, `admin_event_detail.html`; `TestReportExportLinksRenderOnDashboardAndEventDetail` |
 | D46 | The Go binary does not parse a `.env` file; Python's pydantic settings did | The Go config reads `os.Getenv` only (no dotenv package/code). PR-15 documents process-environment-only configuration in README and `.env.example`; a migrated operator who relied on `.env` must export the variables in the service/task environment. | `internal/config/config.go` `Load(os.Getenv, ...)`; `grep -rn "dotenv\|\.env" --include=*.go` finds only a test helper name |
 
 ## Blockers and resolutions

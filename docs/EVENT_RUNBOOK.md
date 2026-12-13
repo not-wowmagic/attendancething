@@ -163,15 +163,15 @@ service returns. Do not restart the server repeatedly during a check-in burst.
 
 ### Reports
 
-Each event's exports are served directly by the app (viewer role and up):
+Each event's exports are served directly by the app (viewer role and up). On the event page
+or the dashboard, use **Export CSV** / **Export PDF**; the same files are also available at:
 
 ```text
 http://10.20.0.10:8000/admin/events/<event-id>/report.csv
 http://10.20.0.10:8000/admin/events/<event-id>/report.pdf
 ```
 
-The `<event-id>` is the number in the event page URL (`/admin/events/1` -> `1`). The shipped
-admin UI currently has no export button, so open the URL in the browser while signed in.
+The `<event-id>` is the number in the event page URL (`/admin/events/1` -> `1`).
 Both files include student number, name, program, year, section, Time In, Time Out, status,
 and method; PINs and code hashes are never exported. Unknown event IDs return a header-only
 CSV and a 404 PDF page.

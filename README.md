@@ -148,10 +148,10 @@ commands, and rollback steps are in
   while the checkout window is open.
 - **Manual attendance.** On **Students**, record Present/Late/Excused/Incomplete with a
   reason (minimum 5 characters). Reasons and overrides are audited.
-- **Reports.** Each event's export is served at
-  `/admin/events/<id>/report.csv` and `/admin/events/<id>/report.pdf` (viewer role and up),
-  with PINs and code hashes never included. The admin UI currently has no export button -
-  open the URL directly.
+- **Reports.** Each event page and the dashboard have **Export CSV** and **Export PDF**
+  buttons (viewer role and up); the same files are served at
+  `/admin/events/<id>/report.csv` and `/admin/events/<id>/report.pdf`, with PINs and code
+  hashes never included.
 - **Backups.** Use **Create backup** on the dashboard or `attendancething backup` from
   Task Scheduler/cron. **Backups** lists, downloads, and verifies copies. Restore from the
   command line with the server stopped:
