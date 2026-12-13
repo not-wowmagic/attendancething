@@ -207,6 +207,8 @@ func TestAdminTemplatesParseAndRender(t *testing.T) {
 		"Create event", `action="/admin/events"`, `name="event_date"`, `name="attendance_open"`,
 		`name="event_start"`, `name="late_after"`, `name="attendance_close"`,
 		`name="event_code"`, `name="assign_all"`, "All events", `href="/admin/events/1"`,
+		"<fieldset>", "<legend>Event details</legend>", "<legend>Schedule windows</legend>",
+		"<legend>Checkout</legend>", "<legend>Assignment</legend>",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("events page missing %q:\n%.400q", want, out)
@@ -224,6 +226,11 @@ func TestAdminTemplatesParseAndRender(t *testing.T) {
 	buf.Reset()
 	if err := pages.EventDetail.ExecuteTemplate(&buf, "base", map[string]any{
 		"User": user, "CSRF": "csrf-token", "Active": "events", "Event": event,
+		"Participants": []map[string]any{{
+			"StudentID": int64(2), "FullName": "Ana Cruz", "Number": "2026000002",
+			"Program": "BSIT", "YearSection": "1 / 1-1", "StatusTitle": "Active", "CheckedIn": false,
+		}},
+		"Pager": map[string]any{"Page": 1, "Pages": 1, "PerPage": 50, "Total": 1, "Label": "participants"},
 	}); err != nil {
 		t.Fatalf("detail render: %v", err)
 	}
@@ -232,6 +239,7 @@ func TestAdminTemplatesParseAndRender(t *testing.T) {
 		"Seed Event", "Schedule", "Attendance opens", "Edit event", "Event actions",
 		`action="/admin/events/1/assign-all"`, `action="/admin/events/1/rotate-code"`,
 		`action="/admin/events/1/close"`, "Times shown in the configured event timezone.",
+		"data-confirm=", "/static/js/confirm.js", `data-label="Student"`,
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("detail page missing %q:\n%.400q", want, out)

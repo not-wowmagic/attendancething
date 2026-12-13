@@ -8,29 +8,41 @@
     <h2>Create event</h2>
     <form method="post" action="/admin/events" class="stack">
       <input type="hidden" name="csrf" value="{{.CSRF}}">
-      <label for="name">Event name</label>
-      <input id="name" name="name" required maxlength="180">
-      <label for="venue">Venue</label>
-      <input id="venue" name="venue" required maxlength="180">
-      <label for="description">Description <span class="muted">(optional)</span></label>
-      <textarea id="description" name="description" maxlength="2000" rows="2"></textarea>
-      <label for="event-date">Event date</label>
-      <input id="event-date" type="date" name="event_date" required>
-      <div class="form-grid">
-        <label>Attendance opens<input type="datetime-local" step="1" name="attendance_open" required></label>
-        <label>Official start<input type="datetime-local" step="1" name="event_start" required></label>
-        <label>Late after<input type="datetime-local" step="1" name="late_after" required></label>
-        <label>Attendance closes<input type="datetime-local" step="1" name="attendance_close" required></label>
-      </div>
-      <div class="form-grid">
-        <label>Checkout opens <span class="muted">(optional)</span><input type="datetime-local" step="1" name="checkout_open"></label>
-        <label>Checkout closes <span class="muted">(optional)</span><input type="datetime-local" step="1" name="checkout_close"></label>
-      </div>
-      <p class="muted">Leave both checkout times blank to let students check out any time during attendance.</p>
-      <label for="event-code">Event code</label>
-      <input id="event-code" name="event_code" inputmode="numeric" pattern="[0-9]{6,}" minlength="6" required>
-      <small>The code is hashed and cannot be recovered.</small>
-      <label class="checkbox"><input type="checkbox" name="assign_all" value="true"> Assign every active student</label>
+      <fieldset>
+        <legend>Event details</legend>
+        <label for="name">Event name</label>
+        <input id="name" name="name" required maxlength="180">
+        <label for="venue">Venue</label>
+        <input id="venue" name="venue" required maxlength="180">
+        <label for="description">Description <span class="muted">(optional)</span></label>
+        <textarea id="description" name="description" maxlength="2000" rows="2"></textarea>
+        <label for="event-date">Event date</label>
+        <input id="event-date" type="date" name="event_date" required>
+      </fieldset>
+      <fieldset>
+        <legend>Schedule windows</legend>
+        <div class="form-grid">
+          <label>Attendance opens<input type="datetime-local" step="1" name="attendance_open" required></label>
+          <label>Official start<input type="datetime-local" step="1" name="event_start" required></label>
+          <label>Late after<input type="datetime-local" step="1" name="late_after" required></label>
+          <label>Attendance closes<input type="datetime-local" step="1" name="attendance_close" required></label>
+        </div>
+      </fieldset>
+      <fieldset>
+        <legend>Checkout</legend>
+        <div class="form-grid">
+          <label>Checkout opens <span class="muted">(optional)</span><input type="datetime-local" step="1" name="checkout_open"></label>
+          <label>Checkout closes <span class="muted">(optional)</span><input type="datetime-local" step="1" name="checkout_close"></label>
+        </div>
+        <p class="muted">Leave both checkout times blank to let students check out any time during attendance.</p>
+      </fieldset>
+      <fieldset>
+        <legend>Assignment</legend>
+        <label for="event-code">Event code</label>
+        <input id="event-code" name="event_code" inputmode="numeric" pattern="[0-9]{6,}" minlength="6" required>
+        <small>The code is hashed and cannot be recovered.</small>
+        <label class="checkbox"><input type="checkbox" name="assign_all" value="true"> Assign every active student</label>
+      </fieldset>
       <button class="button primary" type="submit">Create event</button>
     </form>
   </section>
