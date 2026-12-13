@@ -41,6 +41,30 @@
     <a class="button secondary small" href="/admin/events/{{.Event.ID}}/qr.png">QR image (PNG)</a>
   </div>
 </section>
+<section class="panel">
+  <h2>Participants</h2>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Student</th><th>Program</th><th>Year / Section</th><th>Status</th><th>Action</th></tr></thead>
+      <tbody>
+        {{range .Participants}}
+        <tr>
+          <td><strong>{{.FullName}}</strong><small>{{.Number}}</small></td>
+          <td>{{.Program}}</td>
+          <td>{{.YearSection}}</td>
+          <td><span class="status">{{.StatusTitle}}</span></td>
+          <td>{{if .CheckedIn}}<span class="muted">Checked in</span>{{else}}
+            <form method="post" action="/admin/events/{{$.Event.ID}}/participants/{{.StudentID}}/remove">
+              <input type="hidden" name="csrf" value="{{$.CSRF}}">
+              <button class="button ghost small" type="submit">Remove</button>
+            </form>{{end}}</td>
+        </tr>
+        {{else}}<tr><td colspan="5">No participants yet.</td></tr>{{end}}
+      </tbody>
+    </table>
+  </div>
+  {{template "pager" .Pager}}
+</section>
 {{if eq .Event.Status "active"}}
 <section class="panel">
   <h2>Event actions</h2>
