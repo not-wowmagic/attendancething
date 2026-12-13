@@ -284,7 +284,9 @@ legend { font-weight: 700; padding: 0 var(--space-1); }
 .override-form, .reset-form { display: flex; flex-direction: column; gap: 6px; }
 .override-form { min-width: 180px; }
 .override-form input, .reset-form input { min-height: 38px; padding: 6px 8px; border: 1px solid var(--color-border); border-radius: var(--radius-sm); font: inherit; width: 100%; min-width: 0; max-width: 100%; }
-.manual-form { display: flex; flex-direction: column; gap: 6px; width: 220px; max-width: 100%; }
+.manual-form { display: flex; flex-direction: column; gap: 6px; width: 100%; min-width: 180px; max-width: 260px; }
+.manual-form label { font-weight: 600; font-size: var(--text-sm); }
+.students-table thead th { position: sticky; top: 0; background: var(--color-surface); z-index: 1; }
 .manual-form select, .manual-form input, .manual-form button { min-height: 38px; padding: 6px 8px; border: 1px solid var(--color-border); border-radius: var(--radius-sm); font: inherit; width: 100%; min-width: 0; max-width: 100%; }
 .pin-value { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: clamp(2rem, 6vw, 3rem); letter-spacing: .18em; padding: 12px 0; }
 .one-time-secret { max-width: 560px; }

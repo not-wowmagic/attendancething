@@ -8,6 +8,8 @@
   <p class="muted">Student number {{.Number}} cannot be changed.</p>
   <form method="post" action="/admin/students/{{.ID}}/edit" class="stack">
     <input type="hidden" name="csrf" value="{{.CSRF}}">
+    <fieldset>
+      <legend>Student details</legend>
     <div class="form-grid">
       <label>First name<input name="first_name" value="{{.FirstName}}" maxlength="80" required></label>
       <label>Middle name <span class="muted">(optional)</span><input name="middle_name" value="{{.MiddleName}}" maxlength="80"></label>
@@ -26,6 +28,7 @@
         <option value="inactive" {{if eq .Status "inactive"}}selected{{end}}>Inactive</option>
       </select></label>
     </div>
+    </fieldset>
     <p class="muted">Deactivating a student blocks new check-ins. Existing attendance and event assignments are kept.</p>
     <button class="button primary" type="submit">Save student</button>
   </form>
