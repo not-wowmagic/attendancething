@@ -38,7 +38,7 @@
 <section class="panel">
   <div class="table-wrap students-wrap">
     <table class="stack-table students-table">
-      <thead><tr><th>Student</th><th>Program</th><th>Year / Section</th><th>Status</th><th>Actions</th>{{if .CanManage}}<th>PIN</th>{{end}}{{if .Event}}<th>Manual attendance</th>{{end}}</tr></thead>
+      <thead><tr><th scope="col">Student</th><th scope="col">Program</th><th scope="col">Year / Section</th><th scope="col">Status</th><th scope="col">Actions</th>{{if .CanManage}}<th scope="col">PIN</th>{{end}}{{if .Event}}<th scope="col">Manual attendance</th>{{end}}</tr></thead>
       <tbody>
         {{range .Students}}
         <tr>

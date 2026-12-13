@@ -18,6 +18,7 @@ Baseline numbers: [docs/baseline-metrics.md](baseline-metrics.md).
 | PR-09 | Phase 8 — QR, poster, checkout | 15 | 154 |
 | PR-10 | Phase 9 — Bulk assign, participants, backups & prune preview | 15 | 169 |
 | PR-11 | Phase 10 — UI redesign (tokens, shell, public/admin pages, print, guidelines audit) | 19 | 188 |
+| PR-12 | Phase 11 — A11y + responsive hardening (keyboard, SR semantics, motion/forced-colors, touch, reflow, axe, Lighthouse) | 12 | 200 |
 
 PR-07 commits (branch `phase-07-students-import`; running total from `git log`):
 
@@ -828,6 +829,221 @@ server.go diff). Coverage (final gate): `internal/http` 82.2%, `internal/repo`
 81.7%, `web` 86.7%, `internal/auth` 97.4%, `internal/migrate` 82.5%,
 `internal/config` 95.7%, `internal/db` 68.1%, `attendancething` (main) 56.6%.
 §6 bar met for http/repo/auth/migrate.
+
+PR-12 commits (branch `phase-12-a11y-responsive`; running total from `git log`):
+
+1. `8a56d66 test: [P12] add axe/keyboard/touch/reflow audit harness with vendored axe-core 4.14.1`
+2. `633bdad fix: [P12] scope=col on all table headers and associate form errors with their fields`
+3. `829e179 fix: [P12] keyboard order: drop login autofocus, hide decorative dashboard bars from AT`
+4. `33b8de3 fix: [P12] raise every sub-44px touch target to the 44px floor`
+5. `c9a8010 fix: [P12] forced-colors system-color boundaries for Windows High Contrast`
+6. `bdcb1a4 test: [P12] extend screenshot overflow assertion to 320px reflow width`
+7. `445ca74 test: [P12] fall back to local chromium build in screenshot harness launch`
+8. `37a55cf docs: [P12] refresh screenshots at 320/360/768/1280 plus forced-colors and reflow captures`
+9. `d7a3452 fix: [P12] address sol-loop/code-review R1: narrow aria-invalid, error-state flows, full keyboard walk, strict audit gate`
+10. `706d330 fix: [P12] per-field aria-invalid from handlers; typed tab-outline exceptions and walk-wrap gate`
+11. `22d8913 docs: [P12] record PR-12 ledger: axe/keyboard/SR/touch/reflow results, Lighthouse scores, section-9 defaults`
+12. this commit (PR #23 watcher precedent: CI watched with `gh pr checks 23 --watch`
+    to green on the pre-row head, per the PR-08–PR-11 precedent — `pr-wait` needs a
+    Windows fcntl patch in this environment; final count correction; running total
+    188 + 12 = 200)
+
+Every commit was verified with the full gate before committing (`scripts/check.ps1`
+ALL PASS: gofmt, vet, tests, govulncheck, both `CGO_ENABLED=0` builds; final
+sizes win 23,193,088 B / linux 23,043,708 B, under the 25 MB budget). Python
+paths (`app/`, `tests/`, `pyproject.toml`, `requirements.txt`) and `migrations/`
+are byte-identical to `main` across the whole PR (empty diff); the suite ran
+green on the tree (`153 passed, 2746 warnings in 70.41s`). Presentation/
+accessibility only: no route, field-name, CSRF or contract change; the only
+handler change is presentation data (per-field invalid sets passed to the
+event/password templates — messages, validation order and status codes are
+untouched, pinned by the existing http suite).
+
+**Audit method (items 104–110).** New dev-only harness
+`scripts/a11y_audit.py` drives the built binary + seed DBs through Playwright
+(the PR-01 dev-only pattern; system `python` lacks the seed deps, so it runs
+under `.venv\Scripts\python.exe`). Axe-core 4.14.1 is vendored once at
+`scripts/a11y/axe.min.js` (653,780 B, §9-118) and injected over CDP
+`Runtime.evaluate`, because the page CSP (`default-src 'self'`) blocks
+injected script tags — the harness verified axe detects violations on a
+synthetic page before trusting its zeros. Results are committed at
+`docs/a11y-results.json`. Screenshots: the PR-11 harness now also captures
+320px (126 shots total, § below), and the audit harness writes
+`forced-colors-{public,login,dashboard}.png` + `reflow320-*.png` (19).
+
+**Axe results (item 109).** Zero violations at every impact
+(critical/serious/moderate/minor) on all 19 pages (login, public,
+public-locked, error, dashboard, events, event-detail, event-edit,
+bulk-assign, students, students-empty, student-edit, sessions, users,
+audit, account-password, backups, prune-preview, poster) at 1280px, before
+and after the fixes — PR-11 was already axe-clean; the harness exists to
+keep it that way. Nine flow states also axe-clean + touch-measured at 360px:
+login-error, public-error, result, checkout-done, students-import-report,
+student-pin, event-create-error, backups-verify (plus dashboard poll focus,
+§ below).
+
+**Keyboard checklist (item 104).** Automated full Tab traversal per page
+until focus wraps to the first stop (gated: `tab_walk_wrapped`), recording
+every stop's outline. First Tab stop is the skip link (`href="#main"`) on
+every shell including login — after removing the login `autofocus`, which
+had made the username field the first stop and pushed the skip link behind
+the form (§9-120, superseding the PR-11 §9-117 retention part). Skip-link
+Enter lands focus on `#main` (`tabindex=-1`) on all pages. Stop counts:
+login 5, public 8, public-locked/error 2, dashboard 14, events 71,
+event-detail 22, event-edit 68, bulk-assign 17, students 25,
+students-empty 19, student-edit 20, sessions 13, users 25, audit 26,
+account-password 15, backups 14, prune-preview 12, poster 13 — every stop
+carries the solid 3px focus outline except logged internal date-segment
+stops (below). Per-flow verdicts: login pass; public form submit pass
+(skip → brand → first/last/section/PIN/code → submit, Enter on submit
+records); dashboard switcher + poll pass (focus stayed on `#event-id`
+across a 6.5 s window spanning a 5 s poll — no focus steal, no trap);
+events create/edit pass (native inputs in fieldsets); students
+search/import/manual pass; sessions override pass; users create/toggle/
+reset/reset-password pass (native buttons/inputs per row); audit filters
+pass (native `details/summary`); backups verify/download pass; poster
+Print button pass (native button, `poster.js`); PIN page Copy button pass
+(native button + polite live status). Destructive confirms (`confirm.js`)
+use the browser's native `window.confirm`, keyboard-operable by
+definition, and no-JS submits normally. No positive `tabindex` anywhere
+(grep-verified); the only `tabindex` is `-1` on `main`.
+
+One real keyboard bug found by the walk and fixed: Chromium drops
+`:focus-visible` on later internal segments of date/datetime inputs, which
+blanked the indicator mid-control. `input[type="date"]:focus-visible` +
+a `:focus` hold rule (`input[type="date"]:focus, input[type="datetime-local"]:focus`)
+keeps the outline for the whole control. One segment stop still reports
+host `:focus=false` with no outer outline while the segment itself stays
+highlighted internally — the harness logs those as
+`tab_outline_exceptions` only for `input[type=date/datetime-local]` stops
+whose control (tag/type/id/name) showed a solid outline at another stop
+(events 7, event-edit 7, audit 2); any other outline-less stop fails the
+gate.
+
+**Screen-reader pass (item 105).** Manual SR testing is not possible in
+this environment (no VoiceOver/NVDA available): verified via axe +
+Playwright DOM/accessibility reasoning; stated honestly as a limitation,
+not a pass claim for lived SR experience. DOM review results: zero
+unlabelled inputs on every page (visible `<label for>` or wrapping label);
+landmarks are `header/nav[aria-label]/main/footer` in both shells, forms
+grouped in labelled `fieldset/legend` where applicable; status badges
+carry text (colour reinforces only); buttons are `<button>`, navigation
+`<a href>`, no icon-only controls exist (hence none needed naming);
+dashboard program bars are decorative and now `aria-hidden` (the count
+text carries the value); the dashboard live region announces totals
+throttled to 30 s (PR-11). Fixes made in-PR: every table header gained
+`scope="col"` (49 cells across 9 tables — axe does not require scope, the
+walk's DOM check does); error association (below).
+
+**Error association (item 105, sol-loop R1 S2/S3 → R2 S2).** Event
+create/edit, bulk-assign and account-password summaries carry
+`id="form-error"` + `role="alert"` + a link into the form (`#name`,
+`#program`, `#new-password`), are `aria-describedby` targets for the
+form's fields, and `aria-invalid="true"` is emitted only for the exact
+field(s) the message concerns: handlers pass an invalid set
+(`parseEventInput` per-message sets — required→blank name/venue only,
+parse→that field, times-order→the four schedule fields, checkout
+pair/order→both checkout fields, checkout-before-open→checkout_open +
+attendance_open, code format→event_code; password current-wrong→
+current_password, policy/mismatch→new+confirm). The harness asserts the
+exact set on a real times-order re-render
+(`[attendance_open, event_start, late_after, attendance_close]`), and a
+web test pins the count for a two-field error. Deliberate exception
+(§9-121): login and public check-in summaries get `id` + `describedby`
+(login both fields; public PIN/code fields) but NO `aria-invalid` —
+their errors are single generic messages (bad credentials; PIN-or-code),
+and marking a field invalid would create a credential/PIN oracle.
+
+**Motion + forced colors (item 106).** `prefers-reduced-motion` block
+(PR-11) verified on every page: computed `transition-duration` is `0s`
+under reduce emulation; the dashboard poll has no animation to suppress.
+New `@media (forced-colors: active)` block redraws meaning-bearing
+boundaries with system colors (CanvasText borders on panels/inputs/
+tables, ButtonFace/ButtonText controls, Highlight focus + active-nav
+underline + bar fill, LinkText links, Canvas header). Evidence:
+`forced-colors-{public,login,dashboard}.png` emulation captures show
+system-colour chrome with every control still bounded and labelled.
+
+**Touch targets (item 107).** Programmatic bounding-box audit at 360px
+(extra_touches at 1280 layouts re-measured at 360 for flows): baseline
+sub-44 controls were brand links (24/27px tall), the `Staff` nav link
+(40px wide), filter-row fields (40px), manual/override/reset/inline-code
+fields (38px), the event-name link (21px), checkbox-row height, error-
+summary links (21px, found by sol-loop), and the focused skip link
+(40px). All raised to the 44px floor (`--touch-min`): brand min-height,
+nav `min-width`, filter/manual/override/reset/inline-code min-heights,
+`.event-row div a`, `.checkbox` rows, `#form-error a`, `.skip-link`. A web
+test now fails on any `min-height: 38px|40px` in `app.css`. After the
+fix: zero sub-44 outside logged exceptions. Exceptions logged with
+reasons: native checkbox/radio boxes (browser-sized; their label rows
+now carry the 44px target — recorded per page in `touch_exceptions`);
+inline text links inside prose/error copy ride line-height and are not
+primary targets (they are the `#form-error a` 44px links above, plus
+ordinary in-sentence links).
+
+**Reflow 320 (item 108).** 320px is now a screenshot-harness viewport:
+every one of the 126 captures asserts `scrollWidth <= innerWidth` at
+320/360/768/1280 and passed. The audit harness independently records
+`overflow_320`/`overflow_360` per page (all `sw == iw == 320`) — no
+horizontal scroll, no loss of content/function at 320 CSS px (= 200%
+zoom at 640px / 400% at 1280px, WCAG 1.4.10). Two-focusable pages
+(public-locked/error) walk correctly (skip → brand → wrap).
+
+**Lighthouse (item 110).** Ran for real, locally, via `npx lighthouse`
+(not a repo dependency — nothing added) against the Playwright Chromium
+build (`CHROME_PATH`), dashboard behind a session cookie passed through
+a config file's `extraHeaders` (the Windows `npx` shim mangles inline
+JSON headers). Scores: public accessibility **100** / performance **100**
+(FCP 1.0 s, LCP 1.0 s, TBT 40 ms, CLS 0); dashboard accessibility **100**
+/ performance **100** (FCP 1.0 s, LCP 1.0 s, TBT 70 ms, CLS 0). Budget
+≥90 a11y met on both; no substitution needed. Playwright
+PerformanceObserver cross-check in the harness: public FCP/LCP 228 ms,
+dashboard 60 ms (local loopback, warm).
+
+**Screenshots.** Full run: 126 PNGs (31 states × 4 widths
+320/360/768/1280 + poster-print + student-pin-print), zero overflow at
+every width. Plus audit-harness captures: `forced-colors-{public,login,
+dashboard}.png`, `reflow320-*.png` (19). Visually verified: public and
+dashboard forced-colors (system colours, bounded controls, Highlight
+focus rectangle on main), public at 320 (form stacks, 56px targets).
+
+**Review dispositions.** sol-loop 3 rounds (session-default model):
+R1 S1–S6, R2 S2/S7–S9 fixed as recorded above; R3 APPROVE. code-review
+Standards: ledger absence (this entry), chromium-fallback duplication
+(deduped into one `launch_chromium` helper, guarded per S6), template
+snippet repetition (inherent to per-field Go-template conditionals;
+declined), harness tuple shape (dev-only; declined). code-review Spec:
+Lighthouse now recorded above; keyboard walk deepened to full traversal
+with wrap gating; axe states extended to error/checkout/backup flows;
+touch exceptions recorded in JSON; blanket `aria-invalid` replaced by
+handler-passed sets; harness exit gate extended to every recorded class.
+
+**§9 defaults (PR-12).**
+- §9-118: axe-core vendored (no node project file exists in the repo;
+  `npm pack axe-core@4.14.1` once, `axe.min.js` committed under
+  `scripts/a11y/`, injected via CDP because CSP blocks script tags).
+  Dev-only: never served by the binary, runtime stays fully offline.
+- §9-119: Lighthouse via `npx` + Playwright Chromium, dashboard cookie
+  via config-file `extraHeaders`; scores 100/100 both pages (§ above).
+  No repo dependency added for either tool.
+- §9-120: login `autofocus` removed (supersedes PR-11 §9-117's retention
+  for this one form): skip-link-first tab order + SR orientation win
+  over single-form convenience. Pinned by a web test.
+- §9-121: generic-error forms (login, public check-in) associate their
+  summaries with `aria-describedby` only — never `aria-invalid` — so
+  the single generic message cannot become a field oracle. Specific-
+  validation forms (events, bulk, password) get exact per-field
+  `aria-invalid` sets from the handler.
+- §9-122: date-segment outline exception (§ above keyboard) is a
+  Chromium internal-controls artifact; logged per-control in the audit
+  JSON, gated to date/datetime inputs only.
+
+Coverage (final gate): `internal/http` 82.1%, `internal/repo` 81.7%,
+`web` 86.7%, `internal/auth` 97.4%, `internal/migrate` 82.5%,
+`internal/config` 95.7%, `internal/db` 68.1%, `attendancething` (main)
+56.6%. §6 bar met for http/repo/auth/migrate; no padding tests (the new
+web tests pin scope/association/touch-floor/motion rules already
+enforced by the harness).
 
 PR-03 commits (branch `phase-03-db-migrations`):
 

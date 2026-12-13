@@ -76,6 +76,7 @@
       label.textContent = group.name;
       var track = document.createElement('span');
       track.className = 'bar-track';
+      track.setAttribute('aria-hidden', 'true');
       var fill = document.createElement('span');
       fill.className = 'bar-fill';
       fill.style.width = (max > 0 ? Math.round((group.count / max) * 100) : 0) + '%';

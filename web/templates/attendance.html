@@ -5,15 +5,15 @@
   <h1 id="checkin-title">{{if .Event}}{{.Event.Name}}{{else}}Attendance unavailable{{end}}</h1>
   {{if .Event}}<p class="event-meta">{{.Event.Venue}} · {{.EventDateText}}</p>
   <p>Enter your name and section below so we can record your attendance.</p>{{end}}
-  {{if .Message}}<div class="alert {{if .Error}}error{{else}}notice{{end}}" role="alert">{{.Message}}</div>{{end}}
+  {{if .Message}}<div class="alert {{if .Error}}error{{else}}notice{{end}}" role="alert"{{if .Error}} id="form-error"{{end}}>{{.Message}}</div>{{end}}
   {{if and .Event (not .Locked)}}
   <form method="post" action="{{.FormAction}}" class="stack attendance-form" data-submit-form>
     <input type="hidden" name="csrf" value="{{.CSRF}}">
     <div class="field"><label for="first-name">First name</label><input id="first-name" name="first_name" value="{{.FirstName}}" autocomplete="given-name" required maxlength="80"></div>
     <div class="field"><label for="last-name">Last name</label><input id="last-name" name="last_name" value="{{.LastName}}" autocomplete="family-name" required maxlength="80"></div>
     <div class="field"><label for="section">Section</label>{{if .Sections}}<select id="section" name="section" required><option value="" disabled {{if not .Section}}selected{{end}}>Select your section</option>{{range .Sections}}<option value="{{.}}" {{if eq . $.Section}}selected{{end}}>{{.}}</option>{{end}}</select>{{else}}<input id="section" name="section" value="{{.Section}}" required maxlength="40">{{end}}</div>
-    <div class="field"><label for="attendance-pin">Attendance PIN</label><input id="attendance-pin" name="attendance_pin" type="password" inputmode="numeric" pattern="[0-9]{6}" autocomplete="off" spellcheck="false" required maxlength="6"></div>
-    <div class="field"><label for="event-code">Event code</label><input id="event-code" name="event_code" type="text" inputmode="numeric" autocomplete="one-time-code" spellcheck="false" required maxlength="12"></div>
+    <div class="field"><label for="attendance-pin">Attendance PIN</label><input id="attendance-pin" name="attendance_pin" type="password" inputmode="numeric" pattern="[0-9]{6}" autocomplete="off" spellcheck="false" required maxlength="6"{{if .Error}} aria-describedby="form-error"{{end}}></div>
+    <div class="field"><label for="event-code">Event code</label><input id="event-code" name="event_code" type="text" inputmode="numeric" autocomplete="one-time-code" spellcheck="false" required maxlength="12"{{if .Error}} aria-describedby="form-error"{{end}}></div>
     <button class="button primary" type="submit">Submit attendance</button>
   </form>
   {{end}}

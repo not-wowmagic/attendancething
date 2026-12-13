@@ -4,12 +4,12 @@
   <div class="school-kicker">AUTHORIZED STAFF ONLY</div>
   <h1>Admin sign in</h1>
   <p>Use your local attendance administrator account.</p>
-  {{if .Error}}<div class="alert error error-summary" role="alert">{{.Error}}</div>{{end}}
+  {{if .Error}}<div class="alert error error-summary" role="alert" id="form-error">{{.Error}}</div>{{end}}
   <form method="post" action="/admin/login" class="stack">
     <label for="username">Username</label>
-    <input id="username" name="username" autocomplete="username" spellcheck="false" required autofocus>
+    <input id="username" name="username" autocomplete="username" spellcheck="false" required{{if .Error}} aria-describedby="form-error"{{end}}>
     <label for="password">Password</label>
-    <input id="password" name="password" type="password" autocomplete="current-password" required>
+    <input id="password" name="password" type="password" autocomplete="current-password" required{{if .Error}} aria-describedby="form-error"{{end}}>
     <button class="button primary" type="submit">Sign in</button>
   </form>
 </section>

@@ -38,7 +38,7 @@
 <section class="panel">
   <div class="table-wrap">
     <table class="stack-table">
-      <thead><tr><th>Time</th><th>Action</th><th>Result</th><th>Event</th><th>Student</th><th>Details</th></tr></thead>
+      <thead><tr><th scope="col">Time</th><th scope="col">Action</th><th scope="col">Result</th><th scope="col">Event</th><th scope="col">Student</th><th scope="col">Details</th></tr></thead>
       <tbody>
         {{range .Logs}}
         <tr><td data-label="Time">{{.TimeText}}</td><td data-label="Action">{{.Action}}</td><td data-label="Result"><span class="status">{{.Result}}</span></td><td data-label="Event">{{.EventText}}</td><td data-label="Student">{{.StudentText}}</td><td data-label="Details"><code>{{.Metadata}}</code></td></tr>

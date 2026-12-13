@@ -47,6 +47,7 @@ type eventsPageData struct {
 	// validation failure (PR-11 item 99; status stays 400). The event
 	// code is never echoed back.
 	Error           string
+	Invalid         map[string]bool // PR-12: fields the error concerns (aria-invalid)
 	Name            string
 	Venue           string
 	Description     string
@@ -107,8 +108,10 @@ func parseLocalInput(raw string, loc *time.Location) (time.Time, error) {
 // parseEventInput validates the create/edit fields: required name/venue,
 // parseable date and times, Python's opening ≤ start ≤ late ≤ closing chain
 // (app/main.py:251-252), and optional checkout pair ordering (§9: Python
-// never validates checkout because no route uses it).
-func (s *Server) parseEventInput(r *stdhttp.Request) (eventInput, string) {
+// never validates checkout because no route uses it). The returned invalid
+// set names exactly the field(s) the message concerns (PR-12 item 105:
+// aria-invalid is emitted per concerned field, never blanket).
+func (s *Server) parseEventInput(r *stdhttp.Request) (eventInput, string, map[string]bool) {
 	loc := s.locationOrUTC()
 	in := eventInput{
 		Name:        strings.TrimSpace(r.PostFormValue("name")),
@@ -116,11 +119,18 @@ func (s *Server) parseEventInput(r *stdhttp.Request) (eventInput, string) {
 		Description: strings.TrimSpace(r.PostFormValue("description")),
 	}
 	if in.Name == "" || in.Venue == "" {
-		return in, msgEventRequired
+		inv := map[string]bool{}
+		if in.Name == "" {
+			inv["name"] = true
+		}
+		if in.Venue == "" {
+			inv["venue"] = true
+		}
+		return in, msgEventRequired, inv
 	}
 	date, err := time.ParseInLocation("2006-01-02", strings.TrimSpace(r.PostFormValue("event_date")), time.UTC)
 	if err != nil {
-		return in, msgEventInvalidTime
+		return in, msgEventInvalidTime, map[string]bool{"event_date": true}
 	}
 	in.EventDate = date
 	for _, f := range []struct {
@@ -134,30 +144,32 @@ func (s *Server) parseEventInput(r *stdhttp.Request) (eventInput, string) {
 	} {
 		t, err := parseLocalInput(r.PostFormValue(f.field), loc)
 		if err != nil {
-			return in, msgEventInvalidTime
+			return in, msgEventInvalidTime, map[string]bool{f.field: true}
 		}
 		*f.dst = t
 	}
 	if in.AttendanceOpen.After(in.EventStart) || in.EventStart.After(in.LateAfter) ||
 		in.LateAfter.After(in.AttendanceClose) {
-		return in, msgEventTimesOrder
+		return in, msgEventTimesOrder, map[string]bool{
+			"attendance_open": true, "event_start": true,
+			"late_after": true, "attendance_close": true}
 	}
 	rawOpen := strings.TrimSpace(r.PostFormValue("checkout_open"))
 	rawClose := strings.TrimSpace(r.PostFormValue("checkout_close"))
 	if (rawOpen == "") != (rawClose == "") {
-		return in, msgCheckoutPair
+		return in, msgCheckoutPair, map[string]bool{"checkout_open": true, "checkout_close": true}
 	}
 	if rawOpen != "" {
 		open, err := parseLocalInput(rawOpen, loc)
 		if err != nil {
-			return in, msgEventInvalidTime
+			return in, msgEventInvalidTime, map[string]bool{"checkout_open": true}
 		}
 		close, err := parseLocalInput(rawClose, loc)
 		if err != nil {
-			return in, msgEventInvalidTime
+			return in, msgEventInvalidTime, map[string]bool{"checkout_close": true}
 		}
 		if open.After(close) {
-			return in, msgCheckoutOrder
+			return in, msgCheckoutOrder, map[string]bool{"checkout_open": true, "checkout_close": true}
 		}
 		// PR-09 (item 79): checkout cannot open before check-in opens.
 		// No upper relation to the attendance window is imposed —
@@ -165,11 +177,11 @@ func (s *Server) parseEventInput(r *stdhttp.Request) (eventInput, string) {
 		// leave after check-in ends), and a null pair falls back to the
 		// event window at checkout time (§9).
 		if open.Before(in.AttendanceOpen) {
-			return in, msgCheckoutBeforeOpen
+			return in, msgCheckoutBeforeOpen, map[string]bool{"checkout_open": true, "attendance_open": true}
 		}
 		in.CheckoutOpen, in.CheckoutClose = &open, &close
 	}
-	return in, ""
+	return in, "", map[string]bool{}
 }
 
 // eventFromInput builds the repo row for a new event; applyEventInput is the
@@ -248,7 +260,7 @@ func (s *Server) eventsPage(w stdhttp.ResponseWriter, r *stdhttp.Request) {
 		})
 	}
 	s.renderAdmin(w, s.adminTemplate(adminEventsPage),
-		eventsPageData{User: user, CSRF: rawCSRF(r), Active: "events", Events: rows})
+		eventsPageData{User: user, CSRF: rawCSRF(r), Active: "events", Events: rows, Invalid: map[string]bool{}})
 }
 
 // eventsCreate is POST /admin/events (app/main.py:233-260): validate the
@@ -265,12 +277,12 @@ func (s *Server) eventsCreate(w stdhttp.ResponseWriter, r *stdhttp.Request) {
 	}
 	code, ok := validateEventCode(r.PostFormValue("event_code"))
 	if !ok {
-		s.renderEventCreateError(w, r, user, msgEventCode)
+		s.renderEventCreateError(w, r, user, msgEventCode, map[string]bool{"event_code": true})
 		return
 	}
-	in, msg := s.parseEventInput(r)
+	in, msg, invalid := s.parseEventInput(r)
 	if msg != "" {
-		s.renderEventCreateError(w, r, user, msg)
+		s.renderEventCreateError(w, r, user, msg, invalid)
 		return
 	}
 	now := s.now()
@@ -310,7 +322,7 @@ func (s *Server) eventsCreate(w stdhttp.ResponseWriter, r *stdhttp.Request) {
 // renderEventCreateError re-renders the events page at 400 with the
 // validation summary at the top and the submitted (non-secret) values
 // preserved (PR-11 item 99). The event list reloads exactly as the GET does.
-func (s *Server) renderEventCreateError(w stdhttp.ResponseWriter, r *stdhttp.Request, user repo.AdminUser, msg string) {
+func (s *Server) renderEventCreateError(w stdhttp.ResponseWriter, r *stdhttp.Request, user repo.AdminUser, msg string, invalid map[string]bool) {
 	events, err := s.store.ListEvents(r.Context())
 	if err != nil {
 		s.logger.Error("list events", "error", err)
@@ -325,7 +337,7 @@ func (s *Server) renderEventCreateError(w stdhttp.ResponseWriter, r *stdhttp.Req
 		})
 	}
 	s.renderAdminStatus(w, s.adminTemplate(adminEventsPage), eventsPageData{
-		User: user, CSRF: rawCSRF(r), Active: "events", Events: rows, Error: msg,
+		User: user, CSRF: rawCSRF(r), Active: "events", Events: rows, Error: msg, Invalid: invalid,
 		Name: r.PostFormValue("name"), Venue: r.PostFormValue("venue"),
 		Description: r.PostFormValue("description"), EventDate: r.PostFormValue("event_date"),
 		AttendanceOpen: r.PostFormValue("attendance_open"), EventStart: r.PostFormValue("event_start"),
@@ -562,6 +574,7 @@ type eventFormPageData struct {
 	CSRF            string
 	Active          string
 	Error           string
+	Invalid         map[string]bool // PR-12: fields the error concerns (aria-invalid)
 	EventID         int64
 	Name            string
 	Venue           string
@@ -606,7 +619,7 @@ func (s *Server) eventEditPage(w stdhttp.ResponseWriter, r *stdhttp.Request) {
 	user, _, _ := adminFromContext(r)
 	loc := s.locationOrUTC()
 	data := eventFormPageData{
-		User: user, CSRF: rawCSRF(r), Active: "events", EventID: ev.ID,
+		User: user, CSRF: rawCSRF(r), Active: "events", EventID: ev.ID, Invalid: map[string]bool{},
 		Name: ev.Name, Venue: ev.Venue, Description: ev.Description,
 		EventDate:       eventDateISO(ev),
 		AttendanceOpen:  localInputValue(ev.AttendanceOpen, loc),
@@ -629,12 +642,12 @@ func (s *Server) eventEditPost(w stdhttp.ResponseWriter, r *stdhttp.Request) {
 	if !ok {
 		return
 	}
-	in, msg := s.parseEventInput(r)
+	in, msg, invalid := s.parseEventInput(r)
 	if msg != "" {
 		// Inline validation summary with preserved values (item 99);
 		// status stays 400 like the templated error before it.
 		s.renderAdminStatus(w, s.adminTemplate(adminEventFormPage), eventFormPageData{
-			User: user, CSRF: rawCSRF(r), Active: "events", Error: msg, EventID: id,
+			User: user, CSRF: rawCSRF(r), Active: "events", Error: msg, Invalid: invalid, EventID: id,
 			Name: r.PostFormValue("name"), Venue: r.PostFormValue("venue"),
 			Description: r.PostFormValue("description"), EventDate: r.PostFormValue("event_date"),
 			AttendanceOpen: r.PostFormValue("attendance_open"), EventStart: r.PostFormValue("event_start"),

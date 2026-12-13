@@ -8,7 +8,7 @@
   <p>These are the counts a prune run would act on right now, using the same rules as the Python prune script. Failed attempts and device sessions count only when strictly older than <strong>{{.RetentionDays}} days</strong> (earlier than {{.CutoffText}}); login sessions count when already expired. This page changes nothing — the prune itself runs from the command line with the server stopped.</p>
   <div class="table-wrap">
     <table class="stack-table">
-      <thead><tr><th>What</th><th>Rows</th><th>Prune action</th></tr></thead>
+      <thead><tr><th scope="col">What</th><th scope="col">Rows</th><th scope="col">Prune action</th></tr></thead>
       <tbody>
         <tr><td data-label="What">Failed check-in attempts older than the retention window</td><td data-label="Rows">{{.FailedAttempts}}</td><td data-label="Prune action">Deleted</td></tr>
         <tr><td data-label="What">Device sessions older than the retention window</td><td data-label="Rows">{{.SessionsToScrub}}</td><td data-label="Prune action">IP and user-agent scrubbed</td></tr>

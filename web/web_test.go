@@ -35,6 +35,22 @@ func TestStaticFSContainsTokens(t *testing.T) {
 			t.Errorf("app.css component CSS contains %q outside :root (tokens only consume)", bad)
 		}
 	}
+	// PR-12 item 107: no interactive control below the 44px touch floor.
+	for _, bad := range []string{"min-height: 38px", "min-height: 40px"} {
+		if strings.Contains(css, bad) {
+			t.Errorf("app.css still contains sub-44 touch target %q", bad)
+		}
+	}
+	// PR-12 item 106: reduced-motion kills transitions; forced-colors
+	// redraws meaning-bearing boundaries with system colours.
+	for _, want := range []string{
+		"@media (prefers-reduced-motion: reduce)", "transition: none !important",
+		"@media (forced-colors: active)", "Highlight", "CanvasText", "ButtonFace",
+	} {
+		if !strings.Contains(css, want) {
+			t.Errorf("app.css missing motion/forced-colors rule %q", want)
+		}
+	}
 }
 
 func TestLoginTemplatesRender(t *testing.T) {
@@ -55,6 +71,11 @@ func TestLoginTemplatesRender(t *testing.T) {
 		if !strings.Contains(out, want) {
 			t.Errorf("login page missing %q:\n%.400q", want, out)
 		}
+	}
+	// PR-12 item 104: no autofocus -- the skip link must be the first Tab
+	// stop on the login page too (supersedes the PR-11 §9-117 retention).
+	if strings.Contains(out, "autofocus") {
+		t.Error("login page must not autofocus (skip link must be first in tab order)")
 	}
 	// The error-page set must stay independent (no title/content collision).
 	errTmpl, err := Templates()
@@ -194,7 +215,7 @@ func TestAdminTemplatesParseAndRender(t *testing.T) {
 	}
 
 	events := map[string]any{
-		"User": user, "CSRF": "csrf-token", "Active": "events",
+		"User": user, "CSRF": "csrf-token", "Active": "events", "Invalid": map[string]bool{},
 		"Events": []map[string]any{{"ID": int64(1), "Name": "Seed Event", "Venue": "Gymnasium",
 			"DateText": "2026-12-13", "StatusTitle": "Active"}},
 	}
@@ -215,7 +236,7 @@ func TestAdminTemplatesParseAndRender(t *testing.T) {
 		}
 	}
 	buf.Reset()
-	emptyEvents := map[string]any{"User": user, "CSRF": "csrf-token", "Active": "events"}
+	emptyEvents := map[string]any{"User": user, "CSRF": "csrf-token", "Active": "events", "Invalid": map[string]bool{}}
 	if err := pages.Events.ExecuteTemplate(&buf, "base", emptyEvents); err != nil {
 		t.Fatal(err)
 	}
@@ -276,7 +297,7 @@ func TestAdminTemplatesParseAndRender(t *testing.T) {
 
 	buf.Reset()
 	if err := pages.EventForm.ExecuteTemplate(&buf, "base", map[string]any{
-		"User": user, "CSRF": "csrf-token", "Active": "events", "EventID": int64(1),
+		"User": user, "CSRF": "csrf-token", "Active": "events", "EventID": int64(1), "Invalid": map[string]bool{},
 		"Name": "Seed Event", "Venue": "Gymnasium", "Description": "", "EventDate": "2026-12-13",
 		"AttendanceOpen": "2026-12-13T08:00", "EventStart": "2026-12-13T09:00",
 		"LateAfter": "2026-12-13T09:15", "AttendanceClose": "2026-12-13T12:00",
@@ -378,5 +399,63 @@ func TestTemplatesRenderBase(t *testing.T) {
 		if !strings.Contains(out, want) {
 			t.Errorf("base shell missing %q:\n%.400q", want, out)
 		}
+	}
+}
+
+// PR-12 items 105/109: every table header carries scope="col", and form
+// error summaries are associated with their fields (aria-invalid +
+// aria-describedby="form-error") with a link into the form.
+func TestA11yScopeAndErrorAssociation(t *testing.T) {
+	pages, err := AdminTemplates()
+	if err != nil {
+		t.Fatalf("AdminTemplates: %v", err)
+	}
+	user := map[string]any{"Role": "event_admin", "FullName": "Test Event Admin"}
+	var buf bytes.Buffer
+	if err := pages.Dashboard.ExecuteTemplate(&buf, "base", map[string]any{
+		"User": user, "CSRF": "csrf-token", "Active": "dashboard",
+		"Event": nil, "Events": []map[string]any{}, "SelectedID": int64(0),
+		"Expected": 0, "Present": 0, "Late": 0, "Remaining": 0,
+		"RateText": "0", "ServerTime": "08:00:00 AM",
+		"Recent": []map[string]any{{"Name": "Ana Cruz", "Number": "2026000002", "TimeText": "08:00:00 AM", "TimeOutText": "", "Status": "present", "StatusTitle": "Present"}},
+		"Groups": []map[string]any{},
+	}); err != nil {
+		t.Fatalf("dashboard render: %v", err)
+	}
+	if !strings.Contains(buf.String(), `<th scope="col">Student</th>`) {
+		t.Errorf("dashboard thead missing scope=col:\n%.400q", buf.String())
+	}
+	buf.Reset()
+	if err := pages.Events.ExecuteTemplate(&buf, "base", map[string]any{
+		"User": user, "CSRF": "csrf-token", "Active": "events",
+		"Error": "Check the schedule order.", "Events": []map[string]any{},
+		"Invalid": map[string]bool{"attendance_open": true, "event_start": true},
+	}); err != nil {
+		t.Fatalf("events render: %v", err)
+	}
+	out := buf.String()
+	for _, want := range []string{
+		`id="form-error"`, `aria-invalid="true" aria-describedby="form-error"`,
+		`href="#name"`, `name="attendance_open"`,
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("events error render missing %q:\n%.400q", want, out)
+		}
+	}
+	// sol-loop R2 S2: aria-invalid only on the concerned fields, never blanket.
+	if n := strings.Count(out, `aria-invalid="true"`); n != 2 {
+		t.Errorf("events error render aria-invalid count = %d, want 2 (attendance_open+event_start only)", n)
+	}
+	buf.Reset()
+	if err := pages.BulkAssign.ExecuteTemplate(&buf, "base", map[string]any{
+		"User": user, "CSRF": "csrf-token", "Active": "events", "EventID": int64(1),
+		"EventName": "Seed Event", "Error": "Pick at least one criterion.",
+		"Programs": []string{"BSIT"}, "Years": []string{"1"}, "Sections": []string{"1-1"},
+		"Selected": map[string]any{"Program": "", "YearLevel": "", "Section": "", "WholeRoster": false},
+	}); err != nil {
+		t.Fatalf("bulk render: %v", err)
+	}
+	if !strings.Contains(buf.String(), `id="program" aria-invalid="true" aria-describedby="form-error"`) {
+		t.Errorf("bulk error render missing field association:\n%.400q", buf.String())
 	}
 }

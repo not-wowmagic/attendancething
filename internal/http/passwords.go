@@ -34,6 +34,7 @@ type accountPasswordData struct {
 	CSRF    string
 	Active  string
 	Error   string
+	Invalid map[string]bool // PR-12: fields the error concerns (aria-invalid)
 	Message string
 }
 
@@ -42,7 +43,7 @@ type accountPasswordData struct {
 func (s *Server) accountPasswordPage(w stdhttp.ResponseWriter, r *stdhttp.Request) {
 	user, _, _ := adminFromContext(r)
 	s.renderAccountPassword(w, stdhttp.StatusOK, accountPasswordData{
-		User: user, CSRF: rawCSRF(r), Active: "account",
+		User: user, CSRF: rawCSRF(r), Active: "account", Invalid: map[string]bool{},
 		Message: changedNotice(r),
 	})
 }
@@ -68,22 +69,22 @@ func (s *Server) accountPasswordPost(w stdhttp.ResponseWriter, r *stdhttp.Reques
 	if !s.checkAdminCSRF(w, r, session) {
 		return
 	}
-	fail := func(msg string) {
+	fail := func(msg string, invalid map[string]bool) {
 		s.renderAccountPassword(w, stdhttp.StatusBadRequest, accountPasswordData{
-			User: user, CSRF: rawCSRF(r), Active: "account", Error: msg,
+			User: user, CSRF: rawCSRF(r), Active: "account", Error: msg, Invalid: invalid,
 		})
 	}
 	if !auth.VerifyPassword(user.PasswordHash, r.PostFormValue("current_password")) {
-		fail(msgCurrentPasswordWrong)
+		fail(msgCurrentPasswordWrong, map[string]bool{"current_password": true})
 		return
 	}
 	newPassword := r.PostFormValue("new_password")
 	if err := auth.ValidatePassword(newPassword); err != nil {
-		fail(err.Error())
+		fail(err.Error(), map[string]bool{"new_password": true, "confirm_password": true})
 		return
 	}
 	if newPassword != r.PostFormValue("confirm_password") {
-		fail(msgPasswordsMismatch)
+		fail(msgPasswordsMismatch, map[string]bool{"new_password": true, "confirm_password": true})
 		return
 	}
 	hash, err := auth.HashPassword(newPassword)

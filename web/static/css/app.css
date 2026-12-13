@@ -79,6 +79,11 @@ body { margin: 0; min-height: 100dvh; }
 a { color: var(--color-primary); }
 a:hover { color: var(--color-primary-hover); }
 :focus-visible { outline: 3px solid var(--color-focus); outline-offset: 2px; }
+/* Date/datetime inputs take several Tab stops (one per segment) and
+   Chromium drops :focus-visible after the first segment, which would
+   blank the indicator mid-control; hold the outline for the whole
+   control while it has focus (PR-12 keyboard walk). */
+input[type="date"]:focus, input[type="datetime-local"]:focus { outline: 3px solid var(--color-focus); outline-offset: 2px; }
 /* Interaction affordances (antislop R-39): pointer on every enabled
    control, not-allowed on disabled, distinct hover/active states. */
 a[href], button:not(:disabled), select:not(:disabled), summary,
@@ -106,7 +111,9 @@ code { overflow-wrap: anywhere; }
   background: var(--color-surface); color: var(--color-primary);
   padding: var(--space-1) var(--space-2); border-radius: var(--radius-sm);
   box-shadow: var(--shadow-sm); font-weight: 700;
+  min-height: var(--touch-min); display: inline-flex; align-items: center;
 }
+#form-error a { display: inline-flex; align-items: center; min-height: var(--touch-min); }
 .skip-link:focus, .skip-link:focus-visible { top: var(--space-1); }
 
 .public-body { display: flex; flex-direction: column; min-height: 100dvh; }
@@ -114,7 +121,7 @@ code { overflow-wrap: anywhere; }
   background: var(--color-primary); color: var(--color-on-primary);
   padding: calc(var(--space-2) + env(safe-area-inset-top)) var(--space-2) var(--space-2);
 }
-.site-header .brand { color: var(--color-on-primary); font-weight: 800; text-decoration: none; font-size: var(--text-lg); }
+.site-header .brand { color: var(--color-on-primary); font-weight: 800; text-decoration: none; font-size: var(--text-lg); min-height: var(--touch-min); display: inline-flex; align-items: center; }
 .site-footer {
   color: var(--color-muted); font-size: var(--text-sm); text-align: center;
   padding: var(--space-2) var(--space-2) calc(var(--space-2) + env(safe-area-inset-bottom));
@@ -199,14 +206,15 @@ code { overflow-wrap: anywhere; }
   padding-right: max(var(--space-2), env(safe-area-inset-right));
   background: var(--color-primary); color: var(--color-on-primary);
 }
-.admin-header .brand { color: var(--color-on-primary); font-weight: 800; text-decoration: none; font-size: var(--text-lg); }
+.admin-header .brand { color: var(--color-on-primary); font-weight: 800; text-decoration: none; font-size: var(--text-lg); min-height: var(--touch-min); display: inline-flex; align-items: center; }
 /* Focus on navy (sol-loop R1 S1): the blue token is 1.72:1 on navy, below
    the 3:1 non-text floor; gold is 5.61:1 on navy. */
 .admin-header :focus-visible, .site-header :focus-visible { outline-color: var(--color-accent); }
 .admin-header nav { display: flex; flex-wrap: wrap; gap: var(--space-05) var(--space-2); min-width: 0; }
 .admin-header nav a {
   color: var(--color-on-primary); text-decoration: none; padding: var(--space-1) var(--space-05);
-  min-height: var(--touch-min); display: inline-flex; align-items: center; border-bottom: 3px solid transparent;
+  min-height: var(--touch-min); min-width: var(--touch-min); justify-content: center;
+  display: inline-flex; align-items: center; border-bottom: 3px solid transparent;
 }
 .admin-header nav a[aria-current="page"] { border-bottom-color: var(--color-accent); font-weight: 700; }
 .admin-header form { margin-left: auto; }
@@ -260,7 +268,8 @@ code { overflow-wrap: anywhere; }
 .form-grid label, .stack label { display: grid; gap: 6px; }
 .stack textarea { width: 100%; padding: 10px 12px; font: inherit; border: 1px solid var(--color-border); border-radius: var(--radius-sm); background: var(--color-surface); color: var(--color-ink); }
 .muted { color: var(--color-muted); font-size: .875rem; font-weight: 400; }
-.checkbox { display: flex; gap: 8px; align-items: center; font-weight: 600; }
+.checkbox { display: flex; gap: 8px; align-items: center; font-weight: 600; min-height: var(--touch-min); }
+.event-row div a { display: inline-flex; align-items: center; min-height: var(--touch-min); }
 .checkbox input { min-height: 0; width: auto; }
 .button.secondary { color: var(--color-primary); background: var(--color-surface); border-color: var(--color-primary); }
 .button.ghost { color: var(--color-primary); background: transparent; border-color: var(--color-border); text-decoration: none; }
@@ -276,7 +285,7 @@ code { overflow-wrap: anywhere; }
 .detail-list dd { margin: 0; overflow-wrap: anywhere; }
 .action-stack { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: end; }
 .action-stack form { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; }
-.inline-code-form input { min-height: 38px; width: min(180px, 100%); padding: 6px 10px; border: 1px solid var(--color-border); border-radius: var(--radius-sm); font: inherit; }
+.inline-code-form input { min-height: var(--touch-min); width: min(180px, 100%); padding: 6px 10px; border: 1px solid var(--color-border); border-radius: var(--radius-sm); font: inherit; }
 .status.present, .status.late { font-weight: 700; }
 .status.closed { color: var(--color-muted); }
 /* Status badges (item 101): text always carries the meaning; colour and
@@ -302,13 +311,13 @@ fieldset {
 legend { font-weight: 700; padding: 0 var(--space-1); }
 .filter-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; }
 .filter-row label { font-weight: 600; font-size: .875rem; }
-.filter-row input, .filter-row select { min-height: 40px; padding: 6px 10px; border: 1px solid var(--color-border); border-radius: var(--radius-sm); font: inherit; max-width: 100%; min-width: 0; }
+.filter-row input, .filter-row select { min-height: var(--touch-min); padding: 6px 10px; border: 1px solid var(--color-border); border-radius: var(--radius-sm); font: inherit; max-width: 100%; min-width: 0; }
 .filter-row input { flex: 1 1 220px; }
 .pager { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; margin-top: 10px; color: var(--color-muted); font-size: .875rem; }
 .status.inactive { color: var(--color-muted); }
 .override-form, .reset-form { display: flex; flex-direction: column; gap: 6px; }
 .override-form { min-width: 180px; }
-.override-form input, .reset-form input { min-height: 38px; padding: 6px 8px; border: 1px solid var(--color-border); border-radius: var(--radius-sm); font: inherit; width: 100%; min-width: 0; max-width: 100%; }
+.override-form input, .reset-form input { min-height: var(--touch-min); padding: 6px 8px; border: 1px solid var(--color-border); border-radius: var(--radius-sm); font: inherit; width: 100%; min-width: 0; max-width: 100%; }
 .manual-form { display: flex; flex-direction: column; gap: 6px; width: 100%; min-width: 180px; max-width: 260px; }
 .manual-form label { font-weight: 600; font-size: var(--text-sm); }
 .students-table thead th { position: sticky; top: 0; background: var(--color-surface); z-index: 1; }
@@ -319,7 +328,7 @@ legend { font-weight: 700; padding: 0 var(--space-1); }
 @media screen and (min-width: 641px) {
   .students-wrap { max-height: 70vh; overflow-y: auto; }
 }
-.manual-form select, .manual-form input, .manual-form button { min-height: 38px; padding: 6px 8px; border: 1px solid var(--color-border); border-radius: var(--radius-sm); font: inherit; width: 100%; min-width: 0; max-width: 100%; }
+.manual-form select, .manual-form input, .manual-form button { min-height: var(--touch-min); padding: 6px 8px; border: 1px solid var(--color-border); border-radius: var(--radius-sm); font: inherit; width: 100%; min-width: 0; max-width: 100%; }
 .pin-value { font-family: var(--font-mono); font-size: clamp(2rem, 6vw, 3rem); letter-spacing: .18em; padding: 12px 0; }
 .one-time-secret { max-width: 560px; }
 .stack label.checkbox { display: flex; gap: 8px; align-items: center; }
@@ -344,4 +353,26 @@ legend { font-weight: 700; padding: 0 var(--space-1); }
   .poster-sheet { border: 0; }
   .poster-sheet .poster-qr { width: 70mm; }
   .poster-steps { text-align: left; }
+}
+
+/* PR-12 item 106: forced colors (Windows High Contrast). Backgrounds and
+   brand colours are stripped by the OS, so every boundary that carries
+   meaning is redrawn with system colours: CanvasText edges, ButtonFace/
+   ButtonText controls, Highlight focus. */
+@media (forced-colors: active) {
+  :focus-visible { outline-color: Highlight; }
+  a { color: LinkText; }
+  .admin-header, .site-header { background: Canvas; color: CanvasText; border-bottom: 1px solid CanvasText; forced-color-adjust: auto; }
+  .admin-header .brand, .site-header .brand, .admin-header nav a { color: CanvasText; }
+  .admin-header nav a[aria-current="page"] { border-bottom-color: Highlight; }
+  .button { border: 1px solid ButtonText; box-shadow: none; }
+  .button.primary, .button.danger { background: ButtonFace; color: ButtonText; forced-color-adjust: auto; }
+  .button.secondary, .button.ghost { background: ButtonFace; color: ButtonText; }
+  .panel, .error-card, fieldset, .alert, .status, .skip-link, .checkout-too-early, .checkout-closed {
+    border: 1px solid CanvasText; box-shadow: none;
+  }
+  input, select, textarea { border: 1px solid CanvasText; forced-color-adjust: auto; }
+  .bar-track { border: 1px solid CanvasText; }
+  .bar-fill { background: Highlight; forced-color-adjust: none; }
+  .panel th, .panel td, .bar-list div, .event-row { border-bottom-color: CanvasText; }
 }
