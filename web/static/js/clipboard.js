@@ -6,16 +6,21 @@
   var btn = document.getElementById('copy-pin');
   var pin = document.getElementById('pin-value');
   if (!btn || !pin) { return; }
+  var status = document.getElementById('copy-status');
+  function feedback(message) {
+    btn.textContent = message;
+    if (status) { status.textContent = message; }
+  }
   btn.addEventListener('click', function () {
     var text = pin.textContent.trim();
     if (navigator.clipboard && navigator.clipboard.writeText) {
       navigator.clipboard.writeText(text).then(function () {
-        btn.textContent = 'Copied.';
+        feedback('Copied.');
       }, function () {
-        btn.textContent = 'Copy failed. Select the PIN and copy it.';
+        feedback('Copy failed. Select the PIN and copy it.');
       });
     } else {
-      btn.textContent = 'Copy unavailable. Select the PIN and copy it.';
+      feedback('Copy unavailable. Select the PIN and copy it.');
     }
   });
 })();

@@ -90,7 +90,7 @@ h1 { text-wrap: balance; }
 main { scroll-margin-top: var(--space-5); }
 select { background: var(--color-surface); color: var(--color-text); }
 table, .metrics, .pin-value { font-variant-numeric: tabular-nums; }
-.event-row > div, .bar-list span { min-width: 0; overflow-wrap: anywhere; }
+.event-row > div, .bar-list div > span:first-of-type { min-width: 0; overflow-wrap: anywhere; }
 .poster-event-name { font-size: var(--text-xl); font-weight: 700; margin: var(--space-1) 0; }
 pre { overflow-x: auto; }
 code { overflow-wrap: anywhere; }
@@ -201,6 +201,9 @@ code { overflow-wrap: anywhere; }
   background: var(--color-primary); color: var(--color-on-primary);
 }
 .admin-header .brand { color: var(--color-on-primary); font-weight: 800; text-decoration: none; font-size: var(--text-lg); }
+/* Focus on navy (sol-loop R1 S1): the blue token is 1.72:1 on navy, below
+   the 3:1 non-text floor; gold is 5.61:1 on navy. */
+.admin-header :focus-visible, .site-header :focus-visible { outline-color: var(--color-accent); }
 .admin-header nav { display: flex; flex-wrap: wrap; gap: var(--space-05) var(--space-2); min-width: 0; }
 .admin-header nav a {
   color: var(--color-on-primary); text-decoration: none; padding: var(--space-1) var(--space-05);
@@ -289,7 +292,7 @@ code { overflow-wrap: anywhere; }
 .status.inactive, .status.closed, .status.excused, .status.incomplete {
   color: var(--color-muted); background: var(--color-surface);
 }
-details.auto-collapse summary { cursor: pointer; font-weight: 700; min-height: var(--touch-min); display: flex; align-items: center; }
+details.auto-collapse summary { cursor: pointer; font-weight: 700; min-height: var(--touch-min); padding: var(--space-2) 0; }
 details.auto-collapse[open] summary { margin-bottom: var(--space-2); }
 
 fieldset {
@@ -309,6 +312,9 @@ legend { font-weight: 700; padding: 0 var(--space-1); }
 .manual-form { display: flex; flex-direction: column; gap: 6px; width: 100%; min-width: 180px; max-width: 260px; }
 .manual-form label { font-weight: 600; font-size: var(--text-sm); }
 .students-table thead th { position: sticky; top: 0; background: var(--color-surface); z-index: 1; }
+/* Bound the students wrap so the sticky header has a scroll range
+   (sol-loop R1 S4: an unbounded wrap can never stick). */
+.students-wrap { max-height: 70vh; overflow-y: auto; }
 .manual-form select, .manual-form input, .manual-form button { min-height: 38px; padding: 6px 8px; border: 1px solid var(--color-border); border-radius: var(--radius-sm); font: inherit; width: 100%; min-width: 0; max-width: 100%; }
 .pin-value { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: clamp(2rem, 6vw, 3rem); letter-spacing: .18em; padding: 12px 0; }
 .one-time-secret { max-width: 560px; }

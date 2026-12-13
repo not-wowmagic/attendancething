@@ -97,9 +97,18 @@
   var lastAnnounced = '';
   var lastAnnounceAt = 0;
   var ANNOUNCE_MS = 30000;
+  var seeded = false;
   function announce(data) {
     var summary = 'Present ' + data.present + ', late ' + data.late +
       ', not checked in ' + data.remaining + ', attendance rate ' + data.rate + '%.';
+    if (!seeded) {
+      // First poll: the server-rendered totals are already on screen, so
+      // seed the baseline silently instead of announcing unchanged values.
+      seeded = true;
+      lastAnnounced = summary;
+      lastAnnounceAt = Date.now();
+      return;
+    }
     if (summary === lastAnnounced) { return; }
     var now = Date.now();
     if (now - lastAnnounceAt < ANNOUNCE_MS) { return; }

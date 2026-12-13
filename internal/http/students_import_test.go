@@ -88,7 +88,7 @@ func TestImportCreatesSkipsExistingAndAudits(t *testing.T) {
 		t.Fatalf("import = %d, body %.300q", rec.Code, rec.Body.String())
 	}
 	body := rec.Body.String()
-	for _, want := range []string{"Import result", "Created</td><td>2", "Skipped (already exist)</td><td>1"} {
+	for _, want := range []string{"Import result", `>Created</td><td data-label="Rows">2`, `>Skipped (already exist)</td><td data-label="Rows">1`} {
 		if !strings.Contains(body, want) {
 			t.Errorf("report missing %q", want)
 		}
@@ -165,7 +165,7 @@ func TestImportResultPageIsRefreshSafe(t *testing.T) {
 	}
 	location := raw.Header().Get("Location")
 	page := adminGet(s, location, cookie)
-	if page.Code != 200 || !strings.Contains(page.Body.String(), "Updated</td><td>1") {
+	if page.Code != 200 || !strings.Contains(page.Body.String(), `>Updated</td><td data-label="Rows">1`) {
 		t.Fatalf("result page = %d %.300q", page.Code, page.Body.String())
 	}
 	if got := page.Header().Get("Cache-Control"); got != "no-store" {
@@ -173,7 +173,7 @@ func TestImportResultPageIsRefreshSafe(t *testing.T) {
 	}
 	// Refreshing the result page must not re-import (no second audit, no write).
 	refresh := adminGet(s, location, cookie)
-	if refresh.Code != 200 || !strings.Contains(refresh.Body.String(), "Updated</td><td>1") {
+	if refresh.Code != 200 || !strings.Contains(refresh.Body.String(), `>Updated</td><td data-label="Rows">1`) {
 		t.Fatalf("refresh = %d %.300q", refresh.Code, refresh.Body.String())
 	}
 	if rows := auditRows(t, store, "student_import"); len(rows) != 1 {
@@ -324,7 +324,7 @@ func TestImportConflictMatrix(t *testing.T) {
 	// update_pin alone replaces only the PIN; the names stay untouched.
 	pinOnly := importAndFollow(t, s, cookie, importHeader+"2026000001,Ignored,Names,BSIT,1,1-1,222222\n",
 		map[string]string{"update_pin": "true"})
-	if pinOnly.Code != 200 || !strings.Contains(pinOnly.Body.String(), "Updated</td><td>1") {
+	if pinOnly.Code != 200 || !strings.Contains(pinOnly.Body.String(), `>Updated</td><td data-label="Rows">1`) {
 		t.Fatalf("pin-only update = %d %.200q", pinOnly.Code, pinOnly.Body.String())
 	}
 	pinOnlyStored, _ := store.GetStudentByNumber(ctx, "2026000001")
