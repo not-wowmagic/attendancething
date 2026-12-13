@@ -106,8 +106,8 @@ func TestRestoreHappyPathSafetyAndWALCleanup(t *testing.T) {
 	if !strings.Contains(stdout, "Restored "+resolvedSource+" to "+l.dbPath) {
 		t.Fatalf("stdout = %q, want Python Restored line", stdout)
 	}
-	if !strings.Contains(stdout, "schema_version=1") {
-		t.Fatalf("stdout = %q, want schema_version=1", stdout)
+	if !strings.Contains(stdout, "schema_version=2") {
+		t.Fatalf("stdout = %q, want schema_version=2", stdout)
 	}
 	if !strings.Contains(stdout, "Current database preserved at ") {
 		t.Fatalf("stdout = %q, want safety-copy line", stdout)
