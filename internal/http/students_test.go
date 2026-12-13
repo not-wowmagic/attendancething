@@ -1,6 +1,7 @@
 package http
 
 import (
+	"net/url"
 	"strings"
 	"testing"
 
@@ -120,5 +121,61 @@ func TestStudentsNavLinkByRole(t *testing.T) {
 	}
 	if rec := adminGet(s, "/admin", viewer); strings.Contains(rec.Body.String(), `href="/admin/students"`) {
 		t.Error("viewer nav must not show the Students link (Python parity)")
+	}
+}
+
+// TestStudentsRouteMatrixRealRouter re-tests the PR-07 routes through the
+// real router: role denials redirect to login, and staff/event-admin
+// boundaries match the Python-derived minimums.
+func TestStudentsRouteMatrixRealRouter(t *testing.T) {
+	s, store := newAuthServer(t)
+	mustCreateStudent(t, store, "2026000001", "Gabriel", "M", "Wong", "BSIT", "1-1")
+	viewer := seedAdminToken(t, store, "viewer", auth.RoleViewer, "token-matrix-viewer")
+	staff := seedAdminToken(t, store, "staff", auth.RoleStaff, "token-matrix-staff")
+	eventadmin := seedAdminToken(t, store, "eventadmin", auth.RoleEventAdmin, "token-matrix-event")
+	manual := url.Values{"student_id": {"1"}, "event_id": {"1"}, "status": {"present"}, "reason": {"long enough reason"}}
+
+	for _, path := range []string{
+		"/admin/students",
+		"/admin/students/1/edit",
+		"/admin/students/1/pin",
+		"/admin/students/import/errors",
+	} {
+		if rec := adminGet(s, path, viewer); rec.Code != 303 || rec.Header().Get("Location") != "/admin/login" {
+			t.Errorf("viewer GET %s = %d Location %q, want 303 login", path, rec.Code, rec.Header().Get("Location"))
+		}
+		if rec := adminGet(s, path, nil); rec.Code != 303 || rec.Header().Get("Location") != "/admin/login" {
+			t.Errorf("anonymous GET %s = %d, want 303 login", path, rec.Code)
+		}
+	}
+	for _, path := range []string{"/admin/students/1/edit", "/admin/students/1/regenerate-pin", "/admin/students/import", "/admin/manual-attendance"} {
+		if rec := adminPost(s, path, viewer, manual); rec.Code != 303 || rec.Header().Get("Location") != "/admin/login" {
+			t.Errorf("viewer POST %s = %d, want 303 login", path, rec.Code)
+		}
+	}
+	if rec := adminGet(s, "/admin/students", staff); rec.Code != 200 {
+		t.Errorf("staff list = %d, want 200", rec.Code)
+	}
+	if rec := adminGet(s, "/admin/students/1/edit", staff); rec.Code != 200 {
+		t.Errorf("staff edit page = %d, want 200", rec.Code)
+	}
+	if rec := adminPost(s, "/admin/students/1/edit", staff, url.Values{}); rec.Code != 400 {
+		t.Errorf("staff edit POST with bad data = %d, want 400 (role allowed)", rec.Code)
+	}
+	if rec := adminPost(s, "/admin/students/1/regenerate-pin", staff, url.Values{}); rec.Code != 303 ||
+		rec.Header().Get("Location") != "/admin/login" {
+		t.Errorf("staff regenerate = %d, want event_admin denial", rec.Code)
+	}
+	if rec := adminGet(s, "/admin/students/1/pin", staff); rec.Code != 303 {
+		t.Errorf("staff pin page = %d, want event_admin denial", rec.Code)
+	}
+	if rec := adminGet(s, "/admin/students/1/pin", eventadmin); rec.Code != 200 {
+		t.Errorf("event_admin pin page (nothing pending) = %d, want 200 consumed state", rec.Code)
+	}
+	if rec := adminGet(s, "/admin/students/import/errors", staff); rec.Code != 404 {
+		t.Errorf("staff errors download without token = %d, want 404", rec.Code)
+	}
+	if rec := adminPost(s, "/admin/manual-attendance", staff, url.Values{}); rec.Code != 400 {
+		t.Errorf("staff manual with bad data = %d, want 400 (role allowed)", rec.Code)
 	}
 }
