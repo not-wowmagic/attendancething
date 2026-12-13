@@ -48,6 +48,19 @@ func importCSV(t *testing.T, s *Server, cookie *stdhttp.Cookie, content string, 
 	return rec
 }
 
+func importAndFollow(t *testing.T, s *Server, cookie *stdhttp.Cookie, content string, fields map[string]string) *httptest.ResponseRecorder {
+	t.Helper()
+	rec := importCSV(t, s, cookie, content, fields)
+	if rec.Code != 303 {
+		return rec
+	}
+	location := rec.Header().Get("Location")
+	if !strings.HasPrefix(location, "/admin/students/import/result?report=") {
+		t.Fatalf("import redirect = %q, want the result page", location)
+	}
+	return adminGet(s, location, cookie)
+}
+
 func importAudit(t *testing.T, store *repo.Store) repo.AuditLog {
 	t.Helper()
 	rows := auditRows(t, store, "student_import")
@@ -70,7 +83,7 @@ func TestImportCreatesSkipsExistingAndAudits(t *testing.T) {
 		"2026000001,Gabriel,Wong,BSIT,1,1-1,123\n" + // skipped before PIN validation (Python)
 		"2026000020,New,One,BSIT,1,1-4,102938\n" +
 		"2026000021,New,Two,BSCS,2,1-5,475610\n"
-	rec := importCSV(t, s, cookie, content, nil)
+	rec := importAndFollow(t, s, cookie, content, nil)
 	if rec.Code != 200 {
 		t.Fatalf("import = %d, body %.300q", rec.Code, rec.Body.String())
 	}
@@ -112,7 +125,7 @@ func TestImportRejectsRowsButCommitsAcceptedOnes(t *testing.T) {
 		"2026000032,Bad,Short,BSIT,1,1-1,123\n" + // five digits
 		"2026000033,,Blank,BSIT,1,1-1,123456\n" + // missing first name
 		"2026000000,Ignored\n" // wrong field count
-	rec := importCSV(t, s, cookie, content, nil)
+	rec := importAndFollow(t, s, cookie, content, nil)
 	if rec.Code != 200 {
 		t.Fatalf("import = %d, body %.300q", rec.Code, rec.Body.String())
 	}
@@ -140,12 +153,51 @@ func TestImportRejectsRowsButCommitsAcceptedOnes(t *testing.T) {
 	}
 }
 
+func TestImportResultPageIsRefreshSafe(t *testing.T) {
+	s, store := newAuthServer(t)
+	id := mustCreateStudent(t, store, "2026000001", "Old", "M", "Name", "BSIT", "1-1")
+	cookie := seedAdminToken(t, store, "eventadmin", auth.RoleEventAdmin, "token-import")
+	content := importHeader + "2026000001,New,Person,BSCS,2,9-9,654321\n"
+	raw := importCSV(t, s, cookie, content,
+		map[string]string{"update_existing": "true", "update_pin": "true"})
+	if raw.Code != 303 || !strings.HasPrefix(raw.Header().Get("Location"), "/admin/students/import/result?report=") {
+		t.Fatalf("import = %d Location %q, want PRG to the result page", raw.Code, raw.Header().Get("Location"))
+	}
+	location := raw.Header().Get("Location")
+	page := adminGet(s, location, cookie)
+	if page.Code != 200 || !strings.Contains(page.Body.String(), "Updated</td><td>1") {
+		t.Fatalf("result page = %d %.300q", page.Code, page.Body.String())
+	}
+	if got := page.Header().Get("Cache-Control"); got != "no-store" {
+		t.Errorf("result Cache-Control = %q, want no-store", got)
+	}
+	// Refreshing the result page must not re-import (no second audit, no write).
+	refresh := adminGet(s, location, cookie)
+	if refresh.Code != 200 || !strings.Contains(refresh.Body.String(), "Updated</td><td>1") {
+		t.Fatalf("refresh = %d %.300q", refresh.Code, refresh.Body.String())
+	}
+	if rows := auditRows(t, store, "student_import"); len(rows) != 1 {
+		t.Fatalf("student_import audits = %d after refresh, want 1", len(rows))
+	}
+	stored, err := store.GetStudentByID(context.Background(), id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if stored.FirstName != "New" || !auth.VerifyPassword(stored.AttendancePINHash, "654321") {
+		t.Fatalf("import did not apply exactly once: %+v", stored)
+	}
+	if got := adminGet(s, location, seedAdminToken(t, store, "staff", auth.RoleStaff, "token-import-staff")); got.Code != 303 {
+		t.Errorf("staff result page = %d, want role denial", got.Code)
+	}
+}
+
 func TestImportHeaderAndBodyErrors(t *testing.T) {
 	s, store := newAuthServer(t)
 	cookie := seedAdminToken(t, store, "eventadmin", auth.RoleEventAdmin, "token-import")
 
 	short := importCSV(t, s, cookie, "student_number,first_name\n1,A\n", nil)
-	if short.Code != 400 || !strings.Contains(short.Body.String(), msgImportHeader) {
+	if short.Code != 400 || !strings.Contains(short.Body.String(),
+		"CSV requires columns: first_name, last_name, pin, program, section, student_number, year_level") {
 		t.Fatalf("short header = %d %.200q", short.Code, short.Body.String())
 	}
 	empty := importCSV(t, s, cookie, "", nil)
@@ -213,7 +265,7 @@ func TestImportConflictMatrix(t *testing.T) {
 	cookie := seedAdminToken(t, store, "eventadmin", auth.RoleEventAdmin, "token-import")
 
 	// Default: skip, even though the CSV identity differs.
-	skip := importCSV(t, s, cookie, importHeader+"2026000001,New,Person,BSCS,2,9-9,654321\n", nil)
+	skip := importAndFollow(t, s, cookie, importHeader+"2026000001,New,Person,BSCS,2,9-9,654321\n", nil)
 	if skip.Code != 200 || !strings.Contains(skip.Body.String(), "Skipped (already exist)") {
 		t.Fatalf("skip import = %d %.200q", skip.Code, skip.Body.String())
 	}
@@ -223,7 +275,7 @@ func TestImportConflictMatrix(t *testing.T) {
 	}
 
 	// Update names/program/year/section, never the PIN or status.
-	update := importCSV(t, s, cookie, importHeader+"2026000001,New,Person,BSCS,2,9-9,654321\n",
+	update := importAndFollow(t, s, cookie, importHeader+"2026000001,New,Person,BSCS,2,9-9,654321\n",
 		map[string]string{"update_existing": "true"})
 	if update.Code != 200 {
 		t.Fatalf("update import = %d %.200q", update.Code, update.Body.String())
@@ -242,13 +294,13 @@ func TestImportConflictMatrix(t *testing.T) {
 
 	// A CSV without middle_name must not erase the existing middle name.
 	withMiddleHeader := "student_number,first_name,middle_name,last_name,program,year_level,section,pin\n"
-	withMiddle := importCSV(t, s, cookie, withMiddleHeader+"2026000001,New,Q,Person,BSCS,2,9-9,654321\n",
+	withMiddle := importAndFollow(t, s, cookie, withMiddleHeader+"2026000001,New,Q,Person,BSCS,2,9-9,654321\n",
 		map[string]string{"update_existing": "true"})
 	if withMiddle.Code != 200 {
 		t.Fatalf("middle update = %d", withMiddle.Code)
 	}
 	// The next CSV omits the middle_name column entirely.
-	noMiddle := importCSV(t, s, cookie, importHeader+"2026000001,New,Person,BSCS,2,9-9,654321\n",
+	noMiddle := importAndFollow(t, s, cookie, importHeader+"2026000001,New,Person,BSCS,2,9-9,654321\n",
 		map[string]string{"update_existing": "true"})
 	if noMiddle.Code != 200 {
 		t.Fatalf("no-middle update = %d", noMiddle.Code)
@@ -259,7 +311,7 @@ func TestImportConflictMatrix(t *testing.T) {
 	}
 
 	// Explicit PIN replacement.
-	withPIN := importCSV(t, s, cookie, importHeader+"2026000001,New,Person,BSCS,2,9-9,654321\n",
+	withPIN := importAndFollow(t, s, cookie, importHeader+"2026000001,New,Person,BSCS,2,9-9,654321\n",
 		map[string]string{"update_existing": "true", "update_pin": "true"})
 	if withPIN.Code != 200 {
 		t.Fatalf("update pin = %d %.200q", withPIN.Code, withPIN.Body.String())
@@ -270,7 +322,7 @@ func TestImportConflictMatrix(t *testing.T) {
 	}
 
 	// update_pin with a malformed PIN rejects the row and changes nothing.
-	badPIN := importCSV(t, s, cookie, importHeader+"2026000001,Bad,Person,BSCS,2,9-9,12345\n",
+	badPIN := importAndFollow(t, s, cookie, importHeader+"2026000001,Bad,Person,BSCS,2,9-9,12345\n",
 		map[string]string{"update_existing": "true", "update_pin": "true"})
 	if badPIN.Code != 200 || !strings.Contains(badPIN.Body.String(), "PIN must be exactly 6 digits.") {
 		t.Fatalf("bad update pin = %d %.200q", badPIN.Code, badPIN.Body.String())
@@ -281,7 +333,7 @@ func TestImportConflictMatrix(t *testing.T) {
 	}
 
 	// update_existing with a blank required field rejects the row.
-	blank := importCSV(t, s, cookie, importHeader+"2026000001,,Person,BSCS,2,9-9,654321\n",
+	blank := importAndFollow(t, s, cookie, importHeader+"2026000001,,Person,BSCS,2,9-9,654321\n",
 		map[string]string{"update_existing": "true"})
 	if blank.Code != 200 || !strings.Contains(blank.Body.String(), "First name is required.") {
 		t.Fatalf("blank required = %d %.200q", blank.Code, blank.Body.String())
@@ -289,7 +341,7 @@ func TestImportConflictMatrix(t *testing.T) {
 
 	// Existing identity is student_number only: an inactive student with the
 	// same number is the conflict row (name/identity is irrelevant).
-	sameNumber := importCSV(t, s, cookie, importHeader+"2026000001,Other,Names,BSIT,1,1-1,111111\n",
+	sameNumber := importAndFollow(t, s, cookie, importHeader+"2026000001,Other,Names,BSIT,1,1-1,111111\n",
 		map[string]string{"update_existing": "true", "update_pin": "true"})
 	if sameNumber.Code != 200 {
 		t.Fatalf("same-number update = %d", sameNumber.Code)
@@ -303,7 +355,7 @@ func TestImportConflictMatrix(t *testing.T) {
 func TestImportDuplicateNumberWithinFile(t *testing.T) {
 	s, store := newAuthServer(t)
 	cookie := seedAdminToken(t, store, "eventadmin", auth.RoleEventAdmin, "token-import")
-	rec := importCSV(t, s, cookie, importHeader+
+	rec := importAndFollow(t, s, cookie, importHeader+
 		"2026000040,First,Row,BSIT,1,1-1,123456\n"+
 		"2026000040,Second,Row,BSIT,1,1-1,654321\n", nil)
 	if rec.Code != 200 {

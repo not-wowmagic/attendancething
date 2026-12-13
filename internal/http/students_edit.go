@@ -6,6 +6,7 @@ package http
 
 import (
 	stdhttp "net/http"
+	"net/url"
 	"strconv"
 	"strings"
 
@@ -158,7 +159,7 @@ func (s *Server) studentEditPost(w stdhttp.ResponseWriter, r *stdhttp.Request) {
 		s.studentError(w, "edit student", err)
 		return
 	}
-	stdhttp.Redirect(w, r, "/admin/students?q="+student.StudentNumber, stdhttp.StatusSeeOther)
+	stdhttp.Redirect(w, r, "/admin/students?"+url.Values{"q": {student.StudentNumber}}.Encode(), stdhttp.StatusSeeOther)
 }
 
 // studentEditURL is the list page's edit link.

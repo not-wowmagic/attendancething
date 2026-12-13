@@ -7,13 +7,11 @@
   <form method="get" action="/admin/students" class="filter-row">
     <label for="q">Search students</label>
     <input id="q" name="q" value="{{.Q}}" placeholder="Number, name, program, or section">
-    {{if .Sections}}
     <label for="section">Section</label>
     <select id="section" name="section">
       <option value="">All sections</option>
       {{range .Sections}}<option value="{{.}}" {{if eq . $.Section}}selected{{end}}>{{.}}</option>{{end}}
     </select>
-    {{end}}
     <label for="per-page">Per page</label>
     <select id="per-page" name="per_page">
       <option value="50" {{if eq .Pager.PerPage 50}}selected{{end}}>50</option>

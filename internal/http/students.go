@@ -75,13 +75,27 @@ func (s *Server) studentsPage(w stdhttp.ResponseWriter, r *stdhttp.Request) {
 	eventOpt := (*eventOption)(nil)
 	if event != nil {
 		eventID = event.ID
-		eventOpt = &eventOption{ID: event.ID, Name: event.Name, DateText: eventDateISO(*event)}
+		eventOpt = &eventOption{ID: event.ID, Name: event.Name}
 	}
 	sections, err := s.store.SectionOptions(r.Context(), eventID)
 	if err != nil {
 		s.logger.Error("student section options", "error", err)
 		s.internalError(w)
 		return
+	}
+	// A ?section= that is not a current option (stale bookmark) must still
+	// show as selected instead of silently falling back to "All sections".
+	if filter.Section != "" {
+		found := false
+		for _, section := range sections {
+			if section == filter.Section {
+				found = true
+				break
+			}
+		}
+		if !found {
+			sections = append(sections, filter.Section)
+		}
 	}
 	rows := make([]studentRow, 0, len(students))
 	for _, st := range students {

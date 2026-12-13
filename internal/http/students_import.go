@@ -73,18 +73,17 @@ type importErrorRow struct {
 	Raw    []string
 }
 
-// importResultData is the POST import report page.
+// importResultData is the import result/refresh page.
 type importResultData struct {
-	User           repo.AdminUser
-	CSRF           string
-	Active         string
-	Created        int
-	Updated        int
-	Skipped        int
-	Rejected       int
-	UpdateExisting bool
-	Errors         []importErrorRow
-	ReportURL      string
+	User      repo.AdminUser
+	CSRF      string
+	Active    string
+	Created   int
+	Updated   int
+	Skipped   int
+	Rejected  int
+	Errors    []importErrorRow
+	ReportURL string
 }
 
 // parseStudentCSV validates the header and splits rows. It returns the
@@ -127,8 +126,6 @@ func parseStudentCSV(data []byte) (header []string, rows []importRow, msg string
 	}
 	return header, rows, ""
 }
-
-// utf8Valid is gone: unicode/utf8.Valid is the check.
 
 // importOptions carries the POSTed conflict choices plus the audit context.
 type importOptions struct {
@@ -276,9 +273,7 @@ func (s *Server) studentImport(w stdhttp.ResponseWriter, r *stdhttp.Request) {
 		return
 	}
 	user, session, _ := adminFromContext(r)
-	if !s.checkAdminCSRF(w, r, session) {
-		return
-	}
+	// Cap the request before any body parse (the CSRF field is form data).
 	if r.ContentLength > maxImportCSVBytes {
 		s.writeError(w, stdhttp.StatusBadRequest, "Bad request", msgImportTooLarge)
 		return
@@ -291,6 +286,9 @@ func (s *Server) studentImport(w stdhttp.ResponseWriter, r *stdhttp.Request) {
 			return
 		}
 		s.writeError(w, stdhttp.StatusBadRequest, "Bad request", msgImportUpload)
+		return
+	}
+	if !s.checkAdminCSRF(w, r, session) {
 		return
 	}
 	file, _, err := r.FormFile("roster")
@@ -339,7 +337,6 @@ func (s *Server) studentImport(w stdhttp.ResponseWriter, r *stdhttp.Request) {
 		User: user, CSRF: rawCSRF(r), Active: "students",
 		Created: outcome.Created, Updated: outcome.Updated,
 		Skipped: outcome.Skipped, Rejected: len(outcome.Rejected),
-		UpdateExisting: r.PostFormValue("update_existing") == "true",
 	}
 	for _, row := range outcome.Rejected {
 		data.Errors = append(data.Errors, importErrorRow{
@@ -347,18 +344,18 @@ func (s *Server) studentImport(w stdhttp.ResponseWriter, r *stdhttp.Request) {
 			Reason: row.Reason, Raw: row.Raw,
 		})
 	}
-	if len(outcome.Rejected) > 0 {
-		report := importReportData{OwnerID: user.ID, CreatedAt: now, Header: header, Rows: data.Errors}
-		token, err := s.importReports.put(report, now)
-		if err != nil {
-			// Rows are committed; losing only the download link must not turn
-			// a successful import into a 500. The inline report still lists
-			// every rejected row.
-			s.logger.Error("store import report", "error", err)
-		} else {
-			data.ReportURL = csvDownloadURL(token)
-		}
+	report := importReportData{
+		OwnerID: user.ID, CreatedAt: now, Header: header, Rows: data.Errors,
+		Created: outcome.Created, Updated: outcome.Updated, Skipped: outcome.Skipped,
 	}
-	w.Header().Set("Cache-Control", "no-store")
-	s.renderAdmin(w, s.adminTemplate(adminStudentsImportPage), data)
+	token, err := s.importReports.put(report, now)
+	if err != nil {
+		// Rows are committed; losing only the result token must not turn a
+		// successful import into a 500. Render the same report inline.
+		s.logger.Error("store import report", "error", err)
+		w.Header().Set("Cache-Control", "no-store")
+		s.renderAdmin(w, s.adminTemplate(adminStudentsImportPage), data)
+		return
+	}
+	stdhttp.Redirect(w, r, importResultURL(token), stdhttp.StatusSeeOther)
 }

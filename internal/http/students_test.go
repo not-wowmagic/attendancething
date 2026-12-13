@@ -110,6 +110,15 @@ func TestStudentsPageSectionFilterUsesDistinctSections(t *testing.T) {
 	if !strings.Contains(body, `<option value="1-2" selected>`) {
 		t.Errorf("section filter selection not preserved: %.400q", body)
 	}
+	// A stale ?section= (not a current option) is appended as selected rather
+	// than silently showing "All sections" while the list stays filtered.
+	stale := adminGet(s, "/admin/students?section=stale-9", cookie).Body.String()
+	if !strings.Contains(stale, `<option value="stale-9" selected>`) {
+		t.Errorf("stale section not preserved as selected: %.400q", stale)
+	}
+	if !strings.Contains(stale, "No matching students.") {
+		t.Error("stale section filter must still narrow the list")
+	}
 }
 
 func TestStudentsNavLinkByRole(t *testing.T) {
@@ -140,6 +149,7 @@ func TestStudentsRouteMatrixRealRouter(t *testing.T) {
 		"/admin/students/1/edit",
 		"/admin/students/1/pin",
 		"/admin/students/import/errors",
+		"/admin/students/import/result",
 	} {
 		if rec := adminGet(s, path, viewer); rec.Code != 303 || rec.Header().Get("Location") != "/admin/login" {
 			t.Errorf("viewer GET %s = %d Location %q, want 303 login", path, rec.Code, rec.Header().Get("Location"))
@@ -174,6 +184,9 @@ func TestStudentsRouteMatrixRealRouter(t *testing.T) {
 	}
 	if rec := adminGet(s, "/admin/students/import/errors", staff); rec.Code != 404 {
 		t.Errorf("staff errors download without token = %d, want 404", rec.Code)
+	}
+	if rec := adminGet(s, "/admin/students/import/result", staff); rec.Code != 303 {
+		t.Errorf("staff import result = %d, want event_admin denial", rec.Code)
 	}
 	if rec := adminPost(s, "/admin/manual-attendance", staff, url.Values{}); rec.Code != 400 {
 		t.Errorf("staff manual with bad data = %d, want 400 (role allowed)", rec.Code)

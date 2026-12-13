@@ -32,9 +32,9 @@ func TestImportErrorReportDownload(t *testing.T) {
 		"2026010002,+1,Plus,BSIT,1,1-1,12345\n" +
 		"2026010003,-2,Minus,BSIT,1,1-1,12345\n" +
 		"2026010004,@cmd,At,BSIT,1,1-1,12345\n" +
-		"2026010005,Keep,Secret,BSIT,1,1-1,987654\n" + // valid PIN, but missing? no: required OK, so add blank program instead
+		"2026010005,Keep,Secret,BSIT,1,1-1,987654\n" + // accepted: valid PIN is required here
 		"2026010006,Missing,Program,,1,1-1,987654\n" // rejected, PIN must be redacted
-	rec := importCSV(t, s, cookie, content, nil)
+	rec := importAndFollow(t, s, cookie, content, nil)
 	if rec.Code != 200 {
 		t.Fatalf("import = %d %.300q", rec.Code, rec.Body.String())
 	}
@@ -102,7 +102,7 @@ func TestImportErrorReportUnknownForeignExpired(t *testing.T) {
 	staff := seedAdminToken(t, store, "staff", auth.RoleStaff, "token-report-staff")
 	viewer := seedAdminToken(t, store, "viewer", auth.RoleViewer, "token-report-viewer")
 
-	rec := importCSV(t, s, eventadmin, importHeader+"2026020001,Bad,Pin,BSIT,1,1-1,12\n", nil)
+	rec := importAndFollow(t, s, eventadmin, importHeader+"2026020001,Bad,Pin,BSIT,1,1-1,12\n", nil)
 	path := importReportPath(t, rec.Body.String())
 	if got := adminGet(s, path, viewer); got.Code != 303 {
 		t.Errorf("viewer download = %d, want role denial", got.Code)
@@ -193,7 +193,7 @@ func TestImportErrorsCSVRedactsPINAndKeepsOriginalColumns(t *testing.T) {
 func TestImportReportIsNotCommittedByAnotherAdmin(t *testing.T) {
 	s, store := newAuthServer(t)
 	owner := seedAdminToken(t, store, "eventadmin", auth.RoleEventAdmin, "token-report-owner")
-	rec := importCSV(t, s, owner, importHeader+"2026030001,Bad,Pin,BSIT,1,1-1,12\n", nil)
+	rec := importAndFollow(t, s, owner, importHeader+"2026030001,Bad,Pin,BSIT,1,1-1,12\n", nil)
 	path := importReportPath(t, rec.Body.String())
 	if got := adminGet(s, path, owner); got.Code != 200 {
 		t.Fatalf("owner download = %d", got.Code)

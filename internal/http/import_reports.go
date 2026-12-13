@@ -23,13 +23,17 @@ const (
 	msgImportReportAbsent = "This import report is no longer available. Import the CSV again to see its rejected rows."
 )
 
-// importReportData is one import's rejected rows plus the upload header, so
-// the download can echo the original columns.
+// importReportData is one import's outcome plus the upload header, so the
+// result page can re-render safely on refresh and the download can echo the
+// original columns.
 type importReportData struct {
 	OwnerID   int64
 	CreatedAt time.Time
 	Header    []string
 	Rows      []importErrorRow
+	Created   int
+	Updated   int
+	Skipped   int
 }
 
 // importReportStore holds reports keyed by an unguessable token.
@@ -168,4 +172,37 @@ func (s *Server) studentImportErrors(w stdhttp.ResponseWriter, r *stdhttp.Reques
 // csvDownloadURL is the report page's link to the rejected-row download.
 func csvDownloadURL(token string) string {
 	return "/admin/students/import/errors?report=" + url.QueryEscape(token)
+}
+
+// importResultURL is the PRG landing page for one import outcome.
+func importResultURL(token string) string {
+	return "/admin/students/import/result?report=" + url.QueryEscape(token)
+}
+
+// studentImportResult is GET /admin/students/import/result?report=<token>
+// (new route): the POST import's read-only outcome page. A refresh
+// re-renders the stored counts instead of re-importing the file (the same
+// PRG reason the PIN page uses).
+func (s *Server) studentImportResult(w stdhttp.ResponseWriter, r *stdhttp.Request) {
+	if s.store == nil || s.importReports == nil {
+		s.internalError(w)
+		return
+	}
+	user, _, _ := adminFromContext(r)
+	token := strings.TrimSpace(r.URL.Query().Get("report"))
+	report, ok := s.importReports.get(token, user.ID, s.now())
+	if !ok {
+		s.writeError(w, stdhttp.StatusNotFound, "Not found", msgImportReportAbsent)
+		return
+	}
+	data := importResultData{
+		User: user, CSRF: rawCSRF(r), Active: "students",
+		Created: report.Created, Updated: report.Updated, Skipped: report.Skipped,
+		Rejected: len(report.Rows), Errors: report.Rows,
+	}
+	if len(report.Rows) > 0 {
+		data.ReportURL = csvDownloadURL(token)
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	s.renderAdmin(w, s.adminTemplate(adminStudentsImportPage), data)
 }
