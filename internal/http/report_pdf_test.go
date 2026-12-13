@@ -96,6 +96,9 @@ func TestPDFReportHandlerMagicAuditAnd404(t *testing.T) {
 	if !strings.Contains(text, "Student Number") || !strings.Contains(text, "Ana Cruz") {
 		t.Errorf("pdf text missing header/name: %.400q", text)
 	}
+	if !strings.Contains(text, "Time Out") || !strings.Contains(text, "08:30 AM") {
+		t.Errorf("pdf text missing Time Out column/value (CSV/PDF parity): %.400q", text)
+	}
 	if !strings.Contains(text, "Generated locally 2026-12-13 08:00 AM") {
 		t.Errorf("footer timestamp missing: %.400q", text)
 	}
@@ -176,9 +179,10 @@ func TestBuildReportPDFAccentsPagesAndPerf1000(t *testing.T) {
 	ev := repo.Event{Name: "Seed Event", Venue: "Gymnasium", EventDate: authTestNow}
 	rows := make([]repo.ReportRow, 0, 1000)
 	in := authTestNow
+	out := authTestNow.Add(30 * time.Minute)
 	rows = append(rows, repo.ReportRow{
 		StudentNumber: "2026000009", FullName: "José Ñuble", Program: "BSIT",
-		YearLevel: "1", Section: "1-1", TimeIn: &in, Status: "present", Method: "automatic",
+		YearLevel: "1", Section: "1-1", TimeIn: &in, TimeOut: &out, Status: "present", Method: "automatic",
 	})
 	for i := 1; i < 1000; i++ {
 		rows = append(rows, repo.ReportRow{
@@ -219,5 +223,8 @@ func TestBuildReportPDFAccentsPagesAndPerf1000(t *testing.T) {
 	// Absent rows render PDF placeholders.
 	if !strings.Contains(text, "Absent") {
 		t.Error("absent status missing")
+	}
+	if !strings.Contains(text, "Time Out") || !strings.Contains(text, "08:30 AM") {
+		t.Error("Time Out header/value missing from builder PDF")
 	}
 }

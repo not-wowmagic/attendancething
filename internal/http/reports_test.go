@@ -48,7 +48,7 @@ func TestCSVReportContentAuditAndHeaders(t *testing.T) {
 		t.Error("CSV must use CRLF terminators (Python csv parity)")
 	}
 	rows := parseCSV(t, body)
-	wantHeader := []string{"Student Number", "Name", "Program", "Year Level", "Section", "Time In", "Status", "Method"}
+	wantHeader := []string{"Student Number", "Name", "Program", "Year Level", "Section", "Time In", "Time Out", "Status", "Method"}
 	if len(rows) < 3 {
 		t.Fatalf("rows = %v", rows)
 	}
@@ -60,11 +60,12 @@ func TestCSVReportContentAuditAndHeaders(t *testing.T) {
 		byNumber[r[0]] = r
 	}
 	ana := byNumber["2026000002"]
-	if ana[1] != "Ana Cruz" || ana[5] != "Dec 13, 2026 08:00:00 AM" || ana[6] != "Present" || ana[7] != "Automatic" {
+	if ana[1] != "Ana Cruz" || ana[5] != "Dec 13, 2026 08:00:00 AM" || ana[6] != "Dec 13, 2026 08:30:00 AM" ||
+		ana[7] != "Present" || ana[8] != "Automatic" {
 		t.Fatalf("ana = %v", ana)
 	}
 	gabriel := byNumber["2026000001"]
-	if gabriel[1] != "Gabriel M Wong" || gabriel[5] != "" || gabriel[6] != "Absent" || gabriel[7] != "" {
+	if gabriel[1] != "Gabriel M Wong" || gabriel[5] != "" || gabriel[6] != "" || gabriel[7] != "Absent" || gabriel[8] != "" {
 		t.Fatalf("gabriel = %v", gabriel)
 	}
 	for _, secret := range []string{"582193", "$argon2id$"} {
@@ -119,7 +120,7 @@ func TestCSVReportQuotingRoundTrip(t *testing.T) {
 	rows := parseCSV(t, rec.Body.String())
 	found := false
 	for _, r := range rows[1:] {
-		if len(r) == 8 && r[0] == "2026000003" {
+		if len(r) == 9 && r[0] == "2026000003" {
 			found = true
 			if r[1] != `Kai O"Brien, Jr` {
 				t.Fatalf("name cell = %q, want RFC4180 round-trip", r[1])
@@ -140,5 +141,20 @@ func TestCSVReportAnonymousRedirects(t *testing.T) {
 	}
 	if exports := auditActions(t, store, "report_exported"); len(exports) != 0 {
 		t.Fatalf("anonymous export audited %d times", len(exports))
+	}
+}
+
+// TestReportsTimeOutColumnParity pins PR-09 item 83: CSV and PDF carry the
+// same Time Out column in the same position (after Time In), and the PDF
+// width table stays in step with its header.
+func TestReportsTimeOutColumnParity(t *testing.T) {
+	if len(csvReportHeader) != 9 || csvReportHeader[5] != "Time In" || csvReportHeader[6] != "Time Out" {
+		t.Fatalf("csv header = %v", csvReportHeader)
+	}
+	if len(pdfReportHeader) != len(csvReportHeader) || pdfReportHeader[6] != "Time Out" {
+		t.Fatalf("pdf header = %v, want same shape as CSV", pdfReportHeader)
+	}
+	if len(pdfReportWidths) != len(pdfReportHeader) {
+		t.Fatalf("pdf widths = %v for header %v", pdfReportWidths, pdfReportHeader)
 	}
 }

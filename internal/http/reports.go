@@ -11,14 +11,16 @@ import (
 	"attendancething/internal/repo"
 )
 
-// Event attendance reports (spec items 67-68). Both formats stream from
-// repo.ForEachReportRow — no full-report buffer — and audit every export
-// as Python's report_exported (app/main.py:398,439). Columns are Python's
-// exact set and order; the Time Out column stays with PR-09 (§9), which
-// owns checkout. No PIN, hash or code value is ever written to a report.
+// Event attendance reports (spec items 67-68, Time Out from PR-09 item
+// 83). Both formats stream from repo.ForEachReportRow — no full-report
+// buffer — and audit every export as Python's report_exported
+// (app/main.py:398,439). Columns are Python's exact set and order plus
+// "Time Out" after "Time In" (mirroring that header's style, §9): in CSV
+// it is empty until checkout; in PDF the empty marker is "-". No PIN,
+// hash or code value is ever written to a report.
 var (
-	csvReportHeader = []string{"Student Number", "Name", "Program", "Year Level", "Section", "Time In", "Status", "Method"}
-	pdfReportHeader = []string{"Student Number", "Name", "Program", "Year", "Section", "Time In", "Status", "Method"}
+	csvReportHeader = []string{"Student Number", "Name", "Program", "Year Level", "Section", "Time In", "Time Out", "Status", "Method"}
+	pdfReportHeader = []string{"Student Number", "Name", "Program", "Year", "Section", "Time In", "Time Out", "Status", "Method"}
 )
 
 // reportFormat bundles one export format's cell conventions: the time
@@ -41,6 +43,10 @@ func reportCells(row repo.ReportRow, loc *time.Location, format reportFormat) []
 	if row.TimeIn != nil {
 		timeIn = row.TimeIn.In(loc).Format(format.timeLayout)
 	}
+	timeOut := format.emptyTime
+	if row.TimeOut != nil {
+		timeOut = row.TimeOut.In(loc).Format(format.timeLayout)
+	}
 	status := "Absent"
 	if row.Status != "" {
 		status = titleCase(row.Status)
@@ -49,7 +55,7 @@ func reportCells(row repo.ReportRow, loc *time.Location, format reportFormat) []
 	if row.Method != "" {
 		method = titleCase(row.Method)
 	}
-	return []string{row.StudentNumber, row.FullName, row.Program, row.YearLevel, row.Section, timeIn, status, method}
+	return []string{row.StudentNumber, row.FullName, row.Program, row.YearLevel, row.Section, timeIn, timeOut, status, method}
 }
 
 // csvReport is GET /admin/events/{id}/report.csv (app/main.py:388-400):

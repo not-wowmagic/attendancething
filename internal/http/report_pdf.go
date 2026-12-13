@@ -11,8 +11,10 @@ import (
 	"attendancething/internal/repo"
 )
 
-// pdfReportWidths are Python's column widths in mm (app/main.py:423).
-var pdfReportWidths = []float64{28, 48, 25, 15, 20, 25, 22, 24}
+// pdfReportWidths are Python's column widths in mm (app/main.py:423) plus
+// the PR-09 Time Out column (25 mm), funded by narrowing Name (48→42) and
+// Program (25→22) so the landscape A4 row still fits the printable width.
+var pdfReportWidths = []float64{28, 42, 22, 15, 20, 25, 25, 22, 24}
 
 // buildReportPDF renders the landscape A4 attendance report (Python
 // pdf_report, app/main.py:403-441) through jung-kurt/gofpdf: title block

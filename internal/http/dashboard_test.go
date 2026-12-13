@@ -50,8 +50,10 @@ func seedDashboardAttendance(t *testing.T, store *repo.Store) repo.Event {
 		}
 	}
 	if _, err := store.CreateAttendance(ctx, repo.Attendance{
-		EventID: ev.ID, StudentID: ana, TimeIn: authTestNow, Status: "present",
-		Method: "automatic", CreatedAt: authTestNow, UpdatedAt: authTestNow,
+		EventID: ev.ID, StudentID: ana, TimeIn: authTestNow,
+		TimeOut: func() *time.Time { t := authTestNow.Add(30 * time.Minute); return &t }(),
+		Status:  "present",
+		Method:  "automatic", CreatedAt: authTestNow, UpdatedAt: authTestNow,
 	}); err != nil {
 		t.Fatal(err)
 	}
