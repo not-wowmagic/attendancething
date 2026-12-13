@@ -172,3 +172,11 @@ a { color: var(--color-primary); }
 .manual-form input { width: min(210px, 100%); }
 .pin-value { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: clamp(2rem, 6vw, 3rem); letter-spacing: .18em; padding: 12px 0; }
 .one-time-secret { max-width: 560px; }
+
+.stack label.checkbox { display: flex; gap: 8px; align-items: center; }
+.filter-row input, .filter-row select { min-width: 0; }
+@media (max-width: 640px) {
+  .filter-row label, .filter-row input, .filter-row select { flex: 1 1 100%; }
+}
+.manual-form { display: flex; flex-direction: column; gap: 6px; width: 220px; max-width: 100%; }
+.manual-form select, .manual-form input, .manual-form button { width: 100%; min-width: 0; }
