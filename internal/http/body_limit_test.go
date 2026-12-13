@@ -21,17 +21,17 @@ func postBody(s *Server, path string, body io.Reader) *httptest.ResponseRecorder
 }
 
 func TestBodyLimitCapsAreDocumented(t *testing.T) {
-	if MaxFormBodyBytes != 64<<10 {
-		t.Fatalf("MaxFormBodyBytes = %d, want 64 KiB", MaxFormBodyBytes)
+	if maxFormBodyBytes != 64<<10 {
+		t.Fatalf("maxFormBodyBytes = %d, want 64 KiB", maxFormBodyBytes)
 	}
-	if MaxImportBodyBytes != 2<<20 {
-		t.Fatalf("MaxImportBodyBytes = %d, want 2 MiB", MaxImportBodyBytes)
+	if maxImportBodyBytes != 2<<20 {
+		t.Fatalf("maxImportBodyBytes = %d, want 2 MiB", maxImportBodyBytes)
 	}
 }
 
 func TestOversizedFormBodyRejected413(t *testing.T) {
 	s, _ := testServer(t)
-	oversized := strings.Repeat("a", MaxFormBodyBytes+1)
+	oversized := strings.Repeat("a", maxFormBodyBytes+1)
 	for name, body := range map[string]io.Reader{
 		"known-length": strings.NewReader(oversized),
 		"chunked":      opaqueReader{strings.NewReader(oversized)},
@@ -52,11 +52,11 @@ func TestImportRouteUsesLargerCap(t *testing.T) {
 	// touching the body, so any non-413 status proves the 2 MiB import cap
 	// (not the 64 KiB form cap) governed this route.
 	s, _ := testServer(t)
-	between := strings.Repeat("a", MaxFormBodyBytes+1000)
+	between := strings.Repeat("a", maxFormBodyBytes+1000)
 	if rec := postBody(s, "/admin/students/import", strings.NewReader(between)); rec.Code == stdhttp.StatusRequestEntityTooLarge {
 		t.Fatalf("import body over form cap but under import cap = 413, want handler reached (not 413)")
 	}
-	over := strings.Repeat("a", MaxImportBodyBytes+1)
+	over := strings.Repeat("a", maxImportBodyBytes+1)
 	rec := postBody(s, "/admin/students/import", opaqueReader{strings.NewReader(over)})
 	// Import keeps its PR-07 domain copy: 400 + msgImportTooLarge, not 413.
 	if rec.Code != stdhttp.StatusBadRequest || !strings.Contains(rec.Body.String(), msgImportTooLarge) {

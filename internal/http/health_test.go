@@ -19,8 +19,8 @@ func decodeHealth(t *testing.T, rec *httptest.ResponseRecorder) healthResponse {
 
 func TestHealthUnavailableWithoutStore(t *testing.T) {
 	s, _ := testServer(t) // nil store
-	body := decodeHealth(t, get(t, s, "/health"))
 	rec := get(t, s, "/health")
+	body := decodeHealth(t, rec)
 	if rec.Code != 503 || body.Status != "error" || body.DB != "error" || body.SchemaVersion != 0 {
 		t.Fatalf("nil-store health = %d %+v, want 503 error/error/0", rec.Code, body)
 	}

@@ -24,9 +24,9 @@ import (
 
 const (
 	// maxImportCSVBytes is the final documented upload cap (PR-14 item 121):
-	// MaxImportBodyBytes, the same 2 MiB the bodyLimit middleware enforces
+	// maxImportBodyBytes, the same 2 MiB the bodyLimit middleware enforces
 	// on this route before the handler runs.
-	maxImportCSVBytes = MaxImportBodyBytes
+	maxImportCSVBytes = maxImportBodyBytes
 
 	msgImportTooLarge = "The CSV file is larger than the 2 MB import limit."
 	msgImportUpload   = "Upload a CSV file in the roster field."

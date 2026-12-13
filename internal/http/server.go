@@ -67,8 +67,14 @@ func New(cfg config.Config, static fs.FS, tmpl, loginTmpl, attTmpl, resultTmpl *
 		logger = slog.New(slog.NewTextHandler(os.Stderr, nil))
 	}
 	expected := 0
-	if migs, err := migrate.DefaultMigrations(); err == nil && len(migs) > 0 {
+	if migs, err := migrate.DefaultMigrations(); err != nil {
+		// Fail-closed: /health stays 503 (expected 0), but log why instead
+		// of leaving a permanent unexplained "database unavailable".
+		logger.Error("load embedded migrations", "error", err)
+	} else if len(migs) > 0 {
 		expected = migs[len(migs)-1].Version
+	} else {
+		logger.Error("load embedded migrations", "error", "no migrations embedded")
 	}
 	return &Server{
 		cfg: cfg, static: static, tmpl: tmpl, loginTmpl: loginTmpl,
@@ -160,17 +166,18 @@ func pathID(r *stdhttp.Request) (int64, bool) {
 // phase-6 cap of 2 MiB (students_import.go). The bodyLimit middleware
 // enforces both before any handler reads the body and answers 413.
 const (
-	MaxFormBodyBytes   = 64 << 10
-	MaxImportBodyBytes = 2 << 20
+	maxFormBodyBytes   = 64 << 10
+	maxImportBodyBytes = 2 << 20
 )
 
 // wrap applies the middleware chain. requestLog is outermost so panics
-// recovered below still emit a status=500 request line; recovery renders
-// the templated 500 page.
+// recovered below still emit a status=500 request line; recovery wraps
+// everything inside requestLog (handlers, bodyLimit, securityHeaders) so a
+// panic in any of them renders the templated 500 page.
 func (s *Server) wrap(next stdhttp.Handler) stdhttp.Handler {
-	h := s.recoverPanic(next)
+	h := securityHeaders(next)
 	h = s.bodyLimit(h)
-	h = securityHeaders(h)
+	h = s.recoverPanic(h)
 	h = requestLog(s.logger, h)
 	return h
 }
@@ -189,9 +196,10 @@ func (s *Server) bodyLimit(next stdhttp.Handler) stdhttp.Handler {
 			next.ServeHTTP(w, r)
 			return
 		}
-		limit := MaxFormBodyBytes
-		if r.URL.Path == "/admin/students/import" {
-			limit = MaxImportBodyBytes
+		isImport := r.URL.Path == "/admin/students/import"
+		limit := maxFormBodyBytes
+		if isImport {
+			limit = maxImportBodyBytes
 		}
 		data, err := io.ReadAll(io.LimitReader(r.Body, int64(limit)+1))
 		_ = r.Body.Close()
@@ -200,7 +208,7 @@ func (s *Server) bodyLimit(next stdhttp.Handler) stdhttp.Handler {
 			return
 		}
 		if len(data) > limit {
-			if r.URL.Path == "/admin/students/import" {
+			if isImport {
 				// The import route keeps its domain-specific oversize copy
 				// (400 + msgImportTooLarge, pinned since PR-07) instead of
 				// the generic 413 every form route gets.

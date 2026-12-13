@@ -20,7 +20,7 @@ Baseline numbers: [docs/baseline-metrics.md](baseline-metrics.md).
 | PR-11 | Phase 10 — UI redesign (tokens, shell, public/admin pages, print, guidelines audit) | 19 | 188 |
 | PR-12 | Phase 11 — A11y + responsive hardening (keyboard, SR semantics, motion/forced-colors, touch, reflow, axe, Lighthouse) | 12 | 200 |
 | PR-13 | Phase 12 — CLI parity (seed/backup/restore/prune/loadcheck/smoke/migrate, help + exit codes) | 13 | 213 |
-| PR-14 | Phase 13 — Perf hardening (EXPLAIN evidence + audit index, import timings, HTTP hardening, panic audit, /health readiness, duplicate storm, loadcheck budget, govulncheck/tidy) | 9 | 222 |
+| PR-14 | Phase 13 — Perf hardening (EXPLAIN evidence + audit index, import timings, HTTP hardening, panic audit, /health readiness, duplicate storm, loadcheck budget, govulncheck/tidy) | 10 | 223 |
 
 PR-07 commits (branch `phase-07-students-import`; running total from `git log`):
 
@@ -1210,12 +1210,16 @@ PR-14 commits (branch `phase-14-perf-hardening`; running total from `git log`):
 6. `5dea53b test: [P14] prove 50-way duplicate storm records exactly one row`
 7. `df5a65f test: [P14] add opt-in 10000-row argon2 import measurement`
 8. `d45def5 docs: [P14] record PR-14 ledger: EXPLAIN plans, import timings, loadcheck, sizes, defaults`
-9. this commit (sol-loop R1 fixes; running total 213 + 9 = 222)
+9. `06ab16e fix: [P14] address sol-loop R1 nits: drop redundant DB(), guard smoke migrations, correct index comment`
+10. this commit (code-review fixes; running total 213 + 10 = 223)
 
-Every commit was verified with the full gate before committing (`scripts/check.ps1`
-ALL PASS: gofmt, vet, tests, govulncheck, both `CGO_ENABLED=0` builds; commits 5-7
-were gated as one tree and then split - 6 and 7 are test-only files that do not
-link into the binary, so their binaries equal commit 5's). Python paths
+Gate discipline, stated accurately (code-review Standards H2): commits 1-4
+each passed the full gate (`scripts/check.ps1` ALL PASS: gofmt, vet, tests,
+govulncheck, both `CGO_ENABLED=0` builds) before committing; commits 5-7 were
+gated as one combined ALL-PASS tree and then split (6 and 7 are test-only
+files that do not link into the binary, so their binaries equal commit 5's);
+commits 9 and 10 each re-ran the full gate (ALL PASS) on their exact trees.
+Python paths
 (`app/`, `tests/`, `pyproject.toml`, `requirements.txt`) are byte-identical to
 `main` across the whole PR (empty diff, verified); the suite ran green on the
 final tree (`153 passed, 2746 warnings in 44.76s`). The one intentional
@@ -1261,7 +1265,7 @@ mechanically by `TestExplainQueryPlansTopFiveQueries`. Full plans:
 **Index decision.** Exactly one index was added - migration
 `0002_audit_action_result_time_index.sql`
 (`ix_audit_logs_action_result_time ON audit_logs(action, result,
-timestamp DESC, id DESC)`; §9-131 on the 0002-vs-0003 numbering). Evidence
+timestamp DESC, id DESC)`; §9-132 on the 0002-vs-0003 numbering). Evidence
 at 100,000 audit rows with a realistic action/result mix, real
 `SearchAuditPage` columns, median of 30: filtered page **54.321 ms →
 0.219 ms** (plan `SEARCH ... USING INDEX ix_audit_logs_result + TEMP
@@ -1302,7 +1306,7 @@ and no insert-only figure is claimed. No optimization was applied:
 prepared-statement reuse attacks statement preparation, negligible next to
 the KDF, and parallel hashing was rejected (it multiplies the 19 MiB/task
 memory profile and complicates the one-transaction semantics for a batch
-admin operation). Capacity expectation (§9-132): at ~33 rows/s the new
+admin operation). Capacity expectation (§9-133): at ~33 rows/s the new
 120s WriteTimeout admits roughly **3,900 rows per HTTP import** on this
 machine; the 10k figure above was measured through `httptest` (no server
 timeouts) in 306.9s - operationally, split rosters larger than ~3k rows
@@ -1317,9 +1321,9 @@ ReadHeaderTimeout 10s (unchanged), ReadTimeout 30s, WriteTimeout 120s,
 IdleTimeout 60s, MaxHeaderBytes 32 KiB - pinned by
 `TestNewHTTPServerHardeningTimeouts`. WriteTimeout is deliberately 120s,
 not 30s, so the argon2 import above (~44ms/row at PR-07 speed, 29ms here)
-and large report exports are not cut off mid-handler (§9-133). Body caps
-(final, §9-134): `MaxFormBodyBytes` 64 KiB for every POST and
-`MaxImportBodyBytes` 2 MiB for `/admin/students/import`, enforced by the
+and large report exports are not cut off mid-handler (§9-134). Body caps
+(final, §9-135): `maxFormBodyBytes` 64 KiB for every POST and
+`maxImportBodyBytes` 2 MiB for `/admin/students/import`, enforced by the
 `bodyLimit` middleware before routing - it buffers at most limit+1 bytes
 (via LimitReader), answers the templated **413** over the cap (chunked
 bodies included, where ContentLength cannot be trusted), and hands
@@ -1332,7 +1336,7 @@ pin all three behaviors. Existing route tests are unaffected (the gate
 suite is green; the first gate attempt caught exactly this import-copy
 collision and the middleware now special-cases the route).
 
-**Panic recovery (item 122, §9-135).** `recoverPanic` already rendered the
+**Panic recovery (item 122, §9-136).** `recoverPanic` already rendered the
 templated 500; it now also logs `level=ERROR msg=panic` with
 error/method/path to stderr and appends an audit row
 `action=internal_error, result=error`, metadata exactly
@@ -1378,9 +1382,9 @@ above (Ryzen 5 3550H, 4c/8t, Windows 11 Home 10.0.26100, 13.94 GB RAM,
 go1.27.5). Exact command shape (ephemeral loopback port):
 
 ```
-attendancething.exe loadcheck --url http://127.0.0.1:<port>/health --requests 1000 --workers 50
+attendancething.exe loadcheck --url http://127.0.0.1:58101/health --requests 1000 --workers 50
 requests=1000 p50=16.5ms p95=25.0ms max=106.9ms
-requests=1000 p50=21.3ms p95=32.6ms max=104.4ms   (second run)
+requests=1000 p50=21.3ms p95=32.6ms max=104.4ms   (second run, port 58162)
 ```
 
 p95 25.0-32.6ms is inside the <50ms budget on both runs, so no tuning was
@@ -1388,7 +1392,7 @@ kept; for evidence completeness a 1s success-cache trial was measured
 and **removed** (p95 25.8ms - no material change, so the latency is
 loopback connection churn with 50 workers sharing one 4-core laptop
 between client and server, not the DB ping; the trial also would have
-made readiness stale by up to 1s for no gain, §9-136). The retained
+made readiness stale by up to 1s for no gain, §9-137). The retained
 cheap win is computing the expected schema version once at construction.
 
 **govulncheck + tidy (item 126).** `govulncheck ./...` clean at every gate
@@ -1400,42 +1404,47 @@ deps all used (`gozxing` remains test-only per PR-09).
 **Binary sizes (budget watch).** Plain = gate build (`-trimpath`, no
 ldflags); stripped = same build with `-ldflags "-s -w"`, measured at each
 gate. All ≤25 MB plain; no reduction was needed and `check.ps1` flags are
-unchanged (margin at the final tree ≈0.85 MB plain, ≈8.4 MB stripped).
+unchanged (margin at the final tree ≈0.85 MB plain, ≈8.4 MB stripped;
+commit 8 is docs-only, so its binary equals the trio row above).
 
 | Tree | plain win | plain linux | stripped win | stripped linux |
 | --- | --- | --- | --- | --- |
-| main (PR-13 merge) | 24,138,240 | 23,985,507 | — | — |
+| main (PR-13 merge) | 24,138,240 | 23,985,507 | 16,574,976 | 16,384,160 |
 | `456e852` index migration | 24,138,752 | 23,985,507 | 16,575,488 | 16,384,160 |
 | `b834c58` explain pins (test-only) | 24,138,752 | 23,985,507 | 16,575,488 | 16,384,160 |
 | `ab7632d` HTTP hardening | 24,145,920 | 23,994,588 | 16,580,608 | 16,392,352 |
 | `c916b02` panic audit | 24,147,456 | 23,993,623 | 16,581,632 | 16,392,352 |
 | `3d25db9`+`5dea53b`+`df5a65f` (binary = 3d25db9) | 24,154,112 | 23,999,081 | 16,587,264 | 16,396,448 |
 | commit 9 (sol-loop fixes) | 24,156,160 | 24,000,217 | 16,587,264 | 16,396,448 |
+| commit 10 (code-review fixes) | 24,157,184 | 23,999,897 | 16,587,776 | 16,396,448 |
 
 **§9 defaults (PR-14).**
-- §9-131: the add-index migration is file **0002**, not 0003: the runner
+- §9-132: the add-index migration is file **0002**, not 0003: the runner
   requires contiguous versions from 1 and only 0001 existed; the prompt's
   "0003" numbering anticipated a 0002 that does not exist.
   `schema_version` is now 2 everywhere (health, CLI, restore).
-- §9-132: import capacity - ~33 rows/s by argon2 cost, ~3,900 rows per
+- §9-133: import capacity - ~33 rows/s by argon2 cost, ~3,900 rows per
   HTTP import under the 120s WriteTimeout on the measured machine; the
   10k/306.9s figure is an `httptest` measurement (no server timeouts).
   No prepared-statement or parallel-hash optimization (see above).
-- §9-133: server timeouts ReadHeader 10s / Read 30s / Write 120s /
+- §9-134: server timeouts ReadHeader 10s / Read 30s / Write 120s /
   Idle 60s, MaxHeaderBytes 32 KiB; WriteTimeout carries the import
   allowance instead of the usual symmetric 30s.
-- §9-134: POST body caps 64 KiB (forms) / 2 MiB (import) via buffered
+- §9-135: POST body caps 64 KiB (forms) / 2 MiB (import) via buffered
   LimitReader + MaxBytesReader in middleware; oversize = templated 413,
   except import which keeps its 400 domain copy. Buffering is safe at
   these caps and makes chunked oversize deterministic.
-- §9-135: panic audit action `internal_error` (result `error`, metadata
+- §9-136: panic audit action `internal_error` (result `error`, metadata
   method+path only, no query/panic value); audited even on partial
-  writes; nil-store audit is a no-op.
-- §9-136: /health caches nothing (a 1s success-cache trial measured no
+  writes; nil-store audit is a no-op. The audited 500 is the
+  panic-recovered one (item 122's middleware scope); ordinary handler
+  500s log structured errors at their call sites and write no audit row
+  (code-review Spec disposition).
+- §9-137: /health caches nothing (a 1s success-cache trial measured no
   p95 change and was removed); expected schema version is computed once
   in `New`. Readiness failures always re-probe.
 
-Coverage (final gate): `internal/http` 82.0%, `internal/repo` 81.9%,
+Coverage (final gate): `internal/http` 81.9%, `internal/repo` 81.9%,
 `web` 86.7%, `internal/auth` 97.4%, `internal/migrate` 83.3%,
 `internal/config` 95.7%, `internal/db` 68.1%, `internal/backup` 78.8%,
 `internal/cli` 78.5%, `attendancething` (main) 61.0%. §6 bar met for
@@ -1451,6 +1460,18 @@ explain test's four hand-copied queries were not refactored into shared
 builders (invasive for a pin test); the comment now states their snapshot
 status honestly, dashboard remaining drift-proof via the production const.
 Fix commit re-gated ALL PASS (sizes in the table above).
+code-review Standards+Spec (parallel subagents vs main): Standards hard
+findings fixed - PR-14 defaults renumbered §9-131..136 → §9-132..137 (131
+was already taken by the backup-extraction row) with canonical table rows
+added, and the gate-discipline sentence corrected to the accurate form
+above; judgement nits fixed (single `isImport` in bodyLimit, body-cap
+consts unexported, health test single GET). Spec findings fixed - recovery
+now wraps bodyLimit/securityHeaders too (a panic there is also templated +
+audited), and `New` logs embedded-migration load failures instead of
+silently failing readiness closed; remaining Spec notes dispositioned as
+documented (§9-132 numbering, §9-133 capacity/httptest measurement, §9-136
+audit scope, baseline stripped sizes now measured: win 16,574,976 B /
+linux 16,384,160 B).
 
 PR-03 commits (branch `phase-03-db-migrations`):
 
@@ -2343,6 +2364,12 @@ body for the exact final run). Existing tests were not modified or weakened;
 | 129 | Smoke: no spawn, demo assertions hard-coded, section DB-check always runs (`--db` default-resolves via config) | Python's script also spawns nothing and hardcodes expected==1000 + event 1; parity keeps both. The DB section cross-check needs a database the HTTP-only Python script never opened, hence the `--db` flag (D43) — defaulting to the configured path (code-review Spec) so bare `smoke` still matches sections; a missing database fails the step instead of skipping the check. |
 | 130 | No-args exits 2 with usage on stderr; bare `migrate` means `apply`; `migrate status` never creates a missing DB | No-args mirrors the long-standing unknown-command path (decided once, pinned by test). Apply is idempotent so it is the safe bare form; status reporting version 0/pending without creating the file avoids a read command with write side effects. |
 | 131 | Backup mechanics extracted to `internal/backup` (Create/Verify/RootFor/TargetFor) | One implementation for handler + CLI (suffix, cleanup, mutex stays in the handler). The handler's `backupMu` still serializes target-pick+VACUUM because only the handler faces concurrent requests; the CLI is single-process. |
+| 132 | Add-index migration is file 0002 (schema_version 2), the next contiguous version | The runner requires contiguous versions from 1 and only 0001 existed; the brief's "0003" anticipated a 0002 that does not exist. Only the audit composite index was added (54.3 → 0.22 ms at 100k rows); events/students candidates measured and rejected with evidence in the PR-14 section. |
+| 133 | Import capacity: ~33 rows/s by argon2 cost, ~3,900 rows per HTTP import under the 120s WriteTimeout | 1k measured 29.048s and 10k 5m6.923s (`httptest`, no server timeouts) on the Ryzen 5 3550H machine; per-row cost is one argon2id hash, so no prepared-statement or parallel-hash optimization (negligible / memory-multiplying). Larger rosters split into multiple imports. |
+| 134 | Server timeouts: ReadHeader 10s / Read 30s / Write 120s / Idle 60s, MaxHeaderBytes 32 KiB | Slow-loris defaults for a LAN deployment; WriteTimeout deliberately carries the argon2 import allowance instead of a symmetric 30s. Pinned by `TestNewHTTPServerHardeningTimeouts`. |
+| 135 | POST body caps: 64 KiB forms / 2 MiB import via buffered LimitReader + MaxBytesReader middleware | Oversize answers templated 413 (chunked included); import keeps its 400 domain copy. Buffering is safe at these caps and makes chunked oversize deterministic. |
+| 136 | Panic audit action `internal_error` (result `error`, metadata method+path only) | The audited 500 is the panic-recovered one (item 122 middleware scope); ordinary handler 500s log structured errors at call sites with no audit row. Audited even on partial writes; nil-store audit no-ops. Recovery wraps bodyLimit/securityHeaders too. |
+| 137 | /health caches nothing; expected schema version computed once in `New` | A 1s success-cache trial measured no p95 change (25.8ms vs 25.0/32.6ms direct) and was removed; latency is loopback churn, not the ping. Embedded-migration load failures log in `New` while readiness stays fail-closed 503. |
 
 ## Known divergences found (Python actual vs spec inventory)
 
