@@ -56,6 +56,11 @@ func TestLoginTemplatesRender(t *testing.T) {
 			t.Errorf("login page missing %q:\n%.400q", want, out)
 		}
 	}
+	// PR-12 item 104: no autofocus -- the skip link must be the first Tab
+	// stop on the login page too (supersedes the PR-11 §9-117 retention).
+	if strings.Contains(out, "autofocus") {
+		t.Error("login page must not autofocus (skip link must be first in tab order)")
+	}
 	// The error-page set must stay independent (no title/content collision).
 	errTmpl, err := Templates()
 	if err != nil {
