@@ -3,6 +3,7 @@ module attendancething
 go 1.27.5
 
 require (
+	github.com/jung-kurt/gofpdf/v2 v2.17.3
 	golang.org/x/crypto v0.61.0
 	modernc.org/sqlite v1.64.0
 )

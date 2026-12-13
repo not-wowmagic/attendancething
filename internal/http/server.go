@@ -90,6 +90,7 @@ func (s *Server) registerRoutes(mux *stdhttp.ServeMux) {
 	mux.Handle("POST /admin/events/{id}/rotate-code", s.SessionAuth(s.RequireRole(auth.RoleEventAdmin, stdhttp.HandlerFunc(s.eventRotateCode))))
 	mux.Handle("POST /admin/events/{id}/close", s.SessionAuth(s.RequireRole(auth.RoleEventAdmin, stdhttp.HandlerFunc(s.eventClose))))
 	mux.Handle("GET /admin/events/{id}/report.csv", s.SessionAuth(s.RequireRole(auth.RoleViewer, stdhttp.HandlerFunc(s.csvReport))))
+	mux.Handle("GET /admin/events/{id}/report.pdf", s.SessionAuth(s.RequireRole(auth.RoleViewer, stdhttp.HandlerFunc(s.pdfReport))))
 	mux.Handle("GET /admin/students", s.SessionAuth(s.RequireRole(auth.RoleStaff, stdhttp.HandlerFunc(s.studentsPage))))
 	mux.Handle("POST /admin/students/import", s.SessionAuth(s.RequireRole(auth.RoleEventAdmin, stdhttp.HandlerFunc(s.studentImport))))
 	mux.Handle("GET /admin/students/import/errors", s.SessionAuth(s.RequireRole(auth.RoleStaff, stdhttp.HandlerFunc(s.studentImportErrors))))
