@@ -12,8 +12,9 @@ import (
 )
 
 // runBackup implements `attendancething backup [--db PATH]`
-// (scripts/backup.py): an online VACUUM INTO copy through the shared
-// internal/backup code the dashboard handler uses, plus a backups row
+// (scripts/backup.py:5-9, app/backup_service.py:13-25): an online
+// VACUUM INTO copy through the shared internal/backup code the
+// dashboard handler uses, plus a backups row
 // with Python's reason "scheduled" and no creator. Python performs no
 // post-backup integrity check, so none is added here (tests verify
 // the created file externally). Prints the backup path, like Python.

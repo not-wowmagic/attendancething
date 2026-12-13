@@ -27,7 +27,16 @@ type PrunePreview struct {
 	ExpiredLoginSessions int
 }
 
-// Prune applies the retention prune at `now` (scripts/prune_sessions.py,
+// pruneCutoff is now minus retentionDays in UTC. UTC AddDate, not a
+// Duration multiply: retentionDays above ~106751 would overflow
+// time.Duration (sol-loop R1 S6), and AddDate in a local zone would
+// shift the cutoff by a DST delta across transitions (R2 S8) —
+// Python's timedelta on naive UTC is exact 24h days.
+func pruneCutoff(now time.Time, retentionDays int) time.Time {
+	return now.UTC().AddDate(0, 0, -retentionDays)
+}
+
+// Prune applies the retention prune at `now` (scripts/prune_sessions.py:14-21,
 // PR-10 preview parity): it executes exactly the three statements
 // PrunePreviewCounts counts, in Python's order, inside one transaction
 // when called on the root store. The scrub UPDATE counts every matched
@@ -36,7 +45,7 @@ type PrunePreview struct {
 // Login expiry is strict < now here (unlike DeleteExpiredLoginSessions,
 // which uses <= for its own callers).
 func (s *Store) Prune(ctx context.Context, now time.Time, retentionDays int) (PrunePreview, error) {
-	cutoff := now.UTC().AddDate(0, 0, -retentionDays)
+	cutoff := pruneCutoff(now, retentionDays)
 	if !s.inTx {
 		var out PrunePreview
 		err := s.Tx(ctx, func(tx *Store) error {
@@ -77,11 +86,7 @@ func (s *Store) Prune(ctx context.Context, now time.Time, retentionDays int) (Pr
 // PrunePreviewCounts counts what a prune run at `now` would delete/scrub.
 // All bounds are strict `<` comparisons, exactly as in the Python script.
 func (s *Store) PrunePreviewCounts(ctx context.Context, now time.Time, retentionDays int) (PrunePreview, error) {
-	// UTC AddDate, not a Duration multiply: retentionDays above ~106751
-	// would overflow time.Duration (sol-loop R1 S6), and AddDate in a
-	// local zone would shift the cutoff by a DST delta across transitions
-	// (R2 S8) — Python's timedelta on naive UTC is exact 24h days.
-	cutoff := now.UTC().AddDate(0, 0, -retentionDays)
+	cutoff := pruneCutoff(now, retentionDays)
 	pv := PrunePreview{Cutoff: cutoff}
 	queries := []struct {
 		sql string

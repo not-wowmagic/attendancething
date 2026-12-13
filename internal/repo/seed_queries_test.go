@@ -48,15 +48,15 @@ func TestSeedQueryHelpers(t *testing.T) {
 	if _, found, _ := s.FindEventIDByName(ctx, "Nope"); found {
 		t.Fatal("unknown name must not be found")
 	}
-	if n, _ := s.CountAttendance(ctx, evID); n != 0 {
-		t.Fatalf("CountAttendance empty = %d", n)
+	if n, _ := s.CountAttendanceByStatus(ctx, evID, "present"); n != 0 {
+		t.Fatalf("present count empty = %d", n)
 	}
 	if _, err := s.CreateAttendance(ctx, repo.Attendance{
 		EventID: evID, StudentID: id1, TimeIn: now, Status: "present", CreatedAt: now, UpdatedAt: now,
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if n, _ := s.CountAttendance(ctx, evID); n != 1 {
-		t.Fatalf("CountAttendance = %d, want 1", n)
+	if n, _ := s.CountAttendanceByStatus(ctx, evID, "present"); n != 1 {
+		t.Fatalf("present count = %d, want 1", n)
 	}
 }

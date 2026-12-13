@@ -12,24 +12,21 @@ func TestCheckPublicFormInvertedAssertions(t *testing.T) {
 <input name="first_name"><input name="last_name">
 <select name="section"><option value="" disabled>Select</option><option value="1-1">1-1</option><option value="1-2">1-2</option></select>
 <input name="attendance_pin"><input name="event_code"></form>`
-	if err := checkPublicForm(good, []string{"1-1", "1-2"}, true); err != nil {
+	if err := checkPublicForm(good, []string{"1-1", "1-2"}); err != nil {
 		t.Fatalf("good form rejected: %v", err)
 	}
 	cases := map[string]string{
 		"missing pin":        strings.Replace(good, `name="attendance_pin"`, `name="other"`, 1),
 		"missing code":       strings.Replace(good, `name="event_code"`, `name="other"`, 1),
 		"legacy number":      strings.Replace(good, `name="first_name"`, `name="student_number"`, 1),
+		"legacy pin field":   strings.Replace(good, `<input name="attendance_pin">`, `<input name="attendance_pin"><input name="pin">`, 1),
 		"section mismatch":   strings.Replace(good, `<option value="1-2">1-2</option>`, `<option value="9-9">9-9</option>`, 1),
 		"no section options": strings.Replace(good, `<option value="1-1">1-1</option><option value="1-2">1-2</option>`, ``, 1),
 	}
 	for name, html := range cases {
-		if err := checkPublicForm(html, []string{"1-1", "1-2"}, true); err == nil {
+		if err := checkPublicForm(html, []string{"1-1", "1-2"}); err == nil {
 			t.Errorf("%s: checkPublicForm accepted a bad form", name)
 		}
-	}
-	// Without a DB check, differing option values are not compared.
-	if err := checkPublicForm(good, nil, false); err != nil {
-		t.Fatalf("no-db form check rejected: %v", err)
 	}
 }
 
@@ -64,6 +61,24 @@ func TestSmokePassesAgainstSeededServer(t *testing.T) {
 	}
 	if !strings.HasPrefix(string(pdf), "%PDF") {
 		t.Fatalf("output does not start with %%PDF magic (%d bytes)", len(pdf))
+	}
+}
+
+// Bare smoke (the Python invocation shape, no --db) resolves the
+// database from the default path relative to the working directory,
+// so the section cross-check always runs.
+func TestSmokeBareUsesDefaultDBPath(t *testing.T) {
+	fx := seededFixture(t)
+	dbPath := copySeededDB(t, fx)
+	widenDemoWindow(t, dbPath)
+	ts, _ := buildTestServer(t, dbPath)
+	t.Chdir(filepath.Dir(filepath.Dir(dbPath)))
+	code, stdout, stderr := runCLI("smoke", "--base-url", ts.URL, "--output", filepath.Join(t.TempDir(), "x.pdf"))
+	if code != 0 {
+		t.Fatalf("bare smoke = %d\nstdout:\n%s\nstderr:\n%s", code, stdout, stderr)
+	}
+	if !strings.Contains(stdout, "PASS public-form") {
+		t.Fatalf("bare smoke stdout missing PASS public-form:\n%s", stdout)
 	}
 }
 

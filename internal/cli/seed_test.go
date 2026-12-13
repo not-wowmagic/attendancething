@@ -55,7 +55,7 @@ func seededFixture(t *testing.T) *seedFixture {
 		}
 		dbPath := filepath.Join(root, "data", "attendance.db")
 		var stdout, stderr bytes.Buffer
-		code := Run([]string{"seed", "--db", dbPath}, &stdout, &stderr, "dev")
+		code := Run([]string{"seed", "--db", dbPath}, &stdout, &stderr)
 		seedFix = &seedFixture{
 			root:     root,
 			dbPath:   dbPath,
@@ -183,7 +183,7 @@ func TestSeedFreshCountsPINFileAndNoPINLeak(t *testing.T) {
 	if err != nil || len(participants) != 1000 {
 		t.Fatalf("participants = %d err %v, want 1000", len(participants), err)
 	}
-	if n, err := store.CountAttendance(ctx, demo.ID); err != nil || n != 120 {
+	if n, err := store.CountAttendanceByStatus(ctx, demo.ID, "present"); err != nil || n != 120 {
 		t.Fatalf("pre-attended = %d err %v, want 120", n, err)
 	}
 

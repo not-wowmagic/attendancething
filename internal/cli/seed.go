@@ -47,7 +47,7 @@ type pinPair struct {
 }
 
 // runSeed implements `attendancething seed [--db PATH]`
-// (scripts/seed_demo.py). The PIN file is demo_pins.csv beside the
+// (scripts/seed_demo.py:22-83). The PIN file is demo_pins.csv beside the
 // database (Python: ROOT/data/demo_pins.csv for the default path),
 // appended with Python's csv dialect (CRLF); PIN values appear only
 // in that file — never in stdout or logs.

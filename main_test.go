@@ -72,6 +72,14 @@ func TestRunServeHelpAndVersionExtraArgs(t *testing.T) {
 	}
 	stdout.Reset()
 	stderr.Reset()
+	if code := run([]string{"serve", "help"}, &stdout, &stderr); code != 0 {
+		t.Fatalf("serve help = %d, want 0; stderr %q", code, stderr.String())
+	}
+	if !strings.Contains(stdout.String(), "--host") || stderr.Len() != 0 {
+		t.Fatalf("serve help stdout %q stderr %q", stdout.String(), stderr.String())
+	}
+	stdout.Reset()
+	stderr.Reset()
 	if code := run([]string{"version", "extra"}, &stdout, &stderr); code != 2 {
 		t.Fatalf("version extra = %d, want 2", code)
 	}

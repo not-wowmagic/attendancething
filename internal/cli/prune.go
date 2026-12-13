@@ -4,14 +4,20 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"os"
 	"time"
+
+	"attendancething/internal/db"
+	"attendancething/internal/repo"
 )
 
 // runPrune implements `attendancething prune [--db PATH] [--dry-run]`
-// (scripts/prune_sessions.py). Counts come from the same repo
+// (scripts/prune_sessions.py:14-21). Counts come from the same repo
 // predicates as the PR-10 prune preview — PrunePreviewCounts for
 // --dry-run, Store.Prune for the real run — so CLI counts and the
 // preview page cannot drift. The printed line is Python's, verbatim.
+// --dry-run opens the existing database WITHOUT migrating (and refuses
+// a missing one), so it changes nothing — not even a schema stamp.
 func runPrune(args []string, stdout, stderr io.Writer) int {
 	fs := newFlagSet("prune")
 	dbPath := fs.String("db", "", "database path (default from ATTENDANCE_DATABASE_URL or data/attendance.db)")
@@ -27,36 +33,38 @@ func runPrune(args []string, stdout, stderr io.Writer) int {
 		return code
 	}
 	ctx := context.Background()
-	sqldb, store, err := openMigrated(ctx, cfg.DatabasePath)
-	if err != nil {
-		return failRuntime(stderr, err)
-	}
-	defer sqldb.Close()
-
 	now := time.Now()
-	var pv struct {
-		FailedAttempts       int
-		SessionsToScrub      int
-		ExpiredLoginSessions int
-	}
+	var pv repo.PrunePreview
 	if *dryRun {
-		preview, err := store.PrunePreviewCounts(ctx, now, cfg.SessionRetentionDays)
+		if _, err := os.Stat(cfg.DatabasePath); err != nil {
+			if os.IsNotExist(err) {
+				return failRuntime(stderr, fmt.Errorf("database does not exist: %s", cfg.DatabasePath))
+			}
+			return failRuntime(stderr, err)
+		}
+		sqldb, err := db.Open(cfg.DatabasePath)
 		if err != nil {
 			return failRuntime(stderr, err)
 		}
-		pv.FailedAttempts = preview.FailedAttempts
-		pv.SessionsToScrub = preview.SessionsToScrub
-		pv.ExpiredLoginSessions = preview.ExpiredLoginSessions
+		defer sqldb.Close()
+		preview, err := repo.New(sqldb).PrunePreviewCounts(ctx, now, cfg.SessionRetentionDays)
+		if err != nil {
+			return failRuntime(stderr, err)
+		}
+		pv = preview
 		fmt.Fprintf(stdout, "dry-run scrubbed attendance_sessions=%d deleted_failed_attempts=%d expired_logins=%d\n",
 			pv.SessionsToScrub, pv.FailedAttempts, pv.ExpiredLoginSessions)
 	} else {
+		sqldb, store, err := openMigrated(ctx, cfg.DatabasePath)
+		if err != nil {
+			return failRuntime(stderr, err)
+		}
+		defer sqldb.Close()
 		counts, err := store.Prune(ctx, now, cfg.SessionRetentionDays)
 		if err != nil {
 			return failRuntime(stderr, err)
 		}
-		pv.FailedAttempts = counts.FailedAttempts
-		pv.SessionsToScrub = counts.SessionsToScrub
-		pv.ExpiredLoginSessions = counts.ExpiredLoginSessions
+		pv = counts
 		fmt.Fprintf(stdout, "scrubbed attendance_sessions=%d deleted_failed_attempts=%d expired_logins=%d\n",
 			pv.SessionsToScrub, pv.FailedAttempts, pv.ExpiredLoginSessions)
 	}

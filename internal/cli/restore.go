@@ -16,7 +16,7 @@ import (
 )
 
 // runRestore implements `attendancething restore <file> --confirm [--db PATH]`
-// (scripts/restore_backup.py). Argument order mirrors Python argparse:
+// (scripts/restore_backup.py:13-34). Argument order mirrors Python argparse:
 // the flag may follow the file, so args are scanned manually (stdlib
 // flag parsing would stop at the positional). Order of refusals is
 // Python's: missing --confirm (usage, exit 2 here), then the
@@ -168,16 +168,17 @@ func resolveInsideBackups(root, arg string) (string, error) {
 	if eval, err := filepath.EvalSymlinks(absRoot); err == nil {
 		absRoot = eval
 	}
+	outsideErr := fmt.Errorf("Backup must be an existing file inside %s", absRoot)
 	info, err := os.Stat(absFile)
 	if err != nil || info.IsDir() {
-		return "", fmt.Errorf("Backup must be an existing file inside %s", absRoot)
+		return "", outsideErr
 	}
 	if eval, err := filepath.EvalSymlinks(absFile); err == nil {
 		absFile = eval
 	}
 	rel, err := filepath.Rel(absRoot, absFile)
 	if err != nil || rel == "." || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
-		return "", fmt.Errorf("Backup must be an existing file inside %s", absRoot)
+		return "", outsideErr
 	}
 	return absFile, nil
 }

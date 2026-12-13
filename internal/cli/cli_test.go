@@ -10,7 +10,7 @@ import (
 
 func runCLI(args ...string) (int, string, string) {
 	var stdout, stderr bytes.Buffer
-	code := Run(args, &stdout, &stderr, "dev")
+	code := Run(args, &stdout, &stderr)
 	return code, stdout.String(), stderr.String()
 }
 
@@ -33,7 +33,7 @@ func TestTopLevelHelpAndExitCodes(t *testing.T) {
 	// No args and unknown commands are usage errors on stderr.
 	for _, args := range [][]string{{}, {"bogus"}} {
 		var out, errb bytes.Buffer
-		if c := Run(args, &out, &errb, "dev"); c != 2 {
+		if c := Run(args, &out, &errb); c != 2 {
 			t.Errorf("Run(%v) = %d, want 2", args, c)
 		}
 		if !strings.Contains(errb.String(), "usage:") || out.Len() != 0 {

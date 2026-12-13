@@ -20,14 +20,15 @@ import (
 )
 
 // runSmoke implements `attendancething smoke [--base-url URL]
-// [--output PATH] [--db PATH]` (scripts/smoke_test.py): end-to-end
-// checks against a RUNNING server (Python spawns nothing, and neither
-// does this), printing one PASS line per step and exiting 1 at the
-// first failure. The check-form assertions of
-// scripts/check_student_form.py are folded in INVERTED (item 117):
-// the PIN and event-code inputs must EXIST, and the rendered section
-// options must match the database's distinct active sections when
-// --db is given.
+// [--output PATH] [--db PATH]` (scripts/smoke_test.py:10-35):
+// end-to-end checks against a RUNNING server (Python spawns nothing,
+// and neither does this), printing one PASS line per step and exiting
+// 1 at the first failure. The check-form assertions of
+// scripts/check_student_form.py:6-17 are folded in INVERTED
+// (item 117): the PIN and event-code inputs must EXIST, and the
+// rendered section options must match the database's distinct active
+// sections. --db defaults to the configured database path, so the
+// section check always runs (a missing database fails the step).
 func runSmoke(args []string, stdout, stderr io.Writer) int {
 	fs := newFlagSet("smoke")
 	baseURL := fs.String("base-url", "http://127.0.0.1:8000", "server base URL")
@@ -43,11 +44,19 @@ func runSmoke(args []string, stdout, stderr io.Writer) int {
 	if err != nil {
 		return failRuntime(stderr, err)
 	}
+	resolvedDB := *dbPath
+	if resolvedDB == "" {
+		cfg, _, code := loadConfig(stderr, "")
+		if code >= 0 {
+			return code
+		}
+		resolvedDB = cfg.DatabasePath
+	}
 	s := &smoker{
 		client: &stdhttp.Client{Jar: jar, Timeout: 20 * time.Second},
 		base:   strings.TrimRight(*baseURL, "/"),
 		output: *output,
-		dbPath: *dbPath,
+		dbPath: resolvedDB,
 		stdout: stdout,
 		stderr: stderr,
 	}
@@ -101,16 +110,11 @@ func (s *smoker) run(ctx context.Context) int {
 	if !strings.Contains(string(formBody), "Demo General Assembly") {
 		return s.fail("public-form", fmt.Errorf("GET / does not show the demo event"))
 	}
-	var wantSections []string
-	checkSections := false
-	if s.dbPath != "" {
-		wantSections, err = dbSections(ctx, s.dbPath)
-		if err != nil {
-			return s.fail("public-form", err)
-		}
-		checkSections = true
+	wantSections, err := dbSections(ctx, s.dbPath)
+	if err != nil {
+		return s.fail("public-form", err)
 	}
-	if err := checkPublicForm(string(formBody), wantSections, checkSections); err != nil {
+	if err := checkPublicForm(string(formBody), wantSections); err != nil {
 		return s.fail("public-form", err)
 	}
 	s.pass("public-form")
@@ -192,32 +196,28 @@ func (s *smoker) run(ctx context.Context) int {
 }
 
 func (s *smoker) get(ctx context.Context, path string) ([]byte, int, error) {
-	req, err := stdhttp.NewRequestWithContext(ctx, stdhttp.MethodGet, s.base+path, nil)
-	if err != nil {
-		return nil, 0, err
-	}
-	resp, err := s.client.Do(req)
-	if err != nil {
-		return nil, 0, err
-	}
-	defer resp.Body.Close()
-	body, err := io.ReadAll(resp.Body)
-	return body, resp.StatusCode, err
+	return s.request(ctx, stdhttp.MethodGet, path, nil, "")
 }
 
 func (s *smoker) postForm(ctx context.Context, path string, form url.Values) ([]byte, int, error) {
-	req, err := stdhttp.NewRequestWithContext(ctx, stdhttp.MethodPost, s.base+path, strings.NewReader(form.Encode()))
+	return s.request(ctx, stdhttp.MethodPost, path, strings.NewReader(form.Encode()), "application/x-www-form-urlencoded")
+}
+
+func (s *smoker) request(ctx context.Context, method, path string, body io.Reader, contentType string) ([]byte, int, error) {
+	req, err := stdhttp.NewRequestWithContext(ctx, method, s.base+path, body)
 	if err != nil {
 		return nil, 0, err
 	}
-	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	if contentType != "" {
+		req.Header.Set("Content-Type", contentType)
+	}
 	resp, err := s.client.Do(req)
 	if err != nil {
 		return nil, 0, err
 	}
 	defer resp.Body.Close()
-	body, err := io.ReadAll(resp.Body)
-	return body, resp.StatusCode, err
+	b, err := io.ReadAll(resp.Body)
+	return b, resp.StatusCode, err
 }
 
 // adminCSRF extracts the admin_csrf cookie the login set (Python
@@ -237,13 +237,13 @@ func (s *smoker) adminCSRF() (string, error) {
 
 var optionValueRe = regexp.MustCompile(`<option value="([^"]*)"`)
 
-// checkPublicForm is the inverted scripts/check_student_form.py:
-// first/last/section fields exist, student_number does NOT, and —
-// inverted from Python's legacy assertions — the attendance_pin and
-// event_code inputs DO exist. When checkSections is set, the
-// rendered non-empty option values must exactly equal wantSections
-// (the DB's distinct active sections, in order).
-func checkPublicForm(html string, wantSections []string, checkSections bool) error {
+// checkPublicForm is the inverted scripts/check_student_form.py:6-17:
+// first/last/section fields exist, student_number and the legacy
+// exact `pin` field do NOT, and — inverted from Python's legacy
+// assertions — the attendance_pin and event_code inputs DO exist.
+// The rendered non-empty option values must exactly equal
+// wantSections (the DB's distinct active sections, in order).
+func checkPublicForm(html string, wantSections []string) error {
 	for _, field := range []string{"first_name", "last_name", "section", "attendance_pin", "event_code"} {
 		if !strings.Contains(html, fmt.Sprintf(`name="%s"`, field)) {
 			return fmt.Errorf("public form missing name=%q field", field)
@@ -251,6 +251,9 @@ func checkPublicForm(html string, wantSections []string, checkSections bool) err
 	}
 	if strings.Contains(html, `name="student_number"`) {
 		return fmt.Errorf("public form must not expose a student_number field")
+	}
+	if strings.Contains(html, `name="pin"`) {
+		return fmt.Errorf("public form must not expose the legacy pin field (attendance_pin is the field)")
 	}
 	var options []string
 	for _, m := range optionValueRe.FindAllStringSubmatch(html, -1) {
@@ -261,14 +264,12 @@ func checkPublicForm(html string, wantSections []string, checkSections bool) err
 	if len(options) == 0 {
 		return fmt.Errorf("public form has no section options")
 	}
-	if checkSections {
-		if len(options) != len(wantSections) {
+	if len(options) != len(wantSections) {
+		return fmt.Errorf("public form sections %v, want DB sections %v", options, wantSections)
+	}
+	for i := range options {
+		if options[i] != wantSections[i] {
 			return fmt.Errorf("public form sections %v, want DB sections %v", options, wantSections)
-		}
-		for i := range options {
-			if options[i] != wantSections[i] {
-				return fmt.Errorf("public form sections %v, want DB sections %v", options, wantSections)
-			}
 		}
 	}
 	return nil
@@ -276,7 +277,14 @@ func checkPublicForm(html string, wantSections []string, checkSections bool) err
 
 // dbSections reads the distinct active sections from the database
 // file read-only (DistinctActiveSections is the public form's source).
+// A missing database fails the step rather than skipping the check.
 func dbSections(ctx context.Context, dbPath string) ([]string, error) {
+	if _, err := os.Stat(dbPath); err != nil {
+		if os.IsNotExist(err) {
+			return nil, fmt.Errorf("database for section check not found at %s (pass --db)", dbPath)
+		}
+		return nil, err
+	}
 	ro, err := sql.Open(db.DriverName, "file:"+filepath.ToSlash(dbPath)+"?mode=ro")
 	if err != nil {
 		return nil, err

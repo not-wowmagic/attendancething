@@ -10,7 +10,7 @@ import (
 )
 
 // runLoadcheck implements `attendancething loadcheck [--url URL]
-// [--requests N] [--workers N]` (scripts/load_check.py): N GETs
+// [--requests N] [--workers N]` (scripts/load_check.py:18-27): N GETs
 // across workers goroutines, 5s timeout each, HTTP 200 required,
 // then the Python-shaped one-line summary.
 func runLoadcheck(args []string, stdout, stderr io.Writer) int {
@@ -80,6 +80,8 @@ func fetchTimes(client *stdhttp.Client, url string, requests, workers int) ([]fl
 }
 
 func fetchOnce(client *stdhttp.Client, url string) (float64, error) {
+	// Python parity (scripts/load_check.py:10-15): the timer stops
+	// after the response headers/status, before any body read.
 	start := time.Now()
 	resp, err := client.Get(url)
 	if err != nil {
@@ -89,13 +91,10 @@ func fetchOnce(client *stdhttp.Client, url string) (float64, error) {
 	if resp.StatusCode != stdhttp.StatusOK {
 		return 0, fmt.Errorf("GET %s: status %d", url, resp.StatusCode)
 	}
-	if _, err := io.Copy(io.Discard, resp.Body); err != nil {
-		return 0, err
-	}
 	return time.Since(start).Seconds(), nil
 }
 
-// percentiles replicates scripts/load_check.py's indexes on the
+// percentiles replicates scripts/load_check.py:26's indexes on the
 // sorted durations: p50 = d[n/2], p95 = d[int(n*0.95)-1] (clamped at
 // 0 for n=1, where Python's -1 wraps to the sole element), max = d[n-1].
 // The input slice is not modified.

@@ -14,13 +14,10 @@ import (
 	"path/filepath"
 	"time"
 
-	_ "modernc.org/sqlite" // driver for VACUUM handles and read-only integrity checks
-)
+	_ "modernc.org/sqlite" // driver for read-only integrity checks
 
-// Vacuumer copies the whole database to a target path (repo.Store).
-type Vacuumer interface {
-	VacuumInto(ctx context.Context, targetPath string) error
-}
+	"attendancething/internal/repo"
+)
 
 // RootFor derives the backups directory from the configured DB path:
 // <parent-of-db-dir>/backups (data/attendance.db -> ./backups, matching
@@ -31,7 +28,7 @@ func RootFor(dbPath string) string {
 }
 
 // TargetFor names the next backup file for the given local date and time
-// (Python's %Y-%m-%d/%H%M%S layout), uniquified against existing files
+// (Python's %Y-%m-%d/%H%M%S layout, app/backup_service.py:18-20), uniquified against existing files
 // with -2, -3, … suffixes. The loop advances only while Stat SUCCEEDS
 // (the file exists); any Stat error — missing file, a blocked path
 // component (ENOTDIR/EACCES) — returns the current candidate so
@@ -50,14 +47,15 @@ func TargetFor(root, dateStr, timeStr string) string {
 	}
 }
 
-// Create copies the database behind v into the next backups/… file for
-// now (named in loc; UTC when loc is nil) and returns the target path
-// plus the forward-slash record filename ("backups/YYYY-MM-DD/HHMMSS.db").
+// Create copies the database behind store into the next backups/… file
+// for now (named in loc; UTC when loc is nil) and returns the target
+// path plus the forward-slash record filename
+// ("backups/YYYY-MM-DD/HHMMSS.db").
 // Callers that must serialize concurrent creators hold their own mutex
 // around Create (the HTTP handler does; the CLI is single-process).
 // A failed copy removes only a target verified absent at pick time —
 // never a pre-existing backup a Stat-error path may have named.
-func Create(ctx context.Context, v Vacuumer, dbPath string, now time.Time, loc *time.Location) (target, filename string, err error) {
+func Create(ctx context.Context, store *repo.Store, dbPath string, now time.Time, loc *time.Location) (target, filename string, err error) {
 	if loc == nil {
 		loc = time.UTC
 	}
@@ -69,7 +67,7 @@ func Create(ctx context.Context, v Vacuumer, dbPath string, now time.Time, loc *
 	}
 	_, statErr := os.Stat(target)
 	verifiedAbsent := os.IsNotExist(statErr)
-	if err := v.VacuumInto(ctx, target); err != nil {
+	if err := store.VacuumInto(ctx, target); err != nil {
 		if verifiedAbsent {
 			_ = os.Remove(target)
 		}

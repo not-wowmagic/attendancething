@@ -139,7 +139,7 @@ PASS line per step.
 
   --base-url string   server base URL (default http://127.0.0.1:8000)
   --output string     PDF output path (default output/pdf/demo-attendance-report.pdf)
-  --db string         optional database to cross-check form sections against
+  --db string         database for the section cross-check (default from ATTENDANCE_DATABASE_URL or data/attendance.db)
 
 exit codes: 0 all steps pass, 1 a step failed, 2 usage error
 `,
@@ -165,10 +165,9 @@ exit codes: 0 success, 2 usage error (unexpected arguments)
 // HelpText returns the --help text for a command, or "" if unknown.
 func HelpText(command string) string { return helpTexts[command] }
 
-// Run dispatches the CLI subcommands. versionInfo is only used in
-// help-adjacent output paths reserved for symmetry with package main.
-func Run(args []string, stdout, stderr io.Writer, versionInfo string) int {
-	_ = versionInfo
+// Run dispatches the CLI subcommands owned by this package (serve and
+// version stay in package main, which intercepts their help words).
+func Run(args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
 		fmt.Fprint(stderr, UsageText())
 		return exitUsage

@@ -8,7 +8,7 @@ import (
 )
 
 // CountStudents returns the total student count (the CLI seed command's
-// Python-parity pre-check: scripts/seed_demo.py counts every student row).
+// Python-parity pre-check: scripts/seed_demo.py:32 counts every student row).
 func (s *Store) CountStudents(ctx context.Context) (int, error) {
 	var n int
 	if err := s.sqldb.QueryRowContext(ctx, "SELECT COUNT(*) FROM students").Scan(&n); err != nil {
@@ -18,7 +18,8 @@ func (s *Store) CountStudents(ctx context.Context) (int, error) {
 }
 
 // AllStudentIDs returns every student id in id order (the Python seed
-// enrolls ALL students in the demo event, regardless of status).
+// enrolls ALL students in the demo event, regardless of status:
+// scripts/seed_demo.py:58,60).
 func (s *Store) AllStudentIDs(ctx context.Context) ([]int64, error) {
 	rows, err := s.sqldb.QueryContext(ctx, "SELECT id FROM students ORDER BY id")
 	if err != nil {
@@ -64,14 +65,4 @@ func (s *Store) FindEventIDByName(ctx context.Context, name string) (int64, bool
 		return 0, false, fmt.Errorf("find event by name: %w", err)
 	}
 	return id, true, nil
-}
-
-// CountAttendance returns the attendance row count for one event.
-func (s *Store) CountAttendance(ctx context.Context, eventID int64) (int, error) {
-	var n int
-	if err := s.sqldb.QueryRowContext(ctx,
-		"SELECT COUNT(*) FROM attendance WHERE event_id = ?", eventID).Scan(&n); err != nil {
-		return 0, fmt.Errorf("count attendance: %w", err)
-	}
-	return n, nil
 }

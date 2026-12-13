@@ -2,6 +2,7 @@ package cli
 
 import (
 	"context"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -109,5 +110,15 @@ func TestPruneDryRunThenRealRunParity(t *testing.T) {
 
 	if code, _, _ := runCLI("prune", "extra", "--db", dbPath); code != 2 {
 		t.Fatalf("prune extra arg = %d, want 2", code)
+	}
+
+	// --dry-run against a missing database refuses without creating it
+	// (no migrate side effects on a preview).
+	missing := filepath.Join(t.TempDir(), "data", "attendance.db")
+	if code, _, stderr := runCLI("prune", "--dry-run", "--db", missing); code != 1 || !strings.Contains(stderr, "does not exist") {
+		t.Fatalf("dry-run missing db = %d stderr %q, want 1", code, stderr)
+	}
+	if _, err := os.Stat(missing); !os.IsNotExist(err) {
+		t.Fatalf("dry-run created the missing database (stat err %v)", err)
 	}
 }

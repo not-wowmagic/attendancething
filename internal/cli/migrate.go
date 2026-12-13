@@ -28,8 +28,8 @@ func runMigrate(args []string, stdout, stderr io.Writer) int {
 	if code := parseFlags(fs, flagArgs, "migrate", stdout, stderr); code >= 0 {
 		return code
 	}
-	preset := mode != ""
-	if !preset {
+	subcommandGiven := mode != ""
+	if !subcommandGiven {
 		mode = "apply"
 		if fs.NArg() > 0 {
 			mode = fs.Arg(0)
@@ -42,7 +42,7 @@ func runMigrate(args []string, stdout, stderr io.Writer) int {
 	}
 	// Any positional beyond the subcommand itself is a usage error.
 	extra := fs.Args()
-	if !preset && len(extra) > 0 {
+	if !subcommandGiven && len(extra) > 0 {
 		extra = extra[1:]
 	}
 	if len(extra) > 0 {
