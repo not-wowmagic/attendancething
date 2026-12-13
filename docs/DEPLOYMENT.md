@@ -1,38 +1,162 @@
-# Local deployment
+# Deployment
+
+The application is one statically linked Go binary (Windows or Linux, amd64) plus its data
+directory. There is no installer, no service manager requirement, and no runtime dependency:
+copy the binary, run it, and keep the data directory on reliable local storage. A service or
+scheduled task is an optional convenience, not a requirement.
+
+## Layout
+
+```text
+C:\attendance\                      /opt/attendance/
+  attendancething.exe               attendancething          # the binary
+  data\attendance.db                data/attendance.db       # SQLite database
+  backups\YYYY-MM-DD\HHMMSS.db      backups/YYYY-MM-DD/HHMMSS.db
+  backups\pre-restore\              backups/pre-restore/
+```
+
+The binary creates `data/` and the database on first start and applies embedded migrations.
+Backups are written to a `backups/` directory that is a sibling of the database's directory.
 
 ## Windows laptop
 
-Install Python 3.11+, create the virtual environment from the README, seed or import data, then run:
+Copy `attendancething.exe` to `C:\attendance\` and start it from PowerShell:
 
 ```powershell
-.venv\Scripts\uvicorn.exe app.main:app --host 0.0.0.0 --port 8000 --workers 1
+cd C:\attendance
+.\attendancething.exe serve --host 0.0.0.0 --port 8000 --db C:\attendance\data\attendance.db
 ```
 
-Use one worker with SQLite so writes remain coordinated. Allow inbound TCP 8000 only from `10.20.0.0/22` in Windows Defender Firewall. A PowerShell administrator can create a narrowly scoped rule:
+`--host 0.0.0.0` is required for phones to reach the server; the default is already
+`0.0.0.0:8000`. Stop it with Ctrl+C (clean exit 0). Verify from the server:
+
+```powershell
+Invoke-RestMethod http://127.0.0.1:8000/health
+```
+
+A `200` response contains `"status":"ok","db":"ok","schema_version":2`. A `503` means the
+database or migrations are not ready - read the binary's stderr log.
+
+**Firewall (preserved from the previous deployment guide).** Allow inbound TCP 8000 only
+from the student subnet. A PowerShell administrator can create the narrowly scoped rule:
 
 ```powershell
 New-NetFirewallRule -DisplayName "Local Attendance" -Direction Inbound -Protocol TCP -LocalPort 8000 -RemoteAddress 10.20.0.0/22 -Action Allow
 ```
 
-Use Task Scheduler to run the server at sign-in and `python -m scripts.backup` every 15 minutes during the event. Set the laptop to never sleep while plugged in.
+**Run at sign-in (optional, Task Scheduler).** Create a task with:
+
+- Program: `C:\attendance\attendancething.exe`
+- Arguments: `serve --host 0.0.0.0 --port 8000 --db C:\attendance\data\attendance.db`
+- Start in: `C:\attendance`
+- Trigger: at sign-in; "Stop the task if it runs longer than" disabled.
+
+Or register it from an elevated PowerShell:
+
+```powershell
+$action = New-ScheduledTaskAction -Execute "C:\attendance\attendancething.exe" `
+  -Argument "serve --host 0.0.0.0 --port 8000 --db C:\attendance\data\attendance.db" `
+  -WorkingDirectory "C:\attendance"
+Register-ScheduledTask -TaskName "Local Attendance" `
+  -Action $action -Trigger (New-ScheduledTaskTrigger -AtLogOn) -User $env:USERNAME
+```
+
+**Scheduled backups (optional).** Add a second task pointing at the backup subcommand:
+
+- Program: `C:\attendance\attendancething.exe`
+- Arguments: `backup --db C:\attendance\data\attendance.db`
+- Start in: `C:\attendance`
+- Trigger: every 15 minutes during the event.
+
+The command prints the created path and records a `scheduled` backups row. It uses SQLite's
+online backup API, so it is safe while the server is running.
+
+Set the laptop to never sleep while plugged in and keep the clock synchronized before
+disconnecting WAN.
 
 ## Linux laptop
 
-Run Uvicorn under a dedicated unprivileged account and a systemd service, bound to `0.0.0.0:8000`. With UFW:
+```bash
+sudo useradd --system --home-dir /opt/attendance --shell /usr/sbin/nologin attendance
+sudo install -d -o attendance -g attendance -m 0750 /opt/attendance
+sudo install -o attendance -g attendance -m 0755 attendancething /opt/attendance/attendancething
+sudo -u attendance /opt/attendance/attendancething serve --host 0.0.0.0 --port 8000 --db /opt/attendance/data/attendance.db
+```
+
+With UFW (the specific allow rule must precede the general deny):
 
 ```text
 sudo ufw allow from 10.20.0.0/22 to any port 8000 proto tcp
 sudo ufw deny 8000/tcp
 ```
 
-Put the specific allow rule before the general deny and verify with `ufw status numbered`. Use a systemd timer or cron for `python -m scripts.backup`.
+Verify with `sudo ufw status numbered`.
+
+**systemd unit (optional).** Put this in `/etc/systemd/system/attendance.service`:
+
+```ini
+[Unit]
+Description=Local Attendance server
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=attendance
+Group=attendance
+WorkingDirectory=/opt/attendance
+ExecStart=/opt/attendance/attendancething serve --host 0.0.0.0 --port 8000 --db /opt/attendance/data/attendance.db
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/opt/attendance
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target
+```
+
+Then:
+
+```bash
+sudo systemctl daemon-reload
+sudo systemctl enable --now attendance
+systemctl status attendance
+curl -fsS http://127.0.0.1:8000/health
+```
+
+For backups, prefer a systemd timer or cron invoking
+`/opt/attendance/attendancething backup --db /opt/attendance/data/attendance.db` every 15
+minutes during the event. Keep one server process: SQLite serializes writes, and the binary
+has no multi-worker mode.
+
+## Upgrade steps
+
+1. Create a backup (`attendancething backup`) and copy it off the machine.
+2. Stop the server (Ctrl+C, `Stop-ScheduledTask`, or `systemctl stop attendance`).
+3. Replace only the binary; leave `data/` and `backups/` in place.
+4. Start the server again. Migrations run before the listener opens; a failed migration is a
+   startup error with exit code 1, not a half-serving process.
+5. Confirm `GET /health` returns `200` with the expected `schema_version`, then run
+   `attendancething smoke --base-url http://127.0.0.1:8000` if the demo dataset is present.
+
+## Optional extras
+
+- A local reverse proxy (port 80, HTTPS, access logs) is optional. Keep all certificates and
+  assets local. Set `ATTENDANCE_SECURE_COOKIES=true` only when the browser actually uses
+  HTTPS; on plain HTTP it would make the cookies undeliverable.
+- A UPS for the router, access points, and server is optional but recommended.
+- No cloud database, container runtime, or package manager is needed. SQLite is embedded.
 
 ## Production checklist
 
-- Set a unique `.env` secret, protect filesystem permissions, and remove demo credentials.
+- Replace the demo admin password and demo PINs; use a venue-only event code.
 - Keep `data/` and `backups/` on reliable local storage with free-space monitoring.
-- Use a local reverse proxy only if port 80, HTTPS, or access logs are needed; store all certificates/assets locally.
-- Do not use multiple Uvicorn workers with SQLite. Move to PostgreSQL before horizontal server scaling.
-- Test restore by copying a backup into a separate test directory and starting the application against it.
-- Keep server time synchronized before WAN disconnection; compare it with a trusted clock during the event.
-
+- Restrict permissions on `data/`, `backups/`, and any exported PIN list.
+- Test restore by copying a backup into a separate test directory and starting the server
+  against that copy first (see [MIGRATION_PYTHON_TO_GO.md](MIGRATION_PYTHON_TO_GO.md) for the
+  copy-first pattern).
+- Block WAN access at the router; the app never needs internet.
+- Review [NETWORK.md](NETWORK.md) and [CAPTIVE_PORTAL.md](CAPTIVE_PORTAL.md) before the event.
