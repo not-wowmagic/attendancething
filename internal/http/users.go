@@ -29,6 +29,8 @@ type userRow struct {
 	StatusText  string
 	StatusClass string
 	IsSelf      bool
+	CanToggle   bool
+	ToggleText  string
 }
 
 type usersPageData struct {
@@ -76,11 +78,13 @@ func (s *Server) usersPage(w stdhttp.ResponseWriter, r *stdhttp.Request) {
 		row := userRow{
 			ID: u.ID, Username: u.Username, FullName: u.FullName, Role: u.Role,
 			RoleTitle: roleTitle(u.Role), Active: u.Active, IsSelf: u.ID == user.ID,
+			CanToggle: u.ID != user.ID, ToggleText: "Deactivate",
 		}
 		if u.Active {
 			row.StatusText, row.StatusClass = "Active", "present"
 		} else {
 			row.StatusText, row.StatusClass = "Disabled", "late"
+			row.ToggleText = "Activate"
 		}
 		rows = append(rows, row)
 	}

@@ -104,6 +104,7 @@ func (s *Server) registerRoutes(mux *stdhttp.ServeMux) {
 	mux.Handle("POST /admin/sessions/{id}/override", s.SessionAuth(s.RequireRole(auth.RoleEventAdmin, stdhttp.HandlerFunc(s.sessionOverride))))
 	mux.Handle("GET /admin/users", s.SessionAuth(s.RequireRole(auth.RoleSuperAdmin, stdhttp.HandlerFunc(s.usersPage))))
 	mux.Handle("POST /admin/users", s.SessionAuth(s.RequireRole(auth.RoleSuperAdmin, stdhttp.HandlerFunc(s.createUser))))
+	mux.Handle("POST /admin/users/{id}/toggle-active", s.SessionAuth(s.RequireRole(auth.RoleSuperAdmin, stdhttp.HandlerFunc(s.toggleUserActive))))
 	mux.Handle("POST /admin/logout",
 		s.SessionAuth(s.RequireRole(auth.RoleViewer, stdhttp.HandlerFunc(s.logoutPost))))
 	mux.HandleFunc("/", s.notFound)

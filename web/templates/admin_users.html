@@ -28,8 +28,14 @@
     <h2>Existing staff</h2>
     {{range .Users}}
     <article class="event-row">
-      <div><strong>{{.FullName}}</strong><span>{{.Username}} · {{.RoleTitle}}</span></div>
+      <div><strong>{{.FullName}}</strong><span>{{.Username}} · {{.RoleTitle}}{{if .IsSelf}} · you{{end}}</span></div>
       <span class="status {{.StatusClass}}">{{.StatusText}}</span>
+      {{if .CanToggle}}
+      <form method="post" action="/admin/users/{{.ID}}/toggle-active">
+        <input type="hidden" name="csrf" value="{{$.CSRF}}">
+        <button class="button ghost small" type="submit">{{.ToggleText}}</button>
+      </form>
+      {{end}}
     </article>
     {{else}}<p class="muted">No staff accounts.</p>{{end}}
     {{template "pager" .Pager}}
