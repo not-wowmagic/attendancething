@@ -189,6 +189,60 @@ func TestListEventParticipantsPageCheckedInFlag(t *testing.T) {
 	}
 }
 
+func TestBackupRecordGetAndPage(t *testing.T) {
+	s, _ := newStore(t)
+	ctx := context.Background()
+	adminID, err := s.CreateAdminUser(ctx, repo.AdminUser{
+		Username: "bk-admin", PasswordHash: "h", FullName: "B", Role: "super_admin",
+		Active: true, CreatedAt: testNow,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var ids []int64
+	for i, name := range []string{"backups/2026-01-01/000000.db", "backups/2026-01-02/000000.db", "backups/2026-01-03/000000.db"} {
+		id, err := s.CreateBackupRecord(ctx, repo.BackupRecord{
+			Filename: name, CreatedAt: testNow.Add(time.Duration(i) * time.Hour),
+			CreatedBy: &adminID, Reason: "manual",
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		ids = append(ids, id)
+	}
+	got, err := s.GetBackupRecord(ctx, ids[1])
+	if err != nil || got.Filename != "backups/2026-01-02/000000.db" || got.Reason != "manual" {
+		t.Fatalf("GetBackupRecord = %+v err %v", got, err)
+	}
+	if _, err := s.GetBackupRecord(ctx, 9999); err == nil {
+		t.Fatal("missing backup record must error (sql.ErrNoRows)")
+	}
+	page, total, err := s.ListBackupRecordsPage(ctx, 2, 0)
+	if err != nil || total != 3 || len(page) != 2 || page[0].ID != ids[2] {
+		t.Fatalf("page1 = %v total %d err %v, want newest first", page, total, err)
+	}
+	page, total, err = s.ListBackupRecordsPage(ctx, 2, 2)
+	if err != nil || total != 3 || len(page) != 1 || page[0].ID != ids[0] {
+		t.Fatalf("page2 = %v total %d err %v", page, total, err)
+	}
+	// Defaults: limit<=0 → 50, offset<0 → 0.
+	page, _, err = s.ListBackupRecordsPage(ctx, 0, -5)
+	if err != nil || len(page) != 3 {
+		t.Fatalf("default page = %v err %v", page, err)
+	}
+}
+
+func TestPrunePreviewCountsClosedDBError(t *testing.T) {
+	s, sqldb := newStore(t)
+	_ = sqldb.Close()
+	if _, err := s.PrunePreviewCounts(context.Background(), testNow, 30); err == nil {
+		t.Fatal("closed DB must error, not return zero counts")
+	}
+	if _, _, _, err := s.DistinctBulkOptions(context.Background()); err == nil {
+		t.Fatal("closed DB options must error")
+	}
+}
+
 func TestPrunePreviewCountsBoundaries(t *testing.T) {
 	s, sqldb := newStore(t)
 	_ = sqldb
