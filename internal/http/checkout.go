@@ -4,8 +4,7 @@ import (
 	"database/sql"
 	"errors"
 	stdhttp "net/http"
-	"net/url"
-	"strings"
+	"strconv"
 	"time"
 
 	"attendancething/internal/auth"
@@ -56,13 +55,15 @@ func (s *Server) checkoutView(ev *repo.Event, att repo.Attendance, now time.Time
 	}
 }
 
-// checkoutActionFor preserves a ?e pin on the checkout POST target, the
-// same way formActionFor keeps it on check-in submits.
-func checkoutActionFor(pin string) string {
-	if pin = strings.TrimSpace(pin); pin != "" {
-		return "/attendance/checkout?e=" + url.QueryEscape(pin)
-	}
-	return "/attendance/checkout"
+// checkoutActionFor always pins the checkout POST target to the resolved
+// event (sol-loop R1 S1): an unpinned post resolves "now", which after
+// attendance_close no longer names the checked-in event — an explicit
+// checkout window running past close would 404 or land on another event.
+// The endpoint's resolution logic is unchanged; the pin only selects.
+// (Check-in forms keep the request's pin via formActionFor instead,
+// because no event is resolved yet when the form first renders.)
+func checkoutActionFor(eventID int64) string {
+	return "/attendance/checkout?e=" + strconv.FormatInt(eventID, 10)
 }
 
 // checkoutAuditMetadata is the attendance_checkout audit payload in key
@@ -145,9 +146,8 @@ func (s *Server) attendanceCheckout(w stdhttp.ResponseWriter, r *stdhttp.Request
 		return
 	}
 	s.setPublicCookies(w, rawToken, rawCSRF)
-	pin := r.URL.Query().Get("e")
 	render := func(status int, att repo.Attendance, message string) {
-		s.renderResult(ctx, w, status, event, att, rawCSRF, pin, message)
+		s.renderResult(ctx, w, status, event, att, rawCSRF, message)
 	}
 	// CSRF first (check-in parity): a forged form learns nothing and
 	// writes nothing — no audit, like the check-in CSRF layer (§9-49).

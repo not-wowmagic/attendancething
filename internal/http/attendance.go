@@ -146,7 +146,7 @@ func (s *Server) publicForm(w stdhttp.ResponseWriter, r *stdhttp.Request) {
 		att, err := s.store.GetAttendance(ctx, event.ID, *session.StudentID)
 		switch {
 		case err == nil:
-			s.renderResult(ctx, w, stdhttp.StatusOK, event, att, rawCSRF, r.URL.Query().Get("e"), "")
+			s.renderResult(ctx, w, stdhttp.StatusOK, event, att, rawCSRF, "")
 			return
 		case errors.Is(err, sql.ErrNoRows):
 			data.Message = msgDeviceAlready
@@ -197,9 +197,10 @@ func (s *Server) renderAttendance(w stdhttp.ResponseWriter, status int, data att
 
 // renderResult renders the confirmation page with its PR-09 checkout
 // state (done/available/too-early/closed, checkout.go). csrf is the raw
-// public CSRF cookie value for the checkout form; pin preserves ?e= on
-// the checkout action; message is an optional error line (bad CSRF).
-func (s *Server) renderResult(ctx context.Context, w stdhttp.ResponseWriter, status int, event *repo.Event, att repo.Attendance, csrf, pin, message string) {
+// public CSRF cookie value for the checkout form; the checkout action is
+// always pinned to the resolved event (checkoutActionFor); message is an
+// optional error line (bad CSRF).
+func (s *Server) renderResult(ctx context.Context, w stdhttp.ResponseWriter, status int, event *repo.Event, att repo.Attendance, csrf, message string) {
 	if s.resultTmpl == nil {
 		s.internalError(w)
 		return
@@ -228,7 +229,7 @@ func (s *Server) renderResult(ctx context.Context, w stdhttp.ResponseWriter, sta
 		CheckoutState:   state,
 		CheckoutMessage: stateMessage,
 		CheckoutCSRF:    csrf,
-		CheckoutAction:  checkoutActionFor(pin),
+		CheckoutAction:  checkoutActionFor(event.ID),
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(status)
@@ -650,5 +651,5 @@ func (s *Server) attendanceSubmit(w stdhttp.ResponseWriter, r *stdhttp.Request) 
 	s.renderResult(ctx, w, stdhttp.StatusOK, event, repo.Attendance{
 		EventID: event.ID, StudentID: student.ID, TimeIn: now, Status: status,
 		Method: "automatic", SessionID: &session.ID,
-	}, rawCSRF, r.URL.Query().Get("e"), "")
+	}, rawCSRF, "")
 }

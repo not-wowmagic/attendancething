@@ -312,3 +312,47 @@ func TestCheckoutNilStore500(t *testing.T) {
 		t.Fatalf("nil-store checkout = %d, want 500", rec.Code)
 	}
 }
+
+// TestCheckoutAfterAttendanceCloseUsesPinnedAction is the sol-loop R1 S1
+// regression: a student who checked in via the bare URL (no ?e=) and
+// kept the confirmation page must still check out after
+// attendance_close inside an explicit checkout window that runs past
+// it. The kept page's action is pinned to the resolved event at render
+// time; an unpinned post at that moment resolves no event and 404s.
+func TestCheckoutAfterAttendanceCloseUsesPinnedAction(t *testing.T) {
+	s, store := newAuthServer(t)
+	ctx := context.Background()
+	ev, students := seedPublicFixture(t, store, -30*time.Minute, time.Hour)
+	open := authTestNow.Add(-10 * time.Minute)
+	close := authTestNow.Add(3 * time.Hour)
+	ev.CheckoutOpen, ev.CheckoutClose = &open, &close
+	if err := store.UpdateEvent(ctx, ev); err != nil {
+		t.Fatal(err)
+	}
+	// Bare-URL check-in (no pin anywhere in the flow), explicit window
+	// already open: the kept confirmation page offers Check out with
+	// the action pinned to this event.
+	session, csrf := publicFlow(t, s, nil)
+	rec := postForm(s, "/attendance", validGabriel(csrf.Value), session, csrf)
+	if rec.Code != 200 {
+		t.Fatalf("bare check-in = %d %.300q", rec.Code, rec.Body.String())
+	}
+	wantAction := `action="/attendance/checkout?e=` + itoa(ev.ID) + `"`
+	if !strings.Contains(rec.Body.String(), wantAction) {
+		t.Fatalf("bare check-in result must pin checkout action %s:\n%.400q", wantAction, rec.Body.String())
+	}
+	// Past attendance_close (+1h) but inside the explicit window (+3h):
+	// unpinned resolution finds no event (404); the pinned action works.
+	s.now = func() time.Time { return authTestNow.Add(2 * time.Hour) }
+	if rec := postForm(s, "/attendance/checkout", url.Values{"csrf": {csrf.Value}}, session, csrf); rec.Code != 404 {
+		t.Fatalf("unpinned late checkout = %d, want 404 (no resolvable event)", rec.Code)
+	}
+	if rec := postCheckout(s, ev.ID, csrf.Value, session, csrf); rec.Code != 200 ||
+		!strings.Contains(rec.Body.String(), "Checked out at 10:00:00 AM.") {
+		t.Fatalf("pinned late checkout = %d %.300q, want 200 done inside explicit window", rec.Code, rec.Body.String())
+	}
+	att, err := store.GetAttendance(ctx, ev.ID, students["Gabriel"])
+	if err != nil || att.TimeOut == nil || !att.TimeOut.Equal(authTestNow.Add(2*time.Hour)) {
+		t.Fatalf("time_out = %+v (%v), want moved-clock checkout time", att, err)
+	}
+}

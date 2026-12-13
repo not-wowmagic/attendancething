@@ -416,8 +416,8 @@ func TestPublicFormUsedOverrideAndLockedStates(t *testing.T) {
 	if strings.Contains(body, `action="/attendance"`) {
 		t.Fatal("used-result state must not show the check-in form")
 	}
-	if !strings.Contains(body, `action="/attendance/checkout"`) {
-		t.Fatal("used-result state inside the checkout window must offer Check out")
+	if !strings.Contains(body, `action="/attendance/checkout?e=`+itoa(ev.ID)+`"`) {
+		t.Fatal("used-result state inside the checkout window must offer Check out (pinned to the event)")
 	}
 
 	// Used without attendance: device-locked page (app/main.py:111).
