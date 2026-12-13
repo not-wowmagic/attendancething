@@ -128,6 +128,12 @@ func TestDashboardJSONPythonShapeAndValues(t *testing.T) {
 		t.Fatalf("recent = %v", body["recent"])
 	}
 	row := recent[0].(map[string]any)
+	// The row shape is pinned exactly: Python's four keys plus PR-09's
+	// one additive time_out — nothing more, nothing less (Spec axis).
+	wantRowKeys := []string{"name", "number", "time", "time_out", "status"}
+	if len(row) != len(wantRowKeys) {
+		t.Fatalf("recent[0] keys = %v, want exactly %v", keysOf(row), wantRowKeys)
+	}
 	for key, want := range map[string]string{
 		"name": "Ana Cruz", "number": "2026000002", "time": "08:00:00 AM",
 		"time_out": "08:30:00 AM", "status": "Present",

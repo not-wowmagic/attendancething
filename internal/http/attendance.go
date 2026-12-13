@@ -213,10 +213,7 @@ func (s *Server) renderResult(ctx context.Context, w stdhttp.ResponseWriter, sta
 	}
 	loc := s.locationOrUTC()
 	state, stateMessage := s.checkoutView(event, att, s.now())
-	timeOutText := ""
-	if att.TimeOut != nil {
-		timeOutText = att.TimeOut.In(loc).Format(timeOfDayLayout)
-	}
+	timeOutText := optionalTimeText(att.TimeOut, loc)
 	data := resultPageData{
 		Event:           event,
 		StudentName:     student.FullName(),
@@ -360,6 +357,15 @@ func resolveCurrentEvent(events []repo.Event, pin string, now time.Time) *repo.E
 // display zone: any zone west of UTC would show the previous day.
 func eventDateText(event *repo.Event) string {
 	return event.EventDate.Format("January 02, 2006")
+}
+
+// pinAction appends a numeric ?e pin to a base path (the one ?e builder
+// for resolved-event URLs: QR payload, checkout action; escapes are
+// trivially safe because the id is an int64). formActionFor keeps its
+// raw-string path because it runs before an event is resolved and must
+// preserve non-numeric pins verbatim for the resolver to reject.
+func pinAction(base string, eventID int64) string {
+	return base + "?e=" + strconv.FormatInt(eventID, 10)
 }
 
 // formActionFor preserves a ?e pin on the POST target so a pinned event

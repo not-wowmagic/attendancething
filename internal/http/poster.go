@@ -21,18 +21,8 @@ type posterPageData struct {
 // out at the venue. Cache-Control: no-store; print CSS in app.css hides
 // the admin chrome (@media print), §9.
 func (s *Server) eventPoster(w stdhttp.ResponseWriter, r *stdhttp.Request) {
-	if s.store == nil {
-		s.internalError(w)
-		return
-	}
-	id, ok := pathID(r)
+	ev, ok := s.eventByPathID(w, r, "event poster")
 	if !ok {
-		s.writeError(w, stdhttp.StatusNotFound, "Not found", msgEventNotFound)
-		return
-	}
-	ev, err := s.store.GetEventByID(r.Context(), id)
-	if err != nil {
-		s.eventError(w, "event poster", err)
 		return
 	}
 	user, _, _ := adminFromContext(r)

@@ -2,7 +2,6 @@ package http
 
 import (
 	stdhttp "net/http"
-	"strconv"
 
 	"github.com/skip2/go-qrcode"
 )
@@ -18,7 +17,7 @@ func (s *Server) checkinURL(r *stdhttp.Request, eventID int64) string {
 	if s.cfg.SecureCookies {
 		scheme = "https"
 	}
-	return scheme + "://" + r.Host + "/?e=" + strconv.FormatInt(eventID, 10)
+	return scheme + "://" + r.Host + pinAction("/", eventID)
 }
 
 // eventQR is GET /admin/events/{id}/qr.png (event_admin+): a PNG QR code
@@ -28,18 +27,8 @@ func (s *Server) checkinURL(r *stdhttp.Request, eventID int64) string {
 // leaks only the public check-in URL, the same surface the event detail
 // page and the printed poster already expose (§9).
 func (s *Server) eventQR(w stdhttp.ResponseWriter, r *stdhttp.Request) {
-	if s.store == nil {
-		s.internalError(w)
-		return
-	}
-	id, ok := pathID(r)
+	ev, ok := s.eventByPathID(w, r, "event qr")
 	if !ok {
-		s.writeError(w, stdhttp.StatusNotFound, "Not found", msgEventNotFound)
-		return
-	}
-	ev, err := s.store.GetEventByID(r.Context(), id)
-	if err != nil {
-		s.eventError(w, "event qr", err)
 		return
 	}
 	qr, err := qrcode.New(s.checkinURL(r, ev.ID), qrcode.Medium)
@@ -56,5 +45,7 @@ func (s *Server) eventQR(w stdhttp.ResponseWriter, r *stdhttp.Request) {
 	}
 	w.Header().Set("Content-Type", "image/png")
 	w.Header().Set("Cache-Control", "no-store")
-	_, _ = w.Write(png)
+	if _, err := w.Write(png); err != nil {
+		s.logger.Error("write qr png", "error", err)
+	}
 }

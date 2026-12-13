@@ -72,6 +72,15 @@ type dashboardPageData struct {
 // the public result page).
 const timeOfDayLayout = "03:04:05 PM"
 
+// optionalTimeText formats an optional instant at timeOfDayLayout, ""
+// when unset (dashboard recent time_out, result-page Time Out).
+func optionalTimeText(t *time.Time, loc *time.Location) string {
+	if t == nil {
+		return ""
+	}
+	return t.In(loc).Format(timeOfDayLayout)
+}
+
 // dashboardJSON mirrors Python's dashboard.json dict field for field and in
 // the same key order: event, expected, present, late, remaining, rate,
 // recent[{name,number,time,status}], groups[{name,count}], server_time.
@@ -192,10 +201,7 @@ func (s *Server) dashboardData(r *stdhttp.Request) (dashboardPageData, error) {
 			data.RateText = formatOneDecimal(data.Rate)
 		}
 		for _, rec := range dash.Recent {
-			timeOutText := ""
-			if rec.TimeOut != nil {
-				timeOutText = rec.TimeOut.In(loc).Format(timeOfDayLayout)
-			}
+			timeOutText := optionalTimeText(rec.TimeOut, loc)
 			data.Recent = append(data.Recent, recentView{
 				Name: rec.Name, Number: rec.Number,
 				TimeText:    rec.TimeIn.In(loc).Format(timeOfDayLayout),

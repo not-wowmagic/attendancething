@@ -340,6 +340,27 @@ func (s *Server) loadEvent(ctx context.Context, id int64) (repo.Event, repo.Dash
 	return ev, dash, nil
 }
 
+// eventByPathID is the shared nil-store → path-id → load →404/500
+// skeleton for the single-event GET pages (QR, poster, edit form).
+// eventDetail keeps loadEvent because it also needs dashboard counts.
+func (s *Server) eventByPathID(w stdhttp.ResponseWriter, r *stdhttp.Request, op string) (repo.Event, bool) {
+	if s.store == nil {
+		s.internalError(w)
+		return repo.Event{}, false
+	}
+	id, ok := pathID(r)
+	if !ok {
+		s.writeError(w, stdhttp.StatusNotFound, "Not found", msgEventNotFound)
+		return repo.Event{}, false
+	}
+	ev, err := s.store.GetEventByID(r.Context(), id)
+	if err != nil {
+		s.eventError(w, op, err)
+		return repo.Event{}, false
+	}
+	return ev, true
+}
+
 // eventError renders a templated 404 for a missing event and a templated 500
 // for anything else (no stack leaks).
 func (s *Server) eventError(w stdhttp.ResponseWriter, op string, err error) {
@@ -504,18 +525,8 @@ func localInputValue(t time.Time, loc *time.Location) string {
 // eventEditPage is GET /admin/events/{id}/edit (new route, spec item 53;
 // Python has no edit route).
 func (s *Server) eventEditPage(w stdhttp.ResponseWriter, r *stdhttp.Request) {
-	if s.store == nil {
-		s.internalError(w)
-		return
-	}
-	id, ok := pathID(r)
+	ev, ok := s.eventByPathID(w, r, "event edit page")
 	if !ok {
-		s.writeError(w, stdhttp.StatusNotFound, "Not found", msgEventNotFound)
-		return
-	}
-	ev, err := s.store.GetEventByID(r.Context(), id)
-	if err != nil {
-		s.eventError(w, "event edit page", err)
 		return
 	}
 	user, _, _ := adminFromContext(r)

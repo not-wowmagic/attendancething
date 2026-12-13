@@ -144,6 +144,47 @@ func TestCSVReportAnonymousRedirects(t *testing.T) {
 	}
 }
 
+// TestReportsTimeOutParityCSVVsPDF compares both HTTP exports of the
+// same event end to end (code-review Spec): the CSV row's Time Out cell
+// and the PDF's drawn Time Out value are the same instant in each
+// format's layout, under the same Time Out header.
+func TestReportsTimeOutParityCSVVsPDF(t *testing.T) {
+	s, store := newAuthServer(t)
+	ev := seedDashboardAttendance(t, store) // Ana out at 08:30 UTC
+	cookie := seedAdminToken(t, store, "viewer", auth.RoleViewer, "token-parity-viewer")
+
+	csvRec := adminGet(s, "/admin/events/"+itoa(ev.ID)+"/report.csv", cookie)
+	if csvRec.Code != 200 {
+		t.Fatalf("csv = %d", csvRec.Code)
+	}
+	rows := parseCSV(t, csvRec.Body.String())
+	if rows[0][6] != "Time Out" {
+		t.Fatalf("csv header[6] = %q, want Time Out", rows[0][6])
+	}
+	var anaCSV []string
+	for _, r := range rows[1:] {
+		if r[0] == "2026000002" {
+			anaCSV = r
+		}
+	}
+	if anaCSV == nil || anaCSV[6] != "Dec 13, 2026 08:30:00 AM" {
+		t.Fatalf("csv Ana row = %v", anaCSV)
+	}
+
+	pdfRec := adminGet(s, "/admin/events/"+itoa(ev.ID)+"/report.pdf", cookie)
+	if pdfRec.Code != 200 {
+		t.Fatalf("pdf = %d", pdfRec.Code)
+	}
+	text := pdfText(t, pdfRec.Body.Bytes())
+	if !strings.Contains(text, "Time Out") {
+		t.Error("pdf missing Time Out header")
+	}
+	// Same instant (08:30 in the configured zone) in the PDF layout.
+	if !strings.Contains(text, "08:30 AM") {
+		t.Errorf("pdf missing Ana's 08:30 AM time-out (CSV/PDF parity): %.300q", text)
+	}
+}
+
 // TestReportsTimeOutColumnParity pins PR-09 item 83: CSV and PDF carry the
 // same Time Out column in the same position (after Time In), and the PDF
 // width table stays in step with its header.

@@ -9,6 +9,28 @@ import (
 	"attendancething/internal/repo"
 )
 
+func TestEventCheckoutWindowResolution(t *testing.T) {
+	base := repo.Event{
+		AttendanceOpen: testNow, AttendanceClose: testNow.Add(time.Hour),
+	}
+	open, close := base.CheckoutWindow()
+	if !open.Equal(testNow) || !close.Equal(testNow.Add(time.Hour)) {
+		t.Fatalf("unset pair must fall back to attendance window, got %v/%v", open, close)
+	}
+	co, cc := testNow.Add(2*time.Hour), testNow.Add(3*time.Hour)
+	base.CheckoutOpen, base.CheckoutClose = &co, &cc
+	open, close = base.CheckoutWindow()
+	if !open.Equal(co) || !close.Equal(cc) {
+		t.Fatalf("explicit pair must win, got %v/%v", open, close)
+	}
+	// Half-set (direct-DB-write only) falls back like unset.
+	base.CheckoutClose = nil
+	open, close = base.CheckoutWindow()
+	if !open.Equal(testNow) || !close.Equal(testNow.Add(time.Hour)) {
+		t.Fatalf("half pair must fall back, got %v/%v", open, close)
+	}
+}
+
 func TestUpdateAttendanceTimeOutOnceOnly(t *testing.T) {
 	s, _ := newStore(t)
 	ctx := context.Background()

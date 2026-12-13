@@ -3,8 +3,8 @@ package http
 import (
 	"database/sql"
 	"errors"
+	"fmt"
 	stdhttp "net/http"
-	"strconv"
 	"time"
 
 	"attendancething/internal/auth"
@@ -12,21 +12,17 @@ import (
 	"attendancething/internal/repo"
 )
 
-// Checkout (§4, PR-09 items 80-82). The resolved checkout window is the
-// event's explicit checkout pair when both bounds are set, otherwise the
-// event attendance window (the spec's fallback). A half-set pair (only
-// possible via direct DB writes; the forms enforce both-or-neither) is
-// treated as no explicit window and also falls back. Because every event
-// carries an attendance window, the resolved window is never absent for a
-// resolved event; the spec's "no checkout endpoint when the window is
-// entirely null" therefore maps to the unresolvable-event case, which
-// answers 404 (§9 ambiguity resolution).
-func resolvedCheckoutWindow(ev *repo.Event) (open, close time.Time) {
-	if ev.CheckoutOpen != nil && ev.CheckoutClose != nil {
-		return *ev.CheckoutOpen, *ev.CheckoutClose
-	}
-	return ev.AttendanceOpen, ev.AttendanceClose
-}
+// Checkout (§4, PR-09 items 80-82). The resolved checkout window is
+// repo.Event.CheckoutWindow: the explicit pair when both bounds are set,
+// else the attendance-window fallback. Because every event carries an
+// attendance window, the resolved window is never absent for a resolved
+// event; the spec's "no checkout endpoint when the window is entirely
+// null" therefore maps to the unresolvable-event case, which answers
+// 404 (§9 ambiguity resolution).
+const (
+	msgCheckoutOpensAt = "Checkout opens at %s."
+	msgCheckoutClosed  = "Checkout has closed."
+)
 
 // Checkout display states on the result page (item 81).
 const (
@@ -43,13 +39,13 @@ func (s *Server) checkoutView(ev *repo.Event, att repo.Attendance, now time.Time
 	if att.TimeOut != nil {
 		return checkoutDone, ""
 	}
-	open, close := resolvedCheckoutWindow(ev)
+	open, close := ev.CheckoutWindow()
 	loc := s.locationOrUTC()
 	switch {
 	case now.Before(open):
-		return checkoutTooEarly, "Checkout opens at " + localTimeText(open, loc) + "."
+		return checkoutTooEarly, fmt.Sprintf(msgCheckoutOpensAt, localTimeText(open, loc))
 	case now.After(close):
-		return checkoutClosed, "Checkout has closed."
+		return checkoutClosed, msgCheckoutClosed
 	default:
 		return checkoutAvailable, ""
 	}
@@ -63,7 +59,7 @@ func (s *Server) checkoutView(ev *repo.Event, att repo.Attendance, now time.Time
 // (Check-in forms keep the request's pin via formActionFor instead,
 // because no event is resolved yet when the form first renders.)
 func checkoutActionFor(eventID int64) string {
-	return "/attendance/checkout?e=" + strconv.FormatInt(eventID, 10)
+	return pinAction("/attendance/checkout", eventID)
 }
 
 // checkoutAuditMetadata is the attendance_checkout audit payload in key
@@ -160,12 +156,10 @@ func (s *Server) attendanceCheckout(w stdhttp.ResponseWriter, r *stdhttp.Request
 		render(stdhttp.StatusOK, att, "")
 		return
 	}
-	open, close := resolvedCheckoutWindow(event)
-	if now.Before(open) {
-		render(stdhttp.StatusBadRequest, att, "")
-		return
-	}
-	if now.After(close) {
+	// One window decision, shared with the result page (checkoutView):
+	// outside the resolved window the render answers 400 with the
+	// too-early/closed state; no write, no audit.
+	if state, _ := s.checkoutView(event, att, now); state == checkoutTooEarly || state == checkoutClosed {
 		render(stdhttp.StatusBadRequest, att, "")
 		return
 	}
