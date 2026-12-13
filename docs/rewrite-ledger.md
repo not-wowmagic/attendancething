@@ -17,7 +17,7 @@ Baseline numbers: [docs/baseline-metrics.md](baseline-metrics.md).
 | PR-08 | Phase 7 — Reports, users, audit, backup | 17 | 139 |
 | PR-09 | Phase 8 — QR, poster, checkout | 15 | 154 |
 | PR-10 | Phase 9 — Bulk assign, participants, backups & prune preview | 15 | 169 |
-| PR-11 | Phase 10 — UI redesign (tokens, shell, public/admin pages, print, guidelines audit) | 14 | 183 |
+| PR-11 | Phase 10 — UI redesign (tokens, shell, public/admin pages, print, guidelines audit) | 19 | 188 |
 
 PR-07 commits (branch `phase-07-students-import`; running total from `git log`):
 
@@ -662,15 +662,20 @@ PR-11 commits (branch `phase-11-ui-redesign`; running total from `git log`):
 10. `190213e test: [P11] assert zero horizontal overflow in screenshot harness and regenerate the full after set`
 11. `a4d0ac0 fix: [P11] apply web-design-guidelines audit findings: tabular numbers, touch-action, spellcheck off on codes, QR priority/lazy, theme-color, single-h1 poster`
 12. `943dc1c docs: [P11] refresh screenshots at the guidelines-audited head`
-13. this commit (PR-11 ledger; running total 169 + 13 = 182)
-14. this commit (PR number in the watcher row + final count; running total 169 + 14 = 183)
+13. `8f58a1f docs: [P11] record PR-11 ledger: tokens, contrast ratios, screenshots checklist, overflow results, section-9 defaults`
+14. `05d5494 fix: [P11] address sol-loop R1: gold focus on navy, summary disclosure marker, silent dashboard baseline, bounded students scroll, copy live status, labelled import counts`
+15. `62752eb fix: [P11] gate the bounded students scroll box to wide screens only (sol-loop R2 S8)`
+16. `f61489e fix: [P11] address code-review findings: inline event validation re-renders, assign/remove confirms, poster print heading, token-literal cleanup`
+17. `85cc72e docs: [P11] refresh screenshots with event-edit and PIN-print captures (95)`
+18. this commit (review dispositions + §9-111 supersession; running total 169 + 18 = 187)
+19. this commit (PR number in the watcher row + final count; running total 169 + 19 = 188)
 
 Every commit was verified with the full gate before committing (`scripts/check.ps1`
 ALL PASS: gofmt, vet, tests, govulncheck, both `CGO_ENABLED=0` builds; final
-sizes win 23,177,216 B / linux 23,024,340 B, under the 25 MB budget). Python
+sizes win 23,186,944 B / linux 23,035,596 B, under the 25 MB budget). Python
 paths (`app/`, `tests/`, `pyproject.toml`, `requirements.txt`) and `migrations/`
 are byte-identical to `main` across the whole PR (empty diff); the suite ran
-green on the tree (`153 passed, 2746 warnings in 69.45s`). Presentation only:
+green on the tree (`153 passed, 2746 warnings in 48.22s`). Presentation only:
 routes, field names, CSRF, JS poll/submit contracts unchanged; the only
 behaviour additions are the listed UX items below (confirm dialog, copy-PIN
 button, dashboard live-region announce, audit-filter collapse, stacked tables).
@@ -752,8 +757,9 @@ throttle).
 details / Schedule windows / Checkout / Assignment on create). Close and
 rotate-code carry `data-confirm` handled by external `confirm.js` (CSP-safe;
 no-JS submits normally). Participants table stacks with labels; QR/poster
-links unchanged. Validation errors still render the templated 400 page
-(§9-111) - the handler re-render contract is unchanged this PR.
+links unchanged. Validation failures re-render the form at the same 400
+with an inline error summary and preserved non-secret values (§9-111,
+revised after code-review Spec); the submitted event code is never echoed.
 
 **Students (item 100).** Toolbar kept; table stacks at 360px as labelled
 cards and its header sticks on scroll; manual-attendance fields gain visible
@@ -775,22 +781,26 @@ print-emulated `poster-print.png` (chrome hidden, QR legible, margins clean).
 
 **Screenshots (item 103).** `scripts/screenshot_after.py` now asserts
 `document.documentElement.scrollWidth <= window.innerWidth` before every
-capture (91 checks - one per PNG - all equal at 360/768/1280; the harness
-fails on any violation). Full run wrote 91 PNGs (30 states x 3 widths +
-poster-print): login, public, result, public-locked, public-used,
-checkout-done, dashboard, dashboard-zero, events, event-detail,
-event-participants, bulk-assign, bulk-preview, bulk-applied, students,
-students-search, students-empty, students-import, students-import-report,
-student-pin, student-edit, students-manual, sessions, users, audit,
-account-password, backups, backups-verify, prune-preview, poster,
-poster-print. Pages visually verified 360px-first (public, login, dashboard,
-events, students, sessions, audit, student-pin, result, poster-print opened
-and inspected; the rest verified at 768/1280 in the same pass). Two harness
-bugs found and fixed in-PR: the overflow wrapper initially recursed
-(global replace hit the helper body), and the login shot bypassed the
-wrapper (now wrapped; all 91 checks ran). Before set: Python pages use
-`docs/screenshots/before/` (PR-01); Go-only pages use the PR-10 after shots
-(the pre-redesign baseline, refreshed at `343410b`).
+capture (95 checks - one per PNG - all equal at 360/768/1280; the harness
+fails on any violation). Full run wrote 95 PNGs (31 states x 3 widths +
+poster-print + student-pin-print): login, public, result, public-locked,
+public-used, checkout-done, dashboard, dashboard-zero, events, event-detail,
+event-edit, event-participants, bulk-assign, bulk-preview, bulk-applied,
+students, students-search, students-empty, students-import,
+students-import-report, student-pin, student-edit, students-manual, sessions,
+users, audit, account-password, backups, backups-verify, prune-preview,
+poster, poster-print, student-pin-print. The PIN-print capture asserts the
+PIN is not visible under print media (§9-112 proof). Pages visually verified
+360px-first (public, login, dashboard, events, students, sessions, audit,
+student-pin, result, poster-print opened and inspected; the rest verified at
+768/1280 in the same pass). Harness bugs found and fixed in-PR: the overflow
+wrapper initially recursed (global replace hit the helper body), the login
+shot bypassed the wrapper, and the new event-edit page exposed a real 1px
+overflow at 768px (`scrollWidth=769`) from datetime inputs' intrinsic
+min-content in the form grid - fixed with `min-width: 0` on grid children.
+Before set: Python pages use `docs/screenshots/before/` (PR-01); Go-only
+pages use the PR-10 after shots (the pre-redesign baseline, refreshed at
+`343410b`), per the PR-11 tasking.
 
 **Guidelines audit (web-design-guidelines, fetched fresh).** Applied:
 tabular-nums on tables/metrics/PIN, `touch-action: manipulation` + intended
@@ -1566,7 +1576,10 @@ body for the exact final run). Existing tests were not modified or weakened;
 | 2026-12-13 | code-review PR-10 Standards axis (parallel subagent) | Hard: ledger enumeration stale (fixed in this commit) and list-load double Stat per row (§9-104 claimed one) — fixed by splitting lexical list-path from link-resolving download/verify path. Judgement taken: strconv id parse replacing `fmt.Sscan`, size formatter rewritten without dead branch, backup-record paging moved from maintenance.go to admin.go, verdict/banner maps replacing repeated switches. Declined: clamp-refetch helper extraction (fourth copy of a 6-line block; a closure helper obscures more than it saves — PR-07/08 precedent), bulk-template table partial (three distinct fields, no dict mechanism), `pv` rename (local, conventional). |
 | 2026-12-13 | code-review PR-10 Spec axis (parallel subagent) | Accepted: prune scrub count narrowed to non-blank rows vs Python's UPDATE rowcount — corrected to Python-exact (already-blank old sessions count), tests + §9-106 updated. Declined with evidence: backups-list pagination (spec §4 pages every list, §9-64 family — item 89's column list is not exclusive) and nav-link screenshot regeneration (Backups link is the discoverability surface for the new pages, same pattern as PR-08's nav changes); unsigned verify flash (same disposition as sol-loop S4, accepted R2); whole-roster overriding criteria (item 86 delegates the safe-default choice; decided + logged §9-100, UI copy says "instead", audit records submitted criteria + tick). |
 | 2026-12-13 | PR-11 skill loads + guidelines audit | antislop (during, per tasking), antislop-ui/-layoutmobile/-human/-copywriting, frontend-design, web-design-guidelines, ponytail, tdd loaded before building (§9-118). Guidelines fetched fresh from vercel-labs and audited after the direction landed; 11 fix groups applied in commit 11, declines logged §9-117. |
-| 2026-12-13 | PR-11 harness overflow assertion | `screenshot()` wrapper asserts `scrollWidth <= innerWidth` before every capture (91/91 pass at 360/768/1280 in the final run). Two in-PR bugs: the first patch made the wrapper recursive (the global replace rewrote its own body) and the login shot bypassed it; both fixed and the full set regenerated. One transient run died silently after backups-1280 (no traceback, no orphan server); the immediate rerun completed exit 0 with 91 captures. |
+| 2026-12-13 | PR-11 harness overflow assertion | `screenshot()` wrapper asserts `scrollWidth <= innerWidth` before every capture (95/95 pass at 360/768/1280 in the final run). Two in-PR bugs: the first patch made the wrapper recursive (the global replace rewrote its own body) and the login shot bypassed it; both fixed and the full set regenerated. One transient run died silently after backups-1280 (no traceback, no orphan server); the immediate rerun completed exit 0. The added event-edit capture exposed a real 769>768 overflow (datetime min-content), fixed via `min-width: 0`. |
+| 2026-12-13 | sol-loop PR-11 rounds 1-3 (session-default model, same reviewer) | R1 CHANGES: S1 focus outline #0f5f97 is 1.72:1 on the navy header (gold scope fix); S2 `display:flex` on the filters summary killed the disclosure marker; nits S3 dashboard first-poll announce, S4 dead sticky rule, S5 bar-track specificity, S6 clipboard feedback without live region, S7 unlabelled import counts. All fixed in `05d5494`. R2: S1-S7 resolved; S8 new should (bounded students scroll also at phone widths) fixed in `62752eb` (screen >=641px only). R3 APPROVE (S8 resolved). |
+| 2026-12-13 | code-review PR-11 Standards axis (parallel subagent) | Hard: raw `rgb()` colour literals outside `:root` (tap-highlight, ghost border) bypassed the token test - fixed with `--color-focus-tint`/`--color-on-primary-translucent` tokens and an `rgb(` ban in the test. Judgement taken: `--font-mono`/`--text-xs` wired to real usages, unused `--color-border-soft`/`--radius-lg` deleted, duplicate early `.status.present/.late` rules removed, dashboard `cell()` tag param dropped, harness element shots routed through one helper. Declined with reasons: spec-named tokens kept (`--color-warning`, `--color-chart-2`, full spacing scale per item 94); `data-label` repetition is the stacked-table pattern (tests pinning presentation strings is the repo's existing shape); filters.js 640px literal stays (CSS media queries cannot consume custom properties, so the breakpoint has exactly two definition sites); title `-` separator and placeholder `…` are deliberate antislop/guidelines choices. |
+| 2026-12-13 | code-review PR-11 Spec axis (parallel subagent) | Accepted: inline event validation re-renders (§9-111 revised, same 400, code never echoed, pinned by test); `data-confirm` extended to assign-all and participant-remove (script moved out of the active-only block so remove is covered on closed events too); poster sheet heading restored to `<h1>` with the chrome heading demoted to a styled `<p>` (print keeps its heading); `student-pin-print` harness capture proving the PIN hidden in print; `event-edit` captures at all widths. Declined with evidence: guidelines-audit items are tasking-mandated ("fix findings in-PR"), not creep; the public brand header is the item-95 shell (its link is the check-in page itself); stacked tables beyond the named ones are the same pattern applied consistently; no-JS dashboard groups still show text values (bars arrive with the deferred poll on every load); sticky header at 360px is meaningless under the stacked-card pattern (sol-loop S8 made this explicit); per-field attendance/login errors would defeat the generic anti-enumeration copy; Go-only before pairs use the PR-10 after set per tasking. |
 
 | 2026-12-13 | PR watcher (PR-10) | `pr-wait` needs the known Windows `fcntl` patch, so this PR uses the logged precedent instead: a background shell running `gh pr checks 21 --watch`, re-armed after the watcher commit push. No polling loop and no second watcher. |
 
@@ -1682,7 +1695,7 @@ body for the exact final run). Existing tests were not modified or weakened;
 | 108 | No before screenshots exist for the new PR-10 pages | Verified against `docs/screenshots/before/` (27 files: audit/dashboard/events/login/public/result/sessions/students/users ×3): Python has no event-detail, bulk-assign, backups or prune page, so there is no before shot to pair. The after set refreshes `event-detail` (participants panel + Backups nav) like prior PRs refreshed changed pages. |
 | 109 | Read-only verify links the sqlite driver directly in `backups.go` | `verifyBackupFile` opens backup files with `sql.Open("sqlite", "file:…?mode=ro")`; the blank driver import sits at the call site rather than relying on a transitive registration. modernc.org/sqlite was already the module's driver (PR-03) — no new dependency; binary 23,162,368 B win / 23,012,188 B linux at the final gate. |
 | 110 | PR-11 tokens and contrast; dark mode skipped | Palette identity is the Python app's (navy `#123b5d`, gold `#dcae35`, canvas `#edf3f6`); two tokens darkened to pass AA (focus `#1575b8`→`#0f5f97` 6.04–6.77, border `#c9d5dc`→`#6e8593` 3.45–3.86 non-text). Full ratio table in the PR-11 section. No dark mode: the brief prefers skipping it to hold scope, and shipping one theme well beats two themes half-verified (antislop R-34). |
-| 111 | Event create/edit validation errors stay on the templated 400 page | Item 99 asks for an inline validation summary; the event handlers today answer validation failures with the templated error page (§9-55) and contract tests pin that shape. PR-11 is presentation-only outside the listed UX items, so error-summary styling applies where handlers already re-render (login, attendance, bulk assign, password change). Re-rendering the event form with preserved values is a handler change for a later PR. |
+| 111 | Event create/edit validation re-renders inline at 400 (revised after code-review Spec) | The first PR-11 cut kept the templated 400 page (§9-55 family) and logged this default; the Spec axis rejected it against item 99's explicit "inline validation summary at top mirroring server errors". Final behaviour: create/edit validation failures re-render the same form at 400 via `renderAdminStatus` with a `role=alert` summary and every non-secret submitted value preserved (tests pin status, message, preserved name, and that the submitted code is never echoed). CSRF failures remain the templated 403. Attendance/login per-field errors stay summary-only by design: those handlers deliberately return generic credential copy (anti-enumeration), so naming the failing field would leak which credential was wrong. |
 | 112 | One-time PIN page excluded from print | The regenerated-PIN page carries `no-print`, so printing it yields a blank sheet rather than a credential on paper (the PIN is handed over on screen or by the copy button). The poster is the only print-intended page. |
 | 113 | Regenerate-PIN has no confirm dialog; Copy button instead | Item 100 asks for prominence + copy, not confirmation. `confirm.js` was considered for the regenerate form and rejected: Playwright's auto-dismiss would cancel the harness's own regenerate click, and the one-time page explains replacement immediately (§9-74's bounded mis-click reasoning still holds). The destructive confirms that shipped are close-event and rotate-code (item 99). |
 | 114 | Dashboard live region: change-only, 30s throttle, latest-wins | The 5s poll keeps refreshing the numbers; the `aria-live=polite` summary ("Present N, late N, not checked in N, rate R%.") updates only when the summary string changes and at least 30s elapsed since the last announce. A change inside the window is held and the then-latest summary announces at the next eligible poll (no queue buildup). |
