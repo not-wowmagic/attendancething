@@ -11,28 +11,28 @@
     <fieldset>
       <legend>Event details</legend>
       <label for="name">Event name</label>
-      <input id="name"{{if .Error}} aria-describedby="form-error"{{end}} name="name" value="{{.Name}}" required maxlength="180">
+      <input id="name"{{if index .Invalid "name"}} aria-invalid="true"{{end}}{{if .Error}} aria-describedby="form-error"{{end}} name="name" value="{{.Name}}" required maxlength="180">
       <label for="venue">Venue</label>
-      <input id="venue"{{if .Error}} aria-describedby="form-error"{{end}} name="venue" value="{{.Venue}}" required maxlength="180">
+      <input id="venue"{{if index .Invalid "venue"}} aria-invalid="true"{{end}}{{if .Error}} aria-describedby="form-error"{{end}} name="venue" value="{{.Venue}}" required maxlength="180">
       <label for="description">Description <span class="muted">(optional)</span></label>
       <textarea id="description" name="description" maxlength="2000" rows="2">{{.Description}}</textarea>
       <label for="event-date">Event date</label>
-      <input id="event-date"{{if .Error}} aria-invalid="true" aria-describedby="form-error"{{end}} type="date" name="event_date" value="{{.EventDate}}" required>
+      <input id="event-date"{{if index .Invalid "event_date"}} aria-invalid="true"{{end}}{{if .Error}} aria-describedby="form-error"{{end}} type="date" name="event_date" value="{{.EventDate}}" required>
     </fieldset>
     <fieldset>
       <legend>Schedule windows</legend>
       <div class="form-grid">
-        <label>Attendance opens<input type="datetime-local" step="1" name="attendance_open"{{if .Error}} aria-invalid="true" aria-describedby="form-error"{{end}} value="{{.AttendanceOpen}}" required></label>
-        <label>Official start<input type="datetime-local" step="1" name="event_start"{{if .Error}} aria-invalid="true" aria-describedby="form-error"{{end}} value="{{.EventStart}}" required></label>
-        <label>Late after<input type="datetime-local" step="1" name="late_after"{{if .Error}} aria-invalid="true" aria-describedby="form-error"{{end}} value="{{.LateAfter}}" required></label>
-        <label>Attendance closes<input type="datetime-local" step="1" name="attendance_close"{{if .Error}} aria-invalid="true" aria-describedby="form-error"{{end}} value="{{.AttendanceClose}}" required></label>
+        <label>Attendance opens<input type="datetime-local" step="1" name="attendance_open"{{if index .Invalid "attendance_open"}} aria-invalid="true"{{end}}{{if .Error}} aria-describedby="form-error"{{end}} value="{{.AttendanceOpen}}" required></label>
+        <label>Official start<input type="datetime-local" step="1" name="event_start"{{if index .Invalid "event_start"}} aria-invalid="true"{{end}}{{if .Error}} aria-describedby="form-error"{{end}} value="{{.EventStart}}" required></label>
+        <label>Late after<input type="datetime-local" step="1" name="late_after"{{if index .Invalid "late_after"}} aria-invalid="true"{{end}}{{if .Error}} aria-describedby="form-error"{{end}} value="{{.LateAfter}}" required></label>
+        <label>Attendance closes<input type="datetime-local" step="1" name="attendance_close"{{if index .Invalid "attendance_close"}} aria-invalid="true"{{end}}{{if .Error}} aria-describedby="form-error"{{end}} value="{{.AttendanceClose}}" required></label>
       </div>
     </fieldset>
     <fieldset>
       <legend>Checkout</legend>
       <div class="form-grid">
-        <label>Checkout opens <span class="muted">(optional)</span><input type="datetime-local" step="1" name="checkout_open"{{if .Error}} aria-invalid="true" aria-describedby="form-error"{{end}} value="{{.CheckoutOpen}}"></label>
-        <label>Checkout closes <span class="muted">(optional)</span><input type="datetime-local" step="1" name="checkout_close"{{if .Error}} aria-invalid="true" aria-describedby="form-error"{{end}} value="{{.CheckoutClose}}"></label>
+        <label>Checkout opens <span class="muted">(optional)</span><input type="datetime-local" step="1" name="checkout_open"{{if index .Invalid "checkout_open"}} aria-invalid="true"{{end}}{{if .Error}} aria-describedby="form-error"{{end}} value="{{.CheckoutOpen}}"></label>
+        <label>Checkout closes <span class="muted">(optional)</span><input type="datetime-local" step="1" name="checkout_close"{{if index .Invalid "checkout_close"}} aria-invalid="true"{{end}}{{if .Error}} aria-describedby="form-error"{{end}} value="{{.CheckoutClose}}"></label>
       </div>
     </fieldset>
     <p class="muted">Leave both checkout times blank to clear the checkout window; students can then check out any time during attendance.</p>

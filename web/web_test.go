@@ -215,7 +215,7 @@ func TestAdminTemplatesParseAndRender(t *testing.T) {
 	}
 
 	events := map[string]any{
-		"User": user, "CSRF": "csrf-token", "Active": "events",
+		"User": user, "CSRF": "csrf-token", "Active": "events", "Invalid": map[string]bool{},
 		"Events": []map[string]any{{"ID": int64(1), "Name": "Seed Event", "Venue": "Gymnasium",
 			"DateText": "2026-12-13", "StatusTitle": "Active"}},
 	}
@@ -236,7 +236,7 @@ func TestAdminTemplatesParseAndRender(t *testing.T) {
 		}
 	}
 	buf.Reset()
-	emptyEvents := map[string]any{"User": user, "CSRF": "csrf-token", "Active": "events"}
+	emptyEvents := map[string]any{"User": user, "CSRF": "csrf-token", "Active": "events", "Invalid": map[string]bool{}}
 	if err := pages.Events.ExecuteTemplate(&buf, "base", emptyEvents); err != nil {
 		t.Fatal(err)
 	}
@@ -297,7 +297,7 @@ func TestAdminTemplatesParseAndRender(t *testing.T) {
 
 	buf.Reset()
 	if err := pages.EventForm.ExecuteTemplate(&buf, "base", map[string]any{
-		"User": user, "CSRF": "csrf-token", "Active": "events", "EventID": int64(1),
+		"User": user, "CSRF": "csrf-token", "Active": "events", "EventID": int64(1), "Invalid": map[string]bool{},
 		"Name": "Seed Event", "Venue": "Gymnasium", "Description": "", "EventDate": "2026-12-13",
 		"AttendanceOpen": "2026-12-13T08:00", "EventStart": "2026-12-13T09:00",
 		"LateAfter": "2026-12-13T09:15", "AttendanceClose": "2026-12-13T12:00",
@@ -429,6 +429,7 @@ func TestA11yScopeAndErrorAssociation(t *testing.T) {
 	if err := pages.Events.ExecuteTemplate(&buf, "base", map[string]any{
 		"User": user, "CSRF": "csrf-token", "Active": "events",
 		"Error": "Check the schedule order.", "Events": []map[string]any{},
+		"Invalid": map[string]bool{"attendance_open": true, "event_start": true},
 	}); err != nil {
 		t.Fatalf("events render: %v", err)
 	}
@@ -440,6 +441,10 @@ func TestA11yScopeAndErrorAssociation(t *testing.T) {
 		if !strings.Contains(out, want) {
 			t.Errorf("events error render missing %q:\n%.400q", want, out)
 		}
+	}
+	// sol-loop R2 S2: aria-invalid only on the concerned fields, never blanket.
+	if n := strings.Count(out, `aria-invalid="true"`); n != 2 {
+		t.Errorf("events error render aria-invalid count = %d, want 2 (attendance_open+event_start only)", n)
 	}
 	buf.Reset()
 	if err := pages.BulkAssign.ExecuteTemplate(&buf, "base", map[string]any{

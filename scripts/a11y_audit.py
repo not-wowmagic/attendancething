@@ -74,6 +74,7 @@ KEYBOARD_JS = """() => {
   if (!a || a === document.body) return null;
   const cs = getComputedStyle(a);
   return {tag: a.tagName.toLowerCase(), id: a.id || '', name: a.getAttribute('name') || '',
+          type: a.getAttribute('type') || '',
           text: (a.innerText || a.value || a.getAttribute('aria-label') || '').trim().slice(0, 40),
           outline: cs.outlineStyle + ' ' + cs.outlineWidth + ' ' + cs.outlineColor,
           href: a.getAttribute('href') || ''};
@@ -121,39 +122,52 @@ def audit_page(browser, base, name, path, login, shots_dir):
         # link on shells that have one.
         seq = []
         stops = []
-        seen = set()
         nostop = []
         first_key = None
-        for _ in range(300):
+        wrapped = False
+        nones = 0
+        for _ in range(600):
             page.keyboard.press("Tab")
             info = page.evaluate(KEYBOARD_JS)
             if info is None:
-                break
-            key = (info["tag"], info["id"], info["name"], info["href"], info["text"])
+                # Focus is in browser chrome between cycles; keep tabbing
+                # to re-enter the page (then wrap-to-first is detectable).
+                nones += 1
+                if nones > 6:
+                    break
+                continue
+            nones = 0
+            key = (info["tag"], info["type"], info["id"], info["name"], info["href"], info["text"])
             if first_key is None:
                 first_key = key
                 if seq == []:
                     result["first_tab"] = info
             elif key == first_key:
+                wrapped = True
                 break
-            seen.add(key)
             seq.append(f"{info['tag']}#{info['id']} '{info['text']}' outline={info['outline']}")
             stops.append(info)
             if info["outline"].startswith("none"):
                 nostop.append(info)
+        result["tab_walk_wrapped"] = wrapped
         # Chromium date/datetime inputs take one Tab stop per internal
         # segment; at one stop the host reports :focus=false and no outer
         # outline (the segment stays highlighted internally). That stop is
         # a logged exception when the same control (same name) showed a
         # solid outline at another stop; anything else is a gate failure.
-        outlined_names = {(s["name"] or s["id"]) for s in stops
-                          if s["outline"].startswith("solid")}
+        def _key(s):
+            return (s["tag"], s["type"], s["id"], s["name"])
+        outlined_keys = {_key(s) for s in stops if s["outline"].startswith("solid")}
         result["tab_outline_exceptions"] = [
             f"{i['tag']}#{i['id']} name={i['name']} (internal date segment)"
-            for i in nostop if (i["name"] or i["id"]) in outlined_names]
+            for i in nostop
+            if i["tag"] == "input" and i["type"] in ("date", "datetime-local")
+            and _key(i) in outlined_keys]
         result["tab_no_outline"] = [
-            f"{i['tag']}#{i['id']} name={i['name']}"
-            for i in nostop if (i["name"] or i["id"]) not in outlined_names]
+            f"{i['tag']}#{i['id']} name={i['name']} type={i['type']}"
+            for i in nostop
+            if not (i["tag"] == "input" and i["type"] in ("date", "datetime-local")
+                    and _key(i) in outlined_keys)]
         result["tab_stop_count"] = len(seq)
         result["tab_sequence_first6"] = seq[:6]
         result["tab_sequence_last"] = seq[-1] if seq else ""
@@ -273,15 +287,13 @@ def flow_pages(browser, base):
         page.get_by_label("Event code").fill("741926")  # never echoed on errors
         page.get_by_role("button", name="Submit attendance").click()
         page.get_by_text("Attendance recorded").wait_for()
-        counts, violations = run_axe(page)
-        out["result"] = {"axe": counts, "violations": violations}
+        out["result"] = _axe_entry(page)
         page.keyboard.press("Tab")
         out["result_first_tab"] = page.evaluate(KEYBOARD_JS)
         # Checkout-done state (keyboard + axe)
         page.get_by_role("button", name="Check out").click()
         page.get_by_text("Checked out at").wait_for()
-        counts, violations = run_axe(page)
-        out["checkout-done"] = {"axe": counts, "violations": violations}
+        out["checkout-done"] = _axe_entry(page)
     finally:
         page.close()
     # Import report + PIN (admin)
@@ -297,24 +309,32 @@ def flow_pages(browser, base):
         page.set_input_files("#roster", str(csv))
         page.get_by_role("button", name="Import", exact=True).click()
         page.get_by_text("Import result").wait_for()
-        counts, violations = run_axe(page)
-        out["students-import-report"] = {"axe": counts, "violations": violations}
+        out["students-import-report"] = _axe_entry(page)
         page.goto(f"{base}/admin/students")
         page.get_by_role("button", name="Regenerate PIN").first.click()
         page.wait_for_url("**/pin")
         page.locator(".pin-value").wait_for()
-        counts, violations = run_axe(page)
-        out["student-pin"] = {"axe": counts, "violations": violations}
-        # Event-create error re-render (specific validation message +
-        # field association + summary link touch size)
+        out["student-pin"] = _axe_entry(page)
+        # Event-create error re-render (sol-loop R2 S8: everything valid
+        # except the schedule order, so the times-order message is the
+        # one validated; assert its exact invalid-field set)
         page.goto(f"{base}/admin/events")
         page.locator("#name").fill("Bad Order Event")
         page.evaluate(
             "() => { const f = document.querySelector('form[action=\"/admin/events\"]');"
-            " f.querySelector('[name=attendance_open]').value = '2026-12-13T10:00';"
-            " f.querySelector('[name=event_start]').value = '2026-12-13T09:00'; f.submit(); }")
-        page.get_by_text("Check the event details:").wait_for()
-        out["event-create-error"] = _axe_entry(page)
+            " const set = (n, v) => { f.querySelector('[name=' + n + ']').value = v; };"
+            " set('venue', 'Gymnasium'); set('event_date', '2026-12-13');"
+            " set('attendance_open', '2026-12-13T10:00'); set('event_start', '2026-12-13T09:00');"
+            " set('late_after', '2026-12-13T11:00'); set('attendance_close', '2026-12-13T12:00');"
+            " set('event_code', '135790'); f.submit(); }")
+        page.get_by_text("Event times must be in opening, start, late, closing order").wait_for()
+        entry = _axe_entry(page)
+        entry["invalid_fields"] = page.evaluate(
+            "() => [...document.querySelectorAll('[aria-invalid=\"true\"]')]"
+            ".map(e => e.getAttribute('name'))")
+        out["event-create-error"] = entry
+        assert entry["invalid_fields"] == [
+            "attendance_open", "event_start", "late_after", "attendance_close"], entry["invalid_fields"]
         # Backups verify flash state
         page.goto(f"{base}/admin")
         page.get_by_role("button", name="Create backup").click()
@@ -322,8 +342,7 @@ def flow_pages(browser, base):
         page.goto(f"{base}/admin/backups")
         page.get_by_role("button", name="Verify").first.click()
         page.get_by_text("Integrity check result: ok").wait_for()
-        counts, violations = run_axe(page)
-        out["backups-verify"] = {"axe": counts, "violations": violations}
+        out["backups-verify"] = _axe_entry(page)
         # Dashboard poll must not steal focus
         page.goto(f"{base}/admin")
         page.locator("main h1").first.wait_for()
@@ -439,6 +458,8 @@ def main() -> int:
             bad.append(f"{r['page']}: tables_no_scope {r['tables_no_scope']}")
         if r.get("tab_no_outline"):
             bad.append(f"{r['page']}: tab_no_outline {r['tab_no_outline'][:3]}")
+        if not r.get("tab_walk_wrapped"):
+            bad.append(f"{r['page']}: tab walk did not wrap to first stop")
         ft = r.get("first_tab") or {}
         # Every shell ships the skip link first in the DOM (login included,
         # now that autofocus is gone), so the first Tab stop must be it.

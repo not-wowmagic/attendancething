@@ -15,10 +15,12 @@
     "tag": "a",
     "id": "",
     "name": "",
+    "type": "",
     "text": "Skip to content",
     "outline": "solid 3px rgb(15, 95, 151)",
     "href": "#main"
    },
+   "tab_walk_wrapped": true,
    "tab_outline_exceptions": [],
    "tab_no_outline": [],
    "tab_stop_count": 5,
@@ -63,10 +65,12 @@
     "tag": "a",
     "id": "",
     "name": "",
+    "type": "",
     "text": "Skip to content",
     "outline": "solid 3px rgb(15, 95, 151)",
     "href": "#main"
    },
+   "tab_walk_wrapped": true,
    "tab_outline_exceptions": [],
    "tab_no_outline": [],
    "tab_stop_count": 8,
@@ -112,10 +116,12 @@
     "tag": "a",
     "id": "",
     "name": "",
+    "type": "",
     "text": "Skip to content",
     "outline": "solid 3px rgb(15, 95, 151)",
     "href": "#main"
    },
+   "tab_walk_wrapped": true,
    "tab_outline_exceptions": [],
    "tab_no_outline": [],
    "tab_stop_count": 2,
@@ -153,10 +159,12 @@
     "tag": "a",
     "id": "",
     "name": "",
+    "type": "",
     "text": "Skip to content",
     "outline": "solid 3px rgb(15, 95, 151)",
     "href": "#main"
    },
+   "tab_walk_wrapped": true,
    "tab_outline_exceptions": [],
    "tab_no_outline": [],
    "tab_stop_count": 2,
@@ -194,10 +202,12 @@
     "tag": "a",
     "id": "",
     "name": "",
+    "type": "",
     "text": "Skip to content",
     "outline": "solid 3px rgb(15, 95, 151)",
     "href": "#main"
    },
+   "tab_walk_wrapped": true,
    "tab_outline_exceptions": [],
    "tab_no_outline": [],
    "tab_stop_count": 14,
@@ -243,10 +253,12 @@
     "tag": "a",
     "id": "",
     "name": "",
+    "type": "",
     "text": "Skip to content",
     "outline": "solid 3px rgb(15, 95, 151)",
     "href": "#main"
    },
+   "tab_walk_wrapped": true,
    "tab_outline_exceptions": [
     "input#event-date name=event_date (internal date segment)",
     "input# name=attendance_open (internal date segment)",
@@ -305,10 +317,12 @@
     "tag": "a",
     "id": "",
     "name": "",
+    "type": "",
     "text": "Skip to content",
     "outline": "solid 3px rgb(15, 95, 151)",
     "href": "#main"
    },
+   "tab_walk_wrapped": true,
    "tab_outline_exceptions": [],
    "tab_no_outline": [],
    "tab_stop_count": 22,
@@ -350,10 +364,12 @@
     "tag": "a",
     "id": "",
     "name": "",
+    "type": "",
     "text": "Skip to content",
     "outline": "solid 3px rgb(15, 95, 151)",
     "href": "#main"
    },
+   "tab_walk_wrapped": true,
    "tab_outline_exceptions": [
     "input#event-date name=event_date (internal date segment)",
     "input# name=attendance_open (internal date segment)",
@@ -403,10 +419,12 @@
     "tag": "a",
     "id": "",
     "name": "",
+    "type": "",
     "text": "Skip to content",
     "outline": "solid 3px rgb(15, 95, 151)",
     "href": "#main"
    },
+   "tab_walk_wrapped": true,
    "tab_outline_exceptions": [],
    "tab_no_outline": [],
    "tab_stop_count": 17,
@@ -448,10 +466,12 @@
     "tag": "a",
     "id": "",
     "name": "",
+    "type": "",
     "text": "Skip to content",
     "outline": "solid 3px rgb(15, 95, 151)",
     "href": "#main"
    },
+   "tab_walk_wrapped": true,
    "tab_outline_exceptions": [],
    "tab_no_outline": [],
    "tab_stop_count": 25,
@@ -510,10 +530,12 @@
     "tag": "a",
     "id": "",
     "name": "",
+    "type": "",
     "text": "Skip to content",
     "outline": "solid 3px rgb(15, 95, 151)",
     "href": "#main"
    },
+   "tab_walk_wrapped": true,
    "tab_outline_exceptions": [],
    "tab_no_outline": [],
    "tab_stop_count": 19,
@@ -572,10 +594,12 @@
     "tag": "a",
     "id": "",
     "name": "",
+    "type": "",
     "text": "Skip to content",
     "outline": "solid 3px rgb(15, 95, 151)",
     "href": "#main"
    },
+   "tab_walk_wrapped": true,
    "tab_outline_exceptions": [],
    "tab_no_outline": [],
    "tab_stop_count": 20,
@@ -617,10 +641,12 @@
     "tag": "a",
     "id": "",
     "name": "",
+    "type": "",
     "text": "Skip to content",
     "outline": "solid 3px rgb(15, 95, 151)",
     "href": "#main"
    },
+   "tab_walk_wrapped": true,
    "tab_outline_exceptions": [],
    "tab_no_outline": [],
    "tab_stop_count": 13,
@@ -662,10 +688,12 @@
     "tag": "a",
     "id": "",
     "name": "",
+    "type": "",
     "text": "Skip to content",
     "outline": "solid 3px rgb(15, 95, 151)",
     "href": "#main"
    },
+   "tab_walk_wrapped": true,
    "tab_outline_exceptions": [],
    "tab_no_outline": [],
    "tab_stop_count": 25,
@@ -707,10 +735,12 @@
     "tag": "a",
     "id": "",
     "name": "",
+    "type": "",
     "text": "Skip to content",
     "outline": "solid 3px rgb(15, 95, 151)",
     "href": "#main"
    },
+   "tab_walk_wrapped": true,
    "tab_outline_exceptions": [
     "input#date-from name=date_from (internal date segment)",
     "input#date-to name=date_to (internal date segment)"
@@ -755,10 +785,12 @@
     "tag": "a",
     "id": "",
     "name": "",
+    "type": "",
     "text": "Skip to content",
     "outline": "solid 3px rgb(15, 95, 151)",
     "href": "#main"
    },
+   "tab_walk_wrapped": true,
    "tab_outline_exceptions": [],
    "tab_no_outline": [],
    "tab_stop_count": 15,
@@ -800,10 +832,12 @@
     "tag": "a",
     "id": "",
     "name": "",
+    "type": "",
     "text": "Skip to content",
     "outline": "solid 3px rgb(15, 95, 151)",
     "href": "#main"
    },
+   "tab_walk_wrapped": true,
    "tab_outline_exceptions": [],
    "tab_no_outline": [],
    "tab_stop_count": 14,
@@ -845,10 +879,12 @@
     "tag": "a",
     "id": "",
     "name": "",
+    "type": "",
     "text": "Skip to content",
     "outline": "solid 3px rgb(15, 95, 151)",
     "href": "#main"
    },
+   "tab_walk_wrapped": true,
    "tab_outline_exceptions": [],
    "tab_no_outline": [],
    "tab_stop_count": 12,
@@ -890,10 +926,12 @@
     "tag": "a",
     "id": "",
     "name": "",
+    "type": "",
     "text": "Skip to content",
     "outline": "solid 3px rgb(15, 95, 151)",
     "href": "#main"
    },
+   "tab_walk_wrapped": true,
    "tab_outline_exceptions": [],
    "tab_no_outline": [],
    "tab_stop_count": 13,
@@ -950,12 +988,14 @@
     "moderate": 0,
     "minor": 0
    },
-   "violations": []
+   "violations": [],
+   "touch_sub44": []
   },
   "result_first_tab": {
    "tag": "a",
    "id": "",
    "name": "",
+   "type": "",
    "text": "Skip to content",
    "outline": "solid 3px rgb(15, 95, 151)",
    "href": "#main"
@@ -967,27 +1007,10 @@
     "moderate": 0,
     "minor": 0
    },
-   "violations": []
+   "violations": [],
+   "touch_sub44": []
   },
   "students-import-report": {
-   "axe": {
-    "critical": 0,
-    "serious": 0,
-    "moderate": 0,
-    "minor": 0
-   },
-   "violations": []
-  },
-  "student-pin": {
-   "axe": {
-    "critical": 0,
-    "serious": 0,
-    "moderate": 0,
-    "minor": 0
-   },
-   "violations": []
-  },
-  "event-create-error": {
    "axe": {
     "critical": 0,
     "serious": 0,
@@ -997,6 +1020,32 @@
    "violations": [],
    "touch_sub44": []
   },
+  "student-pin": {
+   "axe": {
+    "critical": 0,
+    "serious": 0,
+    "moderate": 0,
+    "minor": 0
+   },
+   "violations": [],
+   "touch_sub44": []
+  },
+  "event-create-error": {
+   "axe": {
+    "critical": 0,
+    "serious": 0,
+    "moderate": 0,
+    "minor": 0
+   },
+   "violations": [],
+   "touch_sub44": [],
+   "invalid_fields": [
+    "attendance_open",
+    "event_start",
+    "late_after",
+    "attendance_close"
+   ]
+  },
   "backups-verify": {
    "axe": {
     "critical": 0,
@@ -1004,7 +1053,8 @@
     "moderate": 0,
     "minor": 0
    },
-   "violations": []
+   "violations": [],
+   "touch_sub44": []
   },
   "dashboard_poll_focus": {
    "before": "event-id",
@@ -1014,14 +1064,14 @@
  },
  "perf_ms": {
   "public": {
-   "first-paint": 132,
-   "first-contentful-paint": 132,
-   "largest-contentful-paint": 132
+   "first-paint": 192,
+   "first-contentful-paint": 192,
+   "largest-contentful-paint": 192
   },
   "dashboard": {
-   "first-paint": 32,
-   "first-contentful-paint": 32,
-   "largest-contentful-paint": 32
+   "first-paint": 40,
+   "first-contentful-paint": 40,
+   "largest-contentful-paint": 40
   }
  }
 }
