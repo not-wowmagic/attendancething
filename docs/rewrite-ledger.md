@@ -842,8 +842,11 @@ PR-12 commits (branch `phase-12-a11y-responsive`; running total from `git log`):
 8. `37a55cf docs: [P12] refresh screenshots at 320/360/768/1280 plus forced-colors and reflow captures`
 9. `d7a3452 fix: [P12] address sol-loop/code-review R1: narrow aria-invalid, error-state flows, full keyboard walk, strict audit gate`
 10. `706d330 fix: [P12] per-field aria-invalid from handlers; typed tab-outline exceptions and walk-wrap gate`
-11. this commit (PR-12 ledger; running total 188 + 11 = 199)
-12. this commit (PR watcher-precedent row + final count; running total 188 + 12 = 200)
+11. `22d8913 docs: [P12] record PR-12 ledger: axe/keyboard/SR/touch/reflow results, Lighthouse scores, section-9 defaults`
+12. this commit (PR #23 watcher precedent: CI watched with `gh pr checks 23 --watch`
+    to green on the pre-row head, per the PR-08–PR-11 precedent — `pr-wait` needs a
+    Windows fcntl patch in this environment; final count correction; running total
+    188 + 12 = 200)
 
 Every commit was verified with the full gate before committing (`scripts/check.ps1`
 ALL PASS: gofmt, vet, tests, govulncheck, both `CGO_ENABLED=0` builds; final
