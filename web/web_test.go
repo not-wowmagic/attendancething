@@ -184,6 +184,7 @@ func TestAdminTemplatesParseAndRender(t *testing.T) {
 		"Seed Event", "Gymnasium", `id="expected"`, `id="present"`, `id="late"`, `id="remaining"`,
 		`id="rate"`, "50.0", `id="recent-body"`, "Ana Cruz", `id="program-groups"`, "BSIT",
 		`id="server-time"`, `/static/js/dashboard.js`, `name="event_id"`, "Switch event",
+		`id="dashboard-live"`, `aria-live="polite"`, `data-label="Student"`,
 		`action="/admin/logout"`, `aria-current="page"`, `href="/admin/events"`,
 		`class="skip-link" href="#main"`, "<footer", `id="main"`, `tabindex="-1"`,
 	} {
@@ -333,7 +334,8 @@ func TestDashboardJSStaticDiscipline(t *testing.T) {
 	}
 	body := string(js)
 	for _, want := range []string{"cache: 'no-store'", "5000", "textContent", "setInterval",
-		"URLSearchParams", "event_id", "encodeURIComponent", "time_out"} {
+		"URLSearchParams", "event_id", "encodeURIComponent", "time_out",
+		"dashboard-live", "30000", "data-label", "bar-fill"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("dashboard.js missing %q", want)
 		}
