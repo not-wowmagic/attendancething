@@ -62,6 +62,7 @@ type AdminPages struct {
 	Users           *template.Template
 	AccountPassword *template.Template
 	Audit           *template.Template
+	BulkAssign      *template.Template
 }
 
 // AdminTemplates parses the admin layout with each admin page.
@@ -84,6 +85,7 @@ func AdminTemplates() (*AdminPages, error) {
 		{"admin_users.html", &pages.Users},
 		{"admin_account_password.html", &pages.AccountPassword},
 		{"admin_audit.html", &pages.Audit},
+		{"admin_bulk_assign.html", &pages.BulkAssign},
 	} {
 		tmpl, err := template.ParseFS(assets, "templates/admin_base.html", "templates/pager.html", "templates/"+p.file)
 		if err != nil {

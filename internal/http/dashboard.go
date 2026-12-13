@@ -367,6 +367,7 @@ const (
 	adminUsersPage
 	adminAccountPasswordPage
 	adminAuditPage
+	adminBulkAssignPage
 )
 
 // adminTemplate picks one admin page set, or nil when templates were not
@@ -400,6 +401,8 @@ func (s *Server) adminTemplate(page adminPage) *template.Template {
 		return s.admin.AccountPassword
 	case adminAuditPage:
 		return s.admin.Audit
+	case adminBulkAssignPage:
+		return s.admin.BulkAssign
 	default:
 		return s.admin.Dashboard
 	}

@@ -49,6 +49,7 @@
       <input type="hidden" name="csrf" value="{{.CSRF}}">
       <button class="button secondary small" type="submit">Assign all active students</button>
     </form>
+    <a class="button secondary small" href="/admin/events/{{.Event.ID}}/bulk-assign">Bulk assign students</a>
     <form method="post" action="/admin/events/{{.Event.ID}}/rotate-code" class="inline-code-form">
       <input type="hidden" name="csrf" value="{{.CSRF}}">
       <label for="new-code">New event code</label>
