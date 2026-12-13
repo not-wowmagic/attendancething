@@ -66,12 +66,18 @@ type attendancePageData struct {
 }
 
 type resultPageData struct {
-	Event       *repo.Event
-	StudentName string
-	Section     string
-	TimeInText  string
-	StatusUpper string
-	StatusClass string
+	Event           *repo.Event
+	StudentName     string
+	Section         string
+	TimeInText      string
+	TimeOutText     string
+	StatusUpper     string
+	StatusClass     string
+	Message         string
+	CheckoutState   string
+	CheckoutMessage string
+	CheckoutCSRF    string
+	CheckoutAction  string
 }
 
 // locationOrUTC guards hand-built Configs without a Location (serve always
@@ -140,7 +146,7 @@ func (s *Server) publicForm(w stdhttp.ResponseWriter, r *stdhttp.Request) {
 		att, err := s.store.GetAttendance(ctx, event.ID, *session.StudentID)
 		switch {
 		case err == nil:
-			s.renderResult(ctx, w, stdhttp.StatusOK, event, att)
+			s.renderResult(ctx, w, stdhttp.StatusOK, event, att, rawCSRF, r.URL.Query().Get("e"), "")
 			return
 		case errors.Is(err, sql.ErrNoRows):
 			data.Message = msgDeviceAlready
@@ -189,7 +195,11 @@ func (s *Server) renderAttendance(w stdhttp.ResponseWriter, status int, data att
 	}
 }
 
-func (s *Server) renderResult(ctx context.Context, w stdhttp.ResponseWriter, status int, event *repo.Event, att repo.Attendance) {
+// renderResult renders the confirmation page with its PR-09 checkout
+// state (done/available/too-early/closed, checkout.go). csrf is the raw
+// public CSRF cookie value for the checkout form; pin preserves ?e= on
+// the checkout action; message is an optional error line (bad CSRF).
+func (s *Server) renderResult(ctx context.Context, w stdhttp.ResponseWriter, status int, event *repo.Event, att repo.Attendance, csrf, pin, message string) {
 	if s.resultTmpl == nil {
 		s.internalError(w)
 		return
@@ -200,13 +210,25 @@ func (s *Server) renderResult(ctx context.Context, w stdhttp.ResponseWriter, sta
 		s.internalError(w)
 		return
 	}
+	loc := s.locationOrUTC()
+	state, stateMessage := s.checkoutView(event, att, s.now())
+	timeOutText := ""
+	if att.TimeOut != nil {
+		timeOutText = att.TimeOut.In(loc).Format(timeOfDayLayout)
+	}
 	data := resultPageData{
-		Event:       event,
-		StudentName: student.FullName(),
-		Section:     student.Section,
-		TimeInText:  att.TimeIn.In(s.locationOrUTC()).Format(timeOfDayLayout),
-		StatusUpper: strings.ToUpper(att.Status),
-		StatusClass: att.Status,
+		Event:           event,
+		StudentName:     student.FullName(),
+		Section:         student.Section,
+		TimeInText:      att.TimeIn.In(loc).Format(timeOfDayLayout),
+		TimeOutText:     timeOutText,
+		StatusUpper:     strings.ToUpper(att.Status),
+		StatusClass:     att.Status,
+		Message:         message,
+		CheckoutState:   state,
+		CheckoutMessage: stateMessage,
+		CheckoutCSRF:    csrf,
+		CheckoutAction:  checkoutActionFor(pin),
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(status)
@@ -628,5 +650,5 @@ func (s *Server) attendanceSubmit(w stdhttp.ResponseWriter, r *stdhttp.Request) 
 	s.renderResult(ctx, w, stdhttp.StatusOK, event, repo.Attendance{
 		EventID: event.ID, StudentID: student.ID, TimeIn: now, Status: status,
 		Method: "automatic", SessionID: &session.ID,
-	})
+	}, rawCSRF, r.URL.Query().Get("e"), "")
 }

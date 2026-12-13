@@ -116,13 +116,16 @@ func TestAttendanceAndResultTemplatesRender(t *testing.T) {
 	buf.Reset()
 	err = res.ExecuteTemplate(&buf, "base", map[string]any{
 		"Event": event{Name: "Seed Event"}, "StudentName": "Gabriel M Wong", "Section": "1-1",
-		"TimeInText": "08:00:00 AM", "StatusUpper": "PRESENT", "StatusClass": "present",
+		"TimeInText": "08:00:00 AM", "TimeOutText": "", "StatusUpper": "PRESENT", "StatusClass": "present",
+		"Message": "", "CheckoutState": "available", "CheckoutMessage": "",
+		"CheckoutCSRF": "csrf-token", "CheckoutAction": "/attendance/checkout",
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	out = buf.String()
-	for _, want := range []string{"Attendance recorded", "Gabriel M Wong", "Section 1-1", "08:00:00 AM", "PRESENT", "locked for Seed Event"} {
+	for _, want := range []string{"Attendance recorded", "Gabriel M Wong", "Section 1-1", "08:00:00 AM", "PRESENT", "locked for Seed Event",
+		`action="/attendance/checkout"`, `name="csrf" value="csrf-token"`, "Check out"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("result page missing %q:\n%.400q", want, out)
 		}

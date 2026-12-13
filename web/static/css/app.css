@@ -105,6 +105,8 @@ a { color: var(--color-primary); }
 .result-grid dd { margin: 4px 0 0; font-weight: 600; }
 .status.present { color: var(--color-success); }
 .status.late { color: var(--color-notice); }
+.checkout-note { color: var(--color-notice); font-weight: 600; }
+.checkout-done { color: var(--color-success); font-weight: 700; }
 
 /* Minimal admin shell, dashboard and events pages (values from the Python
    app.css; full redesign is PR-11). Everything wraps at 360px. */

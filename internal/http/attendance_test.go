@@ -401,7 +401,9 @@ func TestPublicFormUsedOverrideAndLockedStates(t *testing.T) {
 	ev, students := seedPublicFixture(t, store, -30*time.Minute, time.Hour)
 	ctx := context.Background()
 
-	// Used + attendance: the prior result page (app/main.py:106-109).
+	// Used + attendance: the prior result page (app/main.py:106-109). PR-09:
+	// inside the fallback checkout window it offers Check out — the
+	// checkout form, never the check-in form.
 	cookie := seedUsedSession(t, store, ev.ID, students["Ana"], authTestNow, true)
 	csrfCookie := &stdhttp.Cookie{Name: publicCSRFCookieName, Value: "seed-csrf-token"}
 	rec := getPublic(s, "/", cookie, csrfCookie)
@@ -411,8 +413,11 @@ func TestPublicFormUsedOverrideAndLockedStates(t *testing.T) {
 			t.Errorf("used-result state missing %q:\n%.300q", want, body)
 		}
 	}
-	if strings.Contains(body, "<form") {
-		t.Fatal("used-result state must not show the form")
+	if strings.Contains(body, `action="/attendance"`) {
+		t.Fatal("used-result state must not show the check-in form")
+	}
+	if !strings.Contains(body, `action="/attendance/checkout"`) {
+		t.Fatal("used-result state inside the checkout window must offer Check out")
 	}
 
 	// Used without attendance: device-locked page (app/main.py:111).
