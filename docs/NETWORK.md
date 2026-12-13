@@ -14,6 +14,7 @@ Recommended address plan:
 Student subnet       10.20.0.0/22
 Router               10.20.0.1
 Server               10.20.0.10 (static reservation or static address)
+Admin subnet         10.20.4.0/24 (separate VLAN/SSID when supported)
 DHCP pool            10.20.0.11 - 10.20.3.254
 DNS name             attendance.local -> 10.20.0.10
 Student SSID          EVENT-ATTENDANCE

@@ -20,16 +20,16 @@ Windows (PowerShell), cross-compiling both targets:
 ```powershell
 $env:CGO_ENABLED = "0"
 $env:GOOS = "windows"; $env:GOARCH = "amd64"
-go build -trimpath -ldflags "-s -w -X main.version=0.2.0" -o attendancething.exe .
+go build -trimpath -ldflags "-s -w -X main.version=0.2.0-dev" -o attendancething.exe .
 $env:GOOS = "linux"
-go build -trimpath -ldflags "-s -w -X main.version=0.2.0" -o attendancething .
+go build -trimpath -ldflags "-s -w -X main.version=0.2.0-dev" -o attendancething .
 ```
 
 Linux/macOS:
 
 ```bash
-CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -ldflags "-s -w -X main.version=0.2.0" -o attendancething.exe .
-CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags "-s -w -X main.version=0.2.0" -o attendancething .
+CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -ldflags "-s -w -X main.version=0.2.0-dev" -o attendancething.exe .
+CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags "-s -w -X main.version=0.2.0-dev" -o attendancething .
 ```
 
 `main.commit` and `main.date` are optional extra `-X` stamps; `attendancething version`
@@ -190,6 +190,8 @@ Deployment, network, captive-portal, and event procedures are in
 
 ## License
 
-MIT. See [LICENSE](LICENSE). The binary embeds `modernc.org/sqlite` (BSD-3-Clause),
-`golang.org/x/crypto` (BSD-3-Clause), `jung-kurt/gofpdf` (MIT), and `skip2/go-qrcode` (MIT);
-`makiuchi-d/gozxing` (MIT) is a test-only dependency and is not linked into the binary.
+MIT. See [LICENSE](LICENSE). Direct dependencies embedded in the binary:
+`modernc.org/sqlite` (BSD-3-Clause; its `modernc.org/libc`, `memory`, `mathutil` and
+`ncruces/go-strftime` transitives are BSD/MIT), `golang.org/x/crypto` and `x/sys`
+(BSD-3-Clause), `github.com/jung-kurt/gofpdf/v2` (MIT), and `github.com/skip2/go-qrcode`
+(MIT). `github.com/makiuchi-d/gozxing` (MIT) is test-only and is not linked into the binary.

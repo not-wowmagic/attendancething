@@ -110,11 +110,18 @@ If you must return to Python:
    cp data/attendance.pre-go.db data/attendance.db
    ```
 
-3. Check out the Python tree at the tag and start it the same way it was run before the
-   cutover (that tag's own README has the Python instructions):
+3. Check out the Python tree at the tag, activate its virtual environment (recreate it
+   with `python -m venv .venv` if this machine never had one), and start the server the way
+   that tag's README describes:
+
+   ```powershell
+   git checkout v0.1.0-python-final
+   .\.venv\Scripts\Activate.ps1
+   ```
 
    ```bash
    git checkout v0.1.0-python-final
+   source .venv/bin/activate
    ```
 
 4. Return to the Go branch with `git switch main` after the rollback.
@@ -153,6 +160,18 @@ Rollback check - the Python models opened the Go-migrated copy and read its rows
 python reads migrated DB: students 3 admins 4 events 1
 schema_version: 2
 ```
+
+## Side-by-side cutover
+
+| Stage | Python (before) | Go (after) |
+| --- | --- | --- |
+| Server process | Python app in its `.venv`, one worker | `attendancething serve --host 0.0.0.0 --port 8000` |
+| Database | `data/attendance.db` (SQLAlchemy schema) | Same file; migrations add `schema_version` and the audit index |
+| Readiness | `/health` (static counts) | `/health` 200 with `"db":"ok"` and `"schema_version":2` |
+| Logs | Python process output | structured `time=... level=... msg=...` lines on stderr |
+| Backup | the Python backup script (scheduled) | `attendancething backup`, or **Create backup** in the dashboard |
+| Reports | Events list CSV/PDF links | `/admin/events/<id>/report.csv` and `.pdf` (routes work; no button yet) |
+| Rollback | `git checkout v0.1.0-python-final` + `.venv` | restore `data/attendance.pre-go.db` |
 
 ## Cutover checklist
 

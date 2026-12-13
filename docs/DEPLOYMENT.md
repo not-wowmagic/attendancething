@@ -38,11 +38,10 @@ Invoke-RestMethod http://127.0.0.1:8000/health
 A `200` response contains `"status":"ok","db":"ok","schema_version":2`. A `503` means the
 database or migrations are not ready - read the binary's stderr log.
 
-**Firewall (preserved from the previous deployment guide).** Allow inbound TCP 8000 only
-from the student subnet, plus the admin subnet if admin laptops are on a separate VLAN. A
-PowerShell administrator can create the narrowly scoped rule (`10.20.4.0/24` stands for the
-admin VLAN - replace it with your actual admin subnet, or omit it when admins work on the
-server):
+**Firewall.** Allow inbound TCP 8000 only from the student subnet, plus the admin subnet
+if admin laptops are on a separate VLAN. A PowerShell administrator can create the narrowly
+scoped rule (`10.20.4.0/24` stands for the admin VLAN - replace it with your actual admin
+subnet, or omit it when admins work on the server):
 
 ```powershell
 New-NetFirewallRule -DisplayName "Local Attendance" -Direction Inbound -Protocol TCP -LocalPort 8000 -RemoteAddress 10.20.0.0/22,10.20.4.0/24 -Action Allow
