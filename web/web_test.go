@@ -116,13 +116,16 @@ func TestAttendanceAndResultTemplatesRender(t *testing.T) {
 	buf.Reset()
 	err = res.ExecuteTemplate(&buf, "base", map[string]any{
 		"Event": event{Name: "Seed Event"}, "StudentName": "Gabriel M Wong", "Section": "1-1",
-		"TimeInText": "08:00:00 AM", "StatusUpper": "PRESENT", "StatusClass": "present",
+		"TimeInText": "08:00:00 AM", "TimeOutText": "", "StatusUpper": "PRESENT", "StatusClass": "present",
+		"Message": "", "CheckoutState": "available", "CheckoutMessage": "",
+		"CheckoutCSRF": "csrf-token", "CheckoutAction": "/attendance/checkout",
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	out = buf.String()
-	for _, want := range []string{"Attendance recorded", "Gabriel M Wong", "Section 1-1", "08:00:00 AM", "PRESENT", "locked for Seed Event"} {
+	for _, want := range []string{"Attendance recorded", "Gabriel M Wong", "Section 1-1", "08:00:00 AM", "PRESENT", "locked for Seed Event",
+		`action="/attendance/checkout"`, `name="csrf" value="csrf-token"`, "Check out"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("result page missing %q:\n%.400q", want, out)
 		}
@@ -148,7 +151,7 @@ func TestAdminTemplatesParseAndRender(t *testing.T) {
 		"Event": event, "Events": []map[string]any{{"ID": int64(1), "Name": "Seed Event", "DateText": "2026-12-13"}},
 		"SelectedID": int64(1), "Expected": 2, "Present": 1, "Late": 0, "Remaining": 1,
 		"RateText": "50.0", "ServerTime": "08:00:00 AM",
-		"Recent": []map[string]any{{"Name": "Ana Cruz", "Number": "2026000002", "TimeText": "08:00:00 AM", "Status": "present", "StatusTitle": "Present"}},
+		"Recent": []map[string]any{{"Name": "Ana Cruz", "Number": "2026000002", "TimeText": "08:00:00 AM", "TimeOutText": "08:30:00 AM", "Status": "present", "StatusTitle": "Present"}},
 		"Groups": []map[string]any{{"Name": "BSIT", "Count": 1}},
 	}
 	var buf bytes.Buffer
@@ -213,11 +216,40 @@ func TestAdminTemplatesParseAndRender(t *testing.T) {
 	}
 
 	buf.Reset()
+	if err := pages.Poster.ExecuteTemplate(&buf, "base", map[string]any{
+		"User": user, "CSRF": "csrf-token", "Active": "events", "Event": event,
+		"CheckinURL": "http://example.com/?e=1",
+	}); err != nil {
+		t.Fatalf("poster render: %v", err)
+	}
+	out = buf.String()
+	for _, want := range []string{
+		"Seed Event", "Gymnasium", `<img class="poster-qr" src="/admin/events/1/qr.png"`,
+		"Scan the code with your phone camera.", "http://example.com/?e=1",
+		"/static/js/poster.js", "Print poster",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("poster page missing %q:\n%.400q", want, out)
+		}
+	}
+	// The print stylesheet hides the admin chrome.
+	css, err := fs.ReadFile(StaticFS(), "css/app.css")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"@media print", "@page", "A4 portrait", ".no-print"} {
+		if !strings.Contains(string(css), want) {
+			t.Errorf("app.css missing print rule %q", want)
+		}
+	}
+
+	buf.Reset()
 	if err := pages.EventForm.ExecuteTemplate(&buf, "base", map[string]any{
 		"User": user, "CSRF": "csrf-token", "Active": "events", "EventID": int64(1),
 		"Name": "Seed Event", "Venue": "Gymnasium", "Description": "", "EventDate": "2026-12-13",
 		"AttendanceOpen": "2026-12-13T08:00", "EventStart": "2026-12-13T09:00",
 		"LateAfter": "2026-12-13T09:15", "AttendanceClose": "2026-12-13T12:00",
+		"CheckoutOpen": "2026-12-13T12:00", "CheckoutClose": "2026-12-13T13:00",
 	}); err != nil {
 		t.Fatalf("form render: %v", err)
 	}
@@ -225,6 +257,7 @@ func TestAdminTemplatesParseAndRender(t *testing.T) {
 	for _, want := range []string{
 		"Edit event", `action="/admin/events/1/edit"`, `value="Seed Event"`, `value="Gymnasium"`,
 		`value="2026-12-13T08:00"`, "never rotates or invalidates its event codes",
+		`name="checkout_open" value="2026-12-13T12:00"`, `name="checkout_close" value="2026-12-13T13:00"`,
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("event form missing %q:\n%.400q", want, out)
@@ -278,7 +311,7 @@ func TestDashboardJSStaticDiscipline(t *testing.T) {
 	}
 	body := string(js)
 	for _, want := range []string{"cache: 'no-store'", "5000", "textContent", "setInterval",
-		"URLSearchParams", "event_id", "encodeURIComponent"} {
+		"URLSearchParams", "event_id", "encodeURIComponent", "time_out"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("dashboard.js missing %q", want)
 		}

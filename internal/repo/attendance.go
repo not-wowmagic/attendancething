@@ -124,6 +124,27 @@ func (s *Store) UpdateAttendanceManual(ctx context.Context, id int64, status, re
 	return nil
 }
 
+// UpdateAttendanceTimeOut records checkout on one attendance row (PR-09):
+// sets time_out and bumps updated_at, leaving status/method untouched. The
+// time_out IS NULL guard makes a second checkout a no-row update
+// (ErrNotFound) so the handler can answer idempotently without a duplicate
+// audit.
+func (s *Store) UpdateAttendanceTimeOut(ctx context.Context, id int64, at time.Time) error {
+	res, err := s.exec(ctx, `UPDATE attendance SET time_out=?, updated_at=?
+		WHERE id=? AND time_out IS NULL`, db.FormatTime(at), timeArg(time.Time{}), id)
+	if err != nil {
+		return wrap("update attendance time_out", err)
+	}
+	n, err := rowsAffected(res)
+	if err != nil {
+		return err
+	}
+	if n == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
 // CountAttendanceByStatus counts rows for (event, status) — dashboard counts.
 func (s *Store) CountAttendanceByStatus(ctx context.Context, eventID int64, status string) (int, error) {
 	var n int

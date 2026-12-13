@@ -191,6 +191,18 @@ func (e Event) IsOpenAt(now time.Time) bool {
 	return !now.Before(e.AttendanceOpen) && !now.After(e.AttendanceClose)
 }
 
+// CheckoutWindow returns the resolved check-out window (PR-09): the
+// explicit checkout pair when both bounds are set, otherwise the event
+// attendance window (the spec's fallback). A half-set pair — only
+// possible via direct DB writes; the forms enforce both-or-neither —
+// falls back like an unset pair.
+func (e Event) CheckoutWindow() (open, close time.Time) {
+	if e.CheckoutOpen != nil && e.CheckoutClose != nil {
+		return *e.CheckoutOpen, *e.CheckoutClose
+	}
+	return e.AttendanceOpen, e.AttendanceClose
+}
+
 // ListActiveEventsOnDate returns today's active events ordered by
 // attendance_open then id (data access for the PR-05 current-event
 // resolution in internal/http, which picks by window/pin).

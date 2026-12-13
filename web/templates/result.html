@@ -6,10 +6,21 @@
   <h1 id="result-title">Attendance recorded</h1>
   <p class="student-name">{{.StudentName}}</p>
   <p>Section {{.Section}}</p>
+  {{if .Message}}<div class="alert error" role="alert">{{.Message}}</div>{{end}}
   <dl class="result-grid">
-    <div><dt>Time</dt><dd>{{.TimeInText}}</dd></div>
+    <div><dt>Time In</dt><dd>{{.TimeInText}}</dd></div>
+    {{if .TimeOutText}}<div><dt>Time Out</dt><dd>{{.TimeOutText}}</dd></div>{{end}}
     <div><dt>Status</dt><dd><span class="status {{.StatusClass}}">{{.StatusUpper}}</span></dd></div>
   </dl>
+  {{if eq .CheckoutState "available"}}
+  <form method="post" action="{{.CheckoutAction}}" class="stack" data-submit-form>
+    <input type="hidden" name="csrf" value="{{.CheckoutCSRF}}">
+    <button class="button primary" type="submit">Check out</button>
+  </form>
+  {{else if eq .CheckoutState "too_early"}}<p class="checkout-note">{{.CheckoutMessage}}</p>
+  {{else if eq .CheckoutState "closed"}}<p class="checkout-note">{{.CheckoutMessage}}</p>
+  {{else if eq .CheckoutState "done"}}<p class="checkout-done">Checked out at {{.TimeOutText}}.</p>{{end}}
   <p class="privacy-note">Keep this page as your confirmation. This device remains locked for {{.Event.Name}}.</p>
 </section>
+<script src="/static/js/form.js" defer></script>
 {{end}}

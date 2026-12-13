@@ -29,8 +29,9 @@ func TestForEachReportRowOrderAndAbsent(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	timeOut := testNow.Add(30 * time.Minute)
 	if _, err := s.CreateAttendance(ctx, repo.Attendance{
-		EventID: eventID, StudentID: ana, TimeIn: testNow, Status: "present", Method: "automatic",
+		EventID: eventID, StudentID: ana, TimeIn: testNow, TimeOut: &timeOut, Status: "present", Method: "automatic",
 		CreatedAt: testNow, UpdatedAt: testNow,
 	}); err != nil {
 		t.Fatal(err)
@@ -49,7 +50,10 @@ func TestForEachReportRowOrderAndAbsent(t *testing.T) {
 	if rows[0].FullName != "Ana Cruz" || rows[0].Status != "present" || rows[0].TimeIn == nil {
 		t.Fatalf("present row = %+v", rows[0])
 	}
-	if rows[1].Status != "" || rows[1].TimeIn != nil {
+	if rows[0].TimeOut == nil || !rows[0].TimeOut.Equal(timeOut) {
+		t.Fatalf("present row time_out = %v, want %v", rows[0].TimeOut, timeOut)
+	}
+	if rows[1].Status != "" || rows[1].TimeIn != nil || rows[1].TimeOut != nil {
 		t.Fatalf("absent row = %+v, want empty status/time", rows[1])
 	}
 	// Unknown event streams zero rows (Python CSV parity).

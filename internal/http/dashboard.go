@@ -23,26 +23,29 @@ type eventOption struct {
 }
 
 type eventView struct {
-	ID          int64
-	Name        string
-	Venue       string
-	Description string
-	DateText    string
-	Status      string
-	StatusTitle string
-	OpenText    string
-	StartText   string
-	LateText    string
-	CloseText   string
-	Expected    int
-	Present     int
-	Late        int
+	ID                int64
+	Name              string
+	Venue             string
+	Description       string
+	DateText          string
+	Status            string
+	StatusTitle       string
+	OpenText          string
+	StartText         string
+	LateText          string
+	CloseText         string
+	CheckoutOpenText  string
+	CheckoutCloseText string
+	Expected          int
+	Present           int
+	Late              int
 }
 
 type recentView struct {
 	Name        string
 	Number      string
 	TimeText    string
+	TimeOutText string
 	Status      string
 	StatusTitle string
 }
@@ -69,9 +72,21 @@ type dashboardPageData struct {
 // the public result page).
 const timeOfDayLayout = "03:04:05 PM"
 
+// optionalTimeText formats an optional instant at timeOfDayLayout, ""
+// when unset (dashboard recent time_out, result-page Time Out).
+func optionalTimeText(t *time.Time, loc *time.Location) string {
+	if t == nil {
+		return ""
+	}
+	return t.In(loc).Format(timeOfDayLayout)
+}
+
 // dashboardJSON mirrors Python's dashboard.json dict field for field and in
 // the same key order: event, expected, present, late, remaining, rate,
 // recent[{name,number,time,status}], groups[{name,count}], server_time.
+// PR-09 adds one additive field per recent row — time_out ("" until
+// checkout) — an intentional divergence from the Python shape, logged in
+// the ledger (D36): existing polls ignore unknown keys.
 type dashboardJSON struct {
 	Event      *string      `json:"event"`
 	Expected   int          `json:"expected"`
@@ -85,10 +100,11 @@ type dashboardJSON struct {
 }
 
 type recentJSON struct {
-	Name   string `json:"name"`
-	Number string `json:"number"`
-	Time   string `json:"time"`
-	Status string `json:"status"`
+	Name    string `json:"name"`
+	Number  string `json:"number"`
+	Time    string `json:"time"`
+	TimeOut string `json:"time_out"`
+	Status  string `json:"status"`
 }
 
 type groupJSON struct {
@@ -185,10 +201,12 @@ func (s *Server) dashboardData(r *stdhttp.Request) (dashboardPageData, error) {
 			data.RateText = formatOneDecimal(data.Rate)
 		}
 		for _, rec := range dash.Recent {
+			timeOutText := optionalTimeText(rec.TimeOut, loc)
 			data.Recent = append(data.Recent, recentView{
 				Name: rec.Name, Number: rec.Number,
-				TimeText: rec.TimeIn.In(loc).Format(timeOfDayLayout),
-				Status:   rec.Status, StatusTitle: titleCase(rec.Status),
+				TimeText:    rec.TimeIn.In(loc).Format(timeOfDayLayout),
+				TimeOutText: timeOutText,
+				Status:      rec.Status, StatusTitle: titleCase(rec.Status),
 			})
 		}
 		data.Groups = dash.Groups
@@ -236,6 +254,12 @@ func eventViewOf(ev repo.Event, loc *time.Location) eventView {
 		StartText: localTimeText(ev.EventStart, loc),
 		LateText:  localTimeText(ev.LateAfter, loc),
 		CloseText: localTimeText(ev.AttendanceClose, loc),
+	}
+	if ev.CheckoutOpen != nil {
+		v.CheckoutOpenText = localTimeText(*ev.CheckoutOpen, loc)
+	}
+	if ev.CheckoutClose != nil {
+		v.CheckoutCloseText = localTimeText(*ev.CheckoutClose, loc)
 	}
 
 	return v
@@ -312,7 +336,8 @@ func (s *Server) dashboardJSON(w stdhttp.ResponseWriter, r *stdhttp.Request) {
 	}
 	for _, rec := range data.Recent {
 		body.Recent = append(body.Recent, recentJSON{
-			Name: rec.Name, Number: rec.Number, Time: rec.TimeText, Status: rec.StatusTitle,
+			Name: rec.Name, Number: rec.Number, Time: rec.TimeText,
+			TimeOut: rec.TimeOutText, Status: rec.StatusTitle,
 		})
 	}
 	for _, g := range data.Groups {
@@ -333,6 +358,7 @@ const (
 	adminEventsPage
 	adminEventDetailPage
 	adminEventFormPage
+	adminPosterPage
 	adminStudentsPage
 	adminStudentsImportPage
 	adminStudentPINPage
@@ -356,6 +382,8 @@ func (s *Server) adminTemplate(page adminPage) *template.Template {
 		return s.admin.EventDetail
 	case adminEventFormPage:
 		return s.admin.EventForm
+	case adminPosterPage:
+		return s.admin.Poster
 	case adminStudentsPage:
 		return s.admin.Students
 	case adminStudentsImportPage:

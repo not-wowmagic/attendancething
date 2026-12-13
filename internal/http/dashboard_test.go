@@ -50,8 +50,10 @@ func seedDashboardAttendance(t *testing.T, store *repo.Store) repo.Event {
 		}
 	}
 	if _, err := store.CreateAttendance(ctx, repo.Attendance{
-		EventID: ev.ID, StudentID: ana, TimeIn: authTestNow, Status: "present",
-		Method: "automatic", CreatedAt: authTestNow, UpdatedAt: authTestNow,
+		EventID: ev.ID, StudentID: ana, TimeIn: authTestNow,
+		TimeOut: func() *time.Time { t := authTestNow.Add(30 * time.Minute); return &t }(),
+		Status:  "present",
+		Method:  "automatic", CreatedAt: authTestNow, UpdatedAt: authTestNow,
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -126,8 +128,15 @@ func TestDashboardJSONPythonShapeAndValues(t *testing.T) {
 		t.Fatalf("recent = %v", body["recent"])
 	}
 	row := recent[0].(map[string]any)
+	// The row shape is pinned exactly: Python's four keys plus PR-09's
+	// one additive time_out — nothing more, nothing less (Spec axis).
+	wantRowKeys := []string{"name", "number", "time", "time_out", "status"}
+	if len(row) != len(wantRowKeys) {
+		t.Fatalf("recent[0] keys = %v, want exactly %v", keysOf(row), wantRowKeys)
+	}
 	for key, want := range map[string]string{
-		"name": "Ana Cruz", "number": "2026000002", "time": "08:00:00 AM", "status": "Present",
+		"name": "Ana Cruz", "number": "2026000002", "time": "08:00:00 AM",
+		"time_out": "08:30:00 AM", "status": "Present",
 	} {
 		if row[key] != want {
 			t.Errorf("recent[0].%s = %v, want %q", key, row[key], want)
@@ -190,7 +199,7 @@ func TestDashboardHTMLRendersValuesSwitcherAndPollScript(t *testing.T) {
 	for _, want := range []string{
 		"Seed Event", "Gymnasium", "Server time", `id="server-time"`, `id="expected">2<`,
 		`id="present">1<`, `id="late">0<`, `id="remaining">1<`, `id="rate">50.0<`,
-		"Ana Cruz", "2026000002", "Present", "BSIT", `/static/js/dashboard.js`,
+		"Ana Cruz", "2026000002", "08:30:00 AM", "Time Out", "Present", "BSIT", `/static/js/dashboard.js`,
 		`name="event_id"`, "Switch event", "Recent check-ins", "Attendance by program",
 	} {
 		if !strings.Contains(body, want) {

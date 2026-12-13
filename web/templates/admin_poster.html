@@ -1,0 +1,25 @@
+{{define "title"}}Check-in poster — {{.Event.Name}}{{end}}
+{{define "content"}}
+<div class="page-heading no-print">
+  <div><p class="school-kicker">CHECK-IN POSTER</p><h1>Printable poster</h1></div>
+  <div>
+    <a class="button secondary small" href="/admin/events/{{.Event.ID}}">Back to event</a>
+    <button class="button secondary small" type="button" id="print-poster">Print poster</button>
+  </div>
+</div>
+<section class="panel poster-sheet">
+  <p class="school-kicker">SCAN TO CHECK IN</p>
+  <h1>{{.Event.Name}}</h1>
+  <p class="event-meta">{{.Event.Venue}} · {{.Event.DateText}}</p>
+  <img class="poster-qr" src="/admin/events/{{.Event.ID}}/qr.png" alt="QR code linking to the check-in page for {{.Event.Name}}" width="256" height="256">
+  <ol class="poster-steps">
+    <li>Scan the code with your phone camera.</li>
+    <li>Enter your name and section.</li>
+    <li>Enter your attendance PIN and the event code given by staff at the venue.</li>
+  </ol>
+  <p>Check-in is open {{.Event.OpenText}} to {{.Event.CloseText}}.</p>
+  <p class="muted">No camera? Open {{.CheckinURL}} in your browser instead.</p>
+  <p class="muted">The event code is never printed here — ask staff at the venue if you do not have it.</p>
+</section>
+<script src="/static/js/poster.js" defer></script>
+{{end}}

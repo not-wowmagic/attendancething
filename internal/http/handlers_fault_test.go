@@ -77,6 +77,9 @@ func TestNewHandlersNilStore500(t *testing.T) {
 	}{
 		{"csvReport", (*Server).csvReport, "/admin/events/1/report.csv"},
 		{"pdfReport", (*Server).pdfReport, "/admin/events/1/report.pdf"},
+		{"eventQR", (*Server).eventQR, "/admin/events/1/qr.png"},
+		{"eventPoster", (*Server).eventPoster, "/admin/events/1/poster"},
+		{"attendanceCheckout", (*Server).attendanceCheckout, "/attendance/checkout"},
 		{"sessionsPage", (*Server).sessionsPage, "/admin/sessions"},
 		{"usersPage", (*Server).usersPage, "/admin/users"},
 		{"auditPage", (*Server).auditPage, "/admin/audit"},
@@ -151,6 +154,9 @@ func TestNewHandlersClosedDB500(t *testing.T) {
 	}{
 		{"csvReport", (*Server).csvReport, "/admin/events/1/report.csv"},
 		{"pdfReport", (*Server).pdfReport, "/admin/events/1/report.pdf"},
+		{"eventQR", (*Server).eventQR, "/admin/events/1/qr.png"},
+		{"eventPoster", (*Server).eventPoster, "/admin/events/1/poster"},
+		{"attendanceCheckout", (*Server).attendanceCheckout, "/attendance/checkout"},
 		{"sessionsPage", (*Server).sessionsPage, "/admin/sessions"},
 		{"usersPage", (*Server).usersPage, "/admin/users"},
 		{"auditPage", (*Server).auditPage, "/admin/audit"},

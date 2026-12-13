@@ -48,7 +48,7 @@ func TestCSVReportContentAuditAndHeaders(t *testing.T) {
 		t.Error("CSV must use CRLF terminators (Python csv parity)")
 	}
 	rows := parseCSV(t, body)
-	wantHeader := []string{"Student Number", "Name", "Program", "Year Level", "Section", "Time In", "Status", "Method"}
+	wantHeader := []string{"Student Number", "Name", "Program", "Year Level", "Section", "Time In", "Time Out", "Status", "Method"}
 	if len(rows) < 3 {
 		t.Fatalf("rows = %v", rows)
 	}
@@ -60,11 +60,12 @@ func TestCSVReportContentAuditAndHeaders(t *testing.T) {
 		byNumber[r[0]] = r
 	}
 	ana := byNumber["2026000002"]
-	if ana[1] != "Ana Cruz" || ana[5] != "Dec 13, 2026 08:00:00 AM" || ana[6] != "Present" || ana[7] != "Automatic" {
+	if ana[1] != "Ana Cruz" || ana[5] != "Dec 13, 2026 08:00:00 AM" || ana[6] != "Dec 13, 2026 08:30:00 AM" ||
+		ana[7] != "Present" || ana[8] != "Automatic" {
 		t.Fatalf("ana = %v", ana)
 	}
 	gabriel := byNumber["2026000001"]
-	if gabriel[1] != "Gabriel M Wong" || gabriel[5] != "" || gabriel[6] != "Absent" || gabriel[7] != "" {
+	if gabriel[1] != "Gabriel M Wong" || gabriel[5] != "" || gabriel[6] != "" || gabriel[7] != "Absent" || gabriel[8] != "" {
 		t.Fatalf("gabriel = %v", gabriel)
 	}
 	for _, secret := range []string{"582193", "$argon2id$"} {
@@ -119,7 +120,7 @@ func TestCSVReportQuotingRoundTrip(t *testing.T) {
 	rows := parseCSV(t, rec.Body.String())
 	found := false
 	for _, r := range rows[1:] {
-		if len(r) == 8 && r[0] == "2026000003" {
+		if len(r) == 9 && r[0] == "2026000003" {
 			found = true
 			if r[1] != `Kai O"Brien, Jr` {
 				t.Fatalf("name cell = %q, want RFC4180 round-trip", r[1])
@@ -140,5 +141,61 @@ func TestCSVReportAnonymousRedirects(t *testing.T) {
 	}
 	if exports := auditActions(t, store, "report_exported"); len(exports) != 0 {
 		t.Fatalf("anonymous export audited %d times", len(exports))
+	}
+}
+
+// TestReportsTimeOutParityCSVVsPDF compares both HTTP exports of the
+// same event end to end (code-review Spec): the CSV row's Time Out cell
+// and the PDF's drawn Time Out value are the same instant in each
+// format's layout, under the same Time Out header.
+func TestReportsTimeOutParityCSVVsPDF(t *testing.T) {
+	s, store := newAuthServer(t)
+	ev := seedDashboardAttendance(t, store) // Ana out at 08:30 UTC
+	cookie := seedAdminToken(t, store, "viewer", auth.RoleViewer, "token-parity-viewer")
+
+	csvRec := adminGet(s, "/admin/events/"+itoa(ev.ID)+"/report.csv", cookie)
+	if csvRec.Code != 200 {
+		t.Fatalf("csv = %d", csvRec.Code)
+	}
+	rows := parseCSV(t, csvRec.Body.String())
+	if rows[0][6] != "Time Out" {
+		t.Fatalf("csv header[6] = %q, want Time Out", rows[0][6])
+	}
+	var anaCSV []string
+	for _, r := range rows[1:] {
+		if r[0] == "2026000002" {
+			anaCSV = r
+		}
+	}
+	if anaCSV == nil || anaCSV[6] != "Dec 13, 2026 08:30:00 AM" {
+		t.Fatalf("csv Ana row = %v", anaCSV)
+	}
+
+	pdfRec := adminGet(s, "/admin/events/"+itoa(ev.ID)+"/report.pdf", cookie)
+	if pdfRec.Code != 200 {
+		t.Fatalf("pdf = %d", pdfRec.Code)
+	}
+	text := pdfText(t, pdfRec.Body.Bytes())
+	if !strings.Contains(text, "Time Out") {
+		t.Error("pdf missing Time Out header")
+	}
+	// Same instant (08:30 in the configured zone) in the PDF layout.
+	if !strings.Contains(text, "08:30 AM") {
+		t.Errorf("pdf missing Ana's 08:30 AM time-out (CSV/PDF parity): %.300q", text)
+	}
+}
+
+// TestReportsTimeOutColumnParity pins PR-09 item 83: CSV and PDF carry the
+// same Time Out column in the same position (after Time In), and the PDF
+// width table stays in step with its header.
+func TestReportsTimeOutColumnParity(t *testing.T) {
+	if len(csvReportHeader) != 9 || csvReportHeader[5] != "Time In" || csvReportHeader[6] != "Time Out" {
+		t.Fatalf("csv header = %v", csvReportHeader)
+	}
+	if len(pdfReportHeader) != len(csvReportHeader) || pdfReportHeader[6] != "Time Out" {
+		t.Fatalf("pdf header = %v, want same shape as CSV", pdfReportHeader)
+	}
+	if len(pdfReportWidths) != len(pdfReportHeader) {
+		t.Fatalf("pdf widths = %v for header %v", pdfReportWidths, pdfReportHeader)
 	}
 }
