@@ -11,8 +11,9 @@ For a non-technical overview and staff instructions, open
 ## Build
 
 Requires a Go toolchain only (1.27.5 or newer, per `go.mod`; Go 1.21+ toolchains download
-the pinned version automatically). No C compiler, network access, or Python is needed to
-build or run the binary. There is no Makefile - these two commands are the build.
+the pinned version automatically). No C compiler or Python is needed. The first build
+fetches Go modules (network access or an already-populated module cache); the resulting
+binary needs no network at all. There is no Makefile - these two commands are the build.
 
 Windows (PowerShell), cross-compiling both targets:
 
@@ -135,8 +136,10 @@ commands, and rollback steps are in
   reported (and downloadable) and never applied.
 - **Events.** Create with name, venue, date, attendance/start/late/close windows, optional
   checkout window, and an event code of at least six digits (stored hashed, never
-  recoverable). Assign every active student, a filtered group, or individuals. **Rotate
-  code** invalidates the old code; **Close event** stops check-ins.
+  recoverable). Assign every active student or a program/year/section group (**Bulk assign
+  students**). **Rotate code** invalidates the old code; **Close event** stops check-ins.
+  Print the QR poster from the LAN address (the code copies the address you opened), not from
+  `localhost`.
 - **Check-in.** Students open `/` (or scan the event's QR poster), enter first name, last
   name, section, attendance PIN, and the event code. A device stays locked to one check-in
   per event; staff can grant one extra submission from **Device overrides**.
@@ -188,5 +191,5 @@ Deployment, network, captive-portal, and event procedures are in
 ## License
 
 MIT. See [LICENSE](LICENSE). The binary embeds `modernc.org/sqlite` (BSD-3-Clause),
-`golang.org/x/crypto` (BSD-3-Clause), `jung-kurt/gofpdf` (MIT), `skip2/go-qrcode` (MIT), and
-`makiuchi-d/gozxing` (MIT, test-only).
+`golang.org/x/crypto` (BSD-3-Clause), `jung-kurt/gofpdf` (MIT), and `skip2/go-qrcode` (MIT);
+`makiuchi-d/gozxing` (MIT) is a test-only dependency and is not linked into the binary.

@@ -70,7 +70,7 @@
     .note strong { display: block; margin-bottom: 2px; color: var(--amber); }
     .checklist { margin: 0; padding-left: 1.2em; }
     .checklist li { margin: 6px 0; }
-    code { padding: 2px 6px; background: #e7eef2; border-radius: 5px; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: .92em; }
+    code { padding: 2px 6px; background: #e7eef2; border-radius: 5px; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: .92em; overflow-wrap: anywhere; }
     pre { overflow-x: auto; padding: 14px 16px; background: var(--navy-dark); color: #f2f7fa; border-radius: 9px; }
     pre code { padding: 0; background: none; color: inherit; font-size: .88rem; }
     details { padding: 12px 16px; background: var(--paper); border: 1px solid var(--line); border-radius: 9px; }
@@ -193,15 +193,18 @@
       <div class="grid two">
         <div class="card">
           <ol class="steps">
-            <li><h3>Open the admin page</h3><p>On the server: <code>http://localhost:8000/admin</code>.
-              From an admin laptop: <code>http://10.20.0.10:8000/admin</code>.</p></li>
+            <li><h3>Open the admin page</h3><p>Use the address phones use:
+              <code>http://10.20.0.10:8000/admin</code> (or
+              <code>http://attendance.local:8000/admin</code>) - also on the server itself. Do not
+              generate or print the QR poster from <code>localhost</code>: the code copies the
+              address you opened, so a localhost poster would send every phone to itself.</p></li>
             <li><h3>Sign in</h3><p>Use your own staff account. The demo dataset starts with
               <code>admin</code> / <code>ChangeMeNow!2026</code> - training only; change it before the
               real event.</p></li>
             <li><h3>Change your password</h3><p><strong>Account</strong> &rarr; current and new password
               (at least 12 characters). Other sessions are signed out.</p></li>
           </ol>
-          <p style="margin-top:16px;color:var(--muted)">Every admin action is recorded in the audit log.
+          <p style="margin-top:16px;color:var(--muted)">Every admin change is recorded in the audit log.
             Give each person the smallest role they need.</p>
         </div>
         <figure class="shot">
@@ -311,7 +314,9 @@
         <strong>The poster never contains the event code</strong>
         The QR code opens this event&rsquo;s check-in page. Students still need their own PIN and the
         code staff give at the venue. Print from <strong>Printable poster &rarr; Print poster</strong>;
-        the admin menu is hidden on paper.
+        the admin menu is hidden on paper. Print while the admin page is open at the LAN address
+        (<code>http://10.20.0.10:8000</code>) - a poster printed from <code>localhost</code> encodes
+        <code>localhost</code> and will not work on a phone.
       </div>
     </section>
 
@@ -396,8 +401,9 @@
           <ul class="checklist">
             <li>The confirmation page shows <strong>Check out</strong> only while the checkout window is
               open.</li>
-            <li>Before it opens, the page says when it opens. After it closes, staff record the time
-              manually if needed.</li>
+            <li>Before it opens, the page says when it opens. After it closes, the page says
+              <strong>Checkout has closed</strong>; manual attendance sets a status but no Time Out, so
+              record a late time outside the app if it is required.</li>
             <li>Tapping twice is harmless - the recorded time stays the same.</li>
             <li>To change the window: <strong>Events &rarr; event &rarr; Edit event &rarr; Checkout</strong>.
               Clearing both times restores the attendance-window fallback.</li>
@@ -500,9 +506,9 @@ http://10.20.0.10:8000/admin/events/1/report.pdf</code></pre>
         </details>
         <details>
           <summary>The student is not on the participant list.</summary>
-          <p>Check the spelling and section against the roster. Staff can add the student from the event
-            page (<strong>Bulk assign students</strong>) or correct the roster record, then the student
-            can check in.</p>
+          <p>Check the spelling and section against the roster, then add the student to the event from
+            its page with <strong>Bulk assign students</strong>. A roster edit alone does not add an
+            event participant, so the student still cannot check in until assigned.</p>
         </details>
         <details>
           <summary>A student forgot their PIN.</summary>
@@ -511,8 +517,10 @@ http://10.20.0.10:8000/admin/events/1/report.pdf</code></pre>
         </details>
         <details>
           <summary>The confirmation page was closed or the phone died.</summary>
-          <p>Attendance is already saved on the server. Staff can see it on the dashboard and the
-            students list. Reopening the check-in page on the same phone shows the prior result.</p>
+          <p>Attendance is already saved on the server. Staff can confirm it on the event page&rsquo;s
+            <strong>Participants</strong> list (the row says <strong>Checked in</strong>) or on the
+            dashboard if it is among the 10 newest check-ins. Reopening the check-in page on the same
+            phone shows the prior result.</p>
         </details>
         <details>
           <summary>There is no Check out button.</summary>

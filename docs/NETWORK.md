@@ -14,7 +14,7 @@ Recommended address plan:
 Student subnet       10.20.0.0/22
 Router               10.20.0.1
 Server               10.20.0.10 (static reservation or static address)
-DHCP pool            10.20.1.1 - 10.20.3.254
+DHCP pool            10.20.0.11 - 10.20.3.254
 DNS name             attendance.local -> 10.20.0.10
 Student SSID          EVENT-ATTENDANCE
 ```
@@ -30,7 +30,9 @@ lease, such as four to eight hours, only after testing the router under load.
   `--host 0.0.0.0 --port 8000` explicitly. Binding `127.0.0.1` would accept only the server
   itself and phones could not connect.
 - Phones open `http://10.20.0.10:8000/` (or `http://attendance.local:8000/`). `localhost` on
-  a phone means the phone, never the server.
+  a phone means the phone, never the server. Staff must also open the admin page at that LAN
+  address when generating or printing the QR poster: the code encodes the host you used, so
+  a poster printed from `localhost` sends every phone to itself.
 - The app answers `GET /health` with
   `{"status":"ok","db":"ok","schema_version":2,...}` and `200` when ready, `503` when the
   database is unavailable or migrations are pending. Use it for LAN checks:

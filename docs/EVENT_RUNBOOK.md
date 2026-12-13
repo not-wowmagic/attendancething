@@ -66,6 +66,11 @@ the after-event section the same day.
   **Printable poster**, check the A4 sheet, and use **Print poster**. The print stylesheet
   hides admin navigation and prints the schedule and plain URL; the event code is never
   printed.
+- **Print it from the LAN address.** The QR payload is built from the address in your
+  browser (`http://10.20.0.10:8000` or `http://attendance.local:8000`), so never generate
+  or print the poster while the admin page is open at `http://localhost:8000` - that poster
+  would send every phone to itself. Sign in from an admin laptop at the LAN address, or on
+  the server at `http://10.20.0.10:8000/admin`.
 - Put the poster where students queue, or hand out the QR image (**QR image (PNG)**).
 - Test with at least one Android, one iPhone, and one Windows device: connect to
   `EVENT-ATTENDANCE`, open the poster or `http://10.20.0.10:8000/`, submit a real student,
@@ -129,7 +134,8 @@ Students check themselves out on the device they checked in with:
 2. Tapping it shows **Checked out at <time>**. Tapping twice is harmless and just shows the
    recorded time.
 3. Before the window opens the page says when it opens; after it closes the page says
-   **Checkout has closed** and staff record the time manually if required.
+   **Checkout has closed**. No admin screen can set a Time Out (manual attendance sets a
+   status, not a checkout time), so record the time outside the app if it is required.
 
 To change the window, edit the event (**Edit event -> Checkout**). Clearing both times
 restores the attendance-window fallback.
@@ -174,9 +180,10 @@ CSV and a 404 PDF page.
 
 - Create a final backup, then copy the backup and exports to an encrypted USB drive; eject it
   safely and store it under school policy.
-- Keep session/IP/audit data only for the configured operational period. Later, with the
-  server stopped, review **Backups -> Prune preview** (super admin) and run
-  `attendancething prune` (or `prune --dry-run` first). Prune deletes old failed attempts,
-  scrubs session IPs/user agents, and deletes expired admin logins; it never prunes backups.
+- Keep session/IP/audit data only for the configured operational period. While the server
+  is still running, review **Backups -> Prune preview** (super admin) for the counts. Then
+  stop the server and run `attendancething prune` (or `prune --dry-run` first). Prune deletes
+  old failed attempts, scrubs session IPs/user agents, and deletes expired admin logins; it
+  never prunes backups.
 - Review **Audit** for manual changes, overrides, failed logins, and exports.
 - Export router/AP diagnostics before shutting down the isolated network.

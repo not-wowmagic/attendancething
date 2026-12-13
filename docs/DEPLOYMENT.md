@@ -27,8 +27,9 @@ cd C:\attendance
 .\attendancething.exe serve --host 0.0.0.0 --port 8000 --db C:\attendance\data\attendance.db
 ```
 
-`--host 0.0.0.0` is required for phones to reach the server; the default is already
-`0.0.0.0:8000`. Stop it with Ctrl+C (clean exit 0). Verify from the server:
+`--host 0.0.0.0` is the default and is required for phones to reach the server; pass
+`--host` only to override it. Stop the server with Ctrl+C (clean exit 0). Verify from the
+server:
 
 ```powershell
 Invoke-RestMethod http://127.0.0.1:8000/health
@@ -38,11 +39,20 @@ A `200` response contains `"status":"ok","db":"ok","schema_version":2`. A `503` 
 database or migrations are not ready - read the binary's stderr log.
 
 **Firewall (preserved from the previous deployment guide).** Allow inbound TCP 8000 only
-from the student subnet. A PowerShell administrator can create the narrowly scoped rule:
+from the student subnet, plus the admin subnet if admin laptops are on a separate VLAN. A
+PowerShell administrator can create the narrowly scoped rule (`10.20.4.0/24` stands for the
+admin VLAN - replace it with your actual admin subnet, or omit it when admins work on the
+server):
 
 ```powershell
-New-NetFirewallRule -DisplayName "Local Attendance" -Direction Inbound -Protocol TCP -LocalPort 8000 -RemoteAddress 10.20.0.0/22 -Action Allow
+New-NetFirewallRule -DisplayName "Local Attendance" -Direction Inbound -Protocol TCP -LocalPort 8000 -RemoteAddress 10.20.0.0/22,10.20.4.0/24 -Action Allow
 ```
+
+**Open the admin page at the LAN address, not `localhost`.** The QR code and the address
+printed on the poster are built from the address in your browser's request, so generate and
+print the poster from `http://10.20.0.10:8000/admin` (or `http://attendance.local:8000`).
+A poster printed from `http://localhost:8000` encodes `localhost` and sends every phone to
+itself.
 
 **Run at sign-in (optional, Task Scheduler).** Create a task with:
 
@@ -83,10 +93,12 @@ sudo install -o attendance -g attendance -m 0755 attendancething /opt/attendance
 sudo -u attendance /opt/attendance/attendancething serve --host 0.0.0.0 --port 8000 --db /opt/attendance/data/attendance.db
 ```
 
-With UFW (the specific allow rule must precede the general deny):
+With UFW (the specific allow rules must precede the general deny; add the admin subnet when
+admin laptops are separate):
 
 ```text
 sudo ufw allow from 10.20.0.0/22 to any port 8000 proto tcp
+sudo ufw allow from 10.20.4.0/24 to any port 8000 proto tcp
 sudo ufw deny 8000/tcp
 ```
 

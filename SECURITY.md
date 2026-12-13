@@ -76,9 +76,10 @@ everything in one SQLite database and sends no data off the machine.
 | `event_admin` | Staff plus events, QR/poster, roster import, PIN regeneration, device overrides, backups |
 | `super_admin` | Event admin plus staff accounts, audit log, prune preview |
 
-Every admin route requires a valid session and the minimum role; unauthenticated requests are
-redirected to the login page, and missing roles get `403`. Every state-changing form requires
-the session CSRF token.
+Every admin route requires a valid session and the minimum role. Anonymous **and**
+under-privileged requests are redirected (`303`) to `/admin/login` - Python parity (D11),
+not a bare `403` - so a lower role cannot distinguish "no access" from "signed out". Every
+state-changing form requires the session CSRF token; a missing or wrong token gets `403`.
 
 ### Device lock and audit
 
@@ -87,10 +88,12 @@ the session CSRF token.
   reason of at least 8 characters. Manual attendance requires a reason of at least 5
   characters. Both are audited.
 - Logins, failed logins, rate-limit trips, check-ins, checkouts, overrides, manual attendance,
-  report exports, backups, restores, and recovered panics are written to the audit log.
-  Recovered panics log a structured error and an `internal_error` audit row without stack
-  traces, panic values, query strings, or secrets in the response.
-- `/health` exposes only readiness, database status, schema version, and time.
+  report exports, and backups are written to the audit log. Recovered panics log a structured
+  error and an `internal_error` audit row without stack traces, panic values, query strings,
+  or secrets in the response. Restores run from the CLI with the server stopped and are
+  outside the web audit log; the pre-restore safety copy is their durable record.
+- `/health` exposes only readiness, database status, schema version, time, and an `offline`
+  flag (plus a generic `detail` on failure).
 
 ### Offline and privacy
 
