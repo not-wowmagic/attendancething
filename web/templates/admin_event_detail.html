@@ -34,7 +34,7 @@
 </div>
 <section class="panel">
   <h2>Check-in QR &amp; poster</h2>
-  <img class="poster-qr" src="/admin/events/{{.Event.ID}}/qr.png" alt="QR code linking to the check-in page for {{.Event.Name}}" width="256" height="256">
+  <img class="poster-qr" src="/admin/events/{{.Event.ID}}/qr.png" alt="QR code linking to the check-in page for {{.Event.Name}}" width="256" height="256" loading="lazy">
   <p class="muted">Students scan this code to open the check-in page for this event. The event code itself is never shown here.</p>
   <div class="action-stack">
     <a class="button secondary small" href="/admin/events/{{.Event.ID}}/poster">Printable poster</a>
@@ -78,7 +78,7 @@
     <form method="post" action="/admin/events/{{.Event.ID}}/rotate-code" class="inline-code-form" data-confirm="Rotate the event code? The old code stops working.">
       <input type="hidden" name="csrf" value="{{.CSRF}}">
       <label for="new-code">New event code</label>
-      <input id="new-code" name="event_code" inputmode="numeric" pattern="[0-9]{6,}" minlength="6" required>
+      <input id="new-code" name="event_code" inputmode="numeric" pattern="[0-9]{6,}" minlength="6" spellcheck="false" required>
       <button class="button secondary small" type="submit">Rotate code</button>
     </form>
     <form method="post" action="/admin/events/{{.Event.ID}}/close" data-confirm="Close this event? Students can no longer check in.">

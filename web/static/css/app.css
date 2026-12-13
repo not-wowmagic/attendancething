@@ -85,6 +85,13 @@ a[href], button:not(:disabled), select:not(:disabled), summary,
 label[for], input[type="checkbox"], input[type="file"] { cursor: pointer; }
 button:disabled, select:disabled, input:disabled { cursor: not-allowed; }
 img { max-width: 100%; height: auto; }
+body { touch-action: manipulation; -webkit-tap-highlight-color: rgb(15 95 151 / 15%); }
+h1 { text-wrap: balance; }
+main { scroll-margin-top: var(--space-5); }
+select { background: var(--color-surface); color: var(--color-text); }
+table, .metrics, .pin-value { font-variant-numeric: tabular-nums; }
+.event-row > div, .bar-list span { min-width: 0; overflow-wrap: anywhere; }
+.poster-event-name { font-size: var(--text-xl); font-weight: 700; margin: var(--space-1) 0; }
 pre { overflow-x: auto; }
 code { overflow-wrap: anywhere; }
 @media (prefers-reduced-motion: reduce) {

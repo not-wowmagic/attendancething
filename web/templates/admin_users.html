@@ -39,7 +39,7 @@
       {{if .CanReset}}
       <form method="post" action="/admin/users/{{.ID}}/password-reset" class="reset-form">
         <input type="hidden" name="csrf" value="{{$.CSRF}}">
-        <input type="password" name="password" minlength="12" required autocomplete="new-password" placeholder="New password" aria-label="New password for {{.Username}}">
+        <input type="password" name="password" minlength="12" required autocomplete="new-password" placeholder="New password…" aria-label="New password for {{.Username}}">
         <button class="button ghost small" type="submit">Reset password</button>
       </form>
       {{end}}

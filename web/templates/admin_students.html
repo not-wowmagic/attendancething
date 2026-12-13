@@ -6,7 +6,7 @@
 <section class="panel toolbar">
   <form method="get" action="/admin/students" class="filter-row">
     <label for="q">Search students</label>
-    <input id="q" name="q" value="{{.Q}}" placeholder="Number, name, program, or section">
+    <input id="q" name="q" value="{{.Q}}" placeholder="Number, name, program, or section…">
     <label for="section">Section</label>
     <select id="section" name="section">
       <option value="">All sections</option>
@@ -66,7 +66,7 @@
                 <option value="incomplete">Incomplete</option>
               </select>
               <label for="manual-reason-{{.ID}}">Reason</label>
-              <input id="manual-reason-{{.ID}}" name="reason" placeholder="Required reason" minlength="5" required>
+              <input id="manual-reason-{{.ID}}" name="reason" placeholder="Required reason…" minlength="5" required>
               <button class="button ghost small" type="submit">Save</button>
             </form>
           </td>{{end}}
