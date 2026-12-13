@@ -1,0 +1,48 @@
+{{define "title"}}Audit log{{end}}
+{{define "content"}}
+<div class="page-heading">
+  <div><p class="school-kicker">SECURITY &amp; HISTORY</p><h1>Audit log</h1></div>
+</div>
+<section class="panel toolbar">
+  <form method="get" action="/admin/audit" class="filter-row">
+    <label for="action">Action</label>
+    <select id="action" name="action">
+      <option value="">All actions</option>
+      {{range .Actions}}<option value="{{.}}" {{if eq . $.Action}}selected{{end}}>{{.}}</option>{{end}}
+    </select>
+    <label for="result">Result</label>
+    <select id="result" name="result">
+      <option value="">Any result</option>
+      {{range .Results}}<option value="{{.}}" {{if eq . $.Result}}selected{{end}}>{{.}}</option>{{end}}
+    </select>
+    <label for="event-id">Event ID</label>
+    <input id="event-id" name="event_id" type="number" min="1" value="{{.EventID}}">
+    <label for="student-id">Student ID</label>
+    <input id="student-id" name="student_id" type="number" min="1" value="{{.StudentID}}">
+    <label for="date-from">From</label>
+    <input id="date-from" name="date_from" type="date" value="{{.DateFrom}}">
+    <label for="date-to">To</label>
+    <input id="date-to" name="date_to" type="date" value="{{.DateTo}}">
+    <label for="per-page">Per page</label>
+    <select id="per-page" name="per_page">
+      <option value="50" {{if eq .Pager.PerPage 50}}selected{{end}}>50</option>
+      <option value="100" {{if eq .Pager.PerPage 100}}selected{{end}}>100</option>
+      <option value="200" {{if eq .Pager.PerPage 200}}selected{{end}}>200</option>
+    </select>
+    <button class="button secondary" type="submit">Filter</button>
+  </form>
+</section>
+<section class="panel">
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Time</th><th>Action</th><th>Result</th><th>Event</th><th>Student</th><th>Details</th></tr></thead>
+      <tbody>
+        {{range .Logs}}
+        <tr><td>{{.TimeText}}</td><td>{{.Action}}</td><td>{{.Result}}</td><td>{{.EventText}}</td><td>{{.StudentText}}</td><td><code>{{.Metadata}}</code></td></tr>
+        {{else}}<tr><td colspan="6">No audit records.</td></tr>{{end}}
+      </tbody>
+    </table>
+  </div>
+  {{template "pager" .Pager}}
+</section>
+{{end}}
