@@ -1762,7 +1762,8 @@ checked against `--help` (logged here rather than claiming an unrun proof).
 PR-16 commits (branch `phase-16-release`; running total from `git log`):
 
 1. `04174d4 feat: [P16] link the CSV/PDF exports from the dashboard and event detail (D45)`
-2. `feat: [P16] confirm and pin the process-environment-only configuration contract (D46)`
+2. `3e75929 feat: [P16] confirm and pin the process-environment-only configuration contract (D46)`
+3. `test: [P16] prove the Python characterization matrices in Go and guard the role matrix (item 135)`
 
 **D45 - report export links (decided: add the minimal links).** PR-15's docs
 verification proved both export routes work (`report.csv` 200 text/csv,
@@ -1799,6 +1800,51 @@ Scheduler action) and names the Python difference on the upgrade path.
 directory and asserts the loader still returns the defaults, so a future
 dotenv reader must change the test and the docs together. `grep -rn "dotenv"
 --include=*.go` finds nothing; `go.mod` gained no dependency.
+
+**Final parity gate: proof over duplication (item 135).** The Python suite ran
+green on this tree before any deletion (`153 passed, 2746 warnings in 45.43s`,
+`.\.venv\Scripts\python.exe -m pytest -q`); its 153 contracts are mapped, matrix
+by matrix and *checked against each Go test body*, in
+[docs/parity-matrix.md](parity-matrix.md). Coverage held without porting any
+test twice: every characterization area (health/probes, public GET states the
+`POST /attendance` decision matrix including PIN/code denials, admin
+login/logout/expiry, the role matrix, events create/assign-all/rotate/close and
+time order, students search/import/regenerate/manual, CSV+PDF content and
+audit rows) already has a Go owner; the rows that differ carry their `D<n>`
+number. Two gaps were closed rather than claimed:
+`TestRouteMinimumsCoverEveryAdminRoute` (new) parses `server.go` and fails when
+a protected `/admin` route is missing from `routeMinimums` - verified negative
+by adding a throwaway `GET /admin/negative-probe` (test failed with the exact
+message) and then removing it; and the Python DB fixture tests
+(`TestPythonStoredPINAndCodeVerifyAfterMigration`,
+`TestDisabledPythonCodeNoLongerVerifies`, `TestPythonFixtureInPlaceCompat`,
+`TestSchemaEquivalence`) still skip without `ATTENDANCE_FIXTURE_DB`, which the
+deletion commit replaces with a Go-native generator so they always run. The
+only Python contract with no Go twin is the HTML-golden set: those goldens
+pinned the pre-redesign markup that PR-11 replaced by design, and the UI
+contract is now the committed screenshot sets plus the typographic/overflow
+assertions. Python's `test_client_binding` has no twin by construction (Go
+tests build one server + one `t.TempDir()` DB per subtest).
+
+**Screenshot diff review, page by page (item 135).** Pairs inspected at 1280
+(`docs/screenshots/before/*` vs `after/*`) plus the 360px reflow shots:
+`login` same copy/fields/CTA, wider card, header/footer added; `public` same
+three identity fields and button copy, PIN + event code fields added (D18),
+brand mark dropped; `result` same confirmation copy/name/section/status, check
+icon simplified, Time In label and Check out button added (PR-09); `dashboard`
+same five metrics and recent list, adds switcher + export links, Time Out
+column, Backups/Account nav, rate tile lightened; `events` Python's per-row
+CSV/PDF/Assign/New code/Rotate/Close moved behind **Manage** into the detail
+page (all actions present and test-covered, D21) and the export pair now lives
+on the detail page and dashboard (D45); `students` same search/import/manual
+controls, adds section filter, pager, status/edit/PIN columns and the import
+conflict panel; `sessions` same columns and reason/override form (stacked);
+`users` same create/list data, adds toggle/reset; `audit` same columns, adds
+filters. At 360 the Python dashboard clips the nav horizontally (visible cut
+"Das..." at the right edge) where the Go page wraps and the harness asserts
+`scrollWidth == innerWidth` on every capture. No page lost a Python control;
+the differences are the redesign, the spec-mandated new features, or a
+`D`-numbered behaviour.
 
 PR-03 commits (branch `phase-03-db-migrations`):
 
@@ -2569,6 +2615,9 @@ body for the exact final run). Existing tests were not modified or weakened;
 | 2026-12-13 | PR-15 USER_GUIDE render proof | Playwright opened `docs/USER_GUIDE.html` at 1280 and 360: 16/16 data-URI images loaded, zero external requests, zero console errors, no overflow. A 360px overflow introduced by the added LAN-address text was fixed with `code { overflow-wrap: anywhere }`; re-run clean. Guide render PNGs committed under `docs/screenshots/after/`. |
 | 2026-12-13 | sol-loop PR-15 rounds 1-3 (session-default reviewer, same session) | R1 CHANGES: 2 blockers (S1 poster host from `r.Host`; S2 prune preview vs stopped server) + 9 shoulds (manual Time Out, 303 vs 403, restore audit, build network, individual assign, DHCP pool, roster-vs-participant, dashboard/students visibility, firewall admin VLAN) + 4 nits, all verified against code and fixed in `f6fc872`. R2 resolved 14/15, left one guide FAQ manual-Time-Out line -> fixed in `3120c95`; guide re-rendered. R3 APPROVE. 3 rounds total. |
 | 2026-12-13 | PR-15 local gate + Python suite | `scripts/check.ps1` ALL PASS (final tree: plain win 24,157,184 B / linux 23,999,897 B; stripped -s -w win 16,587,776 B / linux 16,396,448 B; govulncheck clean); `.venv\Scripts\python.exe -m pytest -q` -> `153 passed, 2746 warnings in 47.84s`; Go/app/tests diff vs main empty. |
+| 2026-12-13 | PR-16 parity proof, matrix by matrix (item 135) | Python suite collected 153 tests on this tree; every matrix mapped in `docs/parity-matrix.md` after reading the Go test bodies (not names). New guard `TestRouteMinimumsCoverEveryAdminRoute` parses `server.go`: 43 protected `/admin` patterns parsed (>=40 floor), both directions compared against `routeMinimums`. Negative proof: appended `GET /admin/negative-probe` -> `registered but missing from routeMinimums`; removed -> PASS. No test ported twice; the fixture-dependent tests' skip is replaced by a Go-native generator in the deletion commit. |
+| 2026-12-13 | PR-16 screenshot diff review (item 135) | 1280px pairs for the 9 Python pages (login/public/result/dashboard/events/students/sessions/users/audit) plus 360px reflow, inspected one page at a time; findings in the PR-16 section. Python's 360 dashboard clips the nav; the Go capture wraps and the harness asserts `scrollWidth == innerWidth` at 320/360/768/1280. |
+| 2026-12-13 | PR-16 local gate + Python suite (D45/D46/parity commits) | `scripts/check.ps1` ALL PASS on every commit (plain win 24,157,696 B / linux 23,999,897 B, unchanged by the two template links and one test file); `.venv\Scripts\python.exe -m pytest -q` -> `153 passed, 2746 warnings in 45.43s`. |
 
 ## §9 defaults invoked
 
@@ -2718,6 +2767,7 @@ body for the exact final run). Existing tests were not modified or weakened;
 | 148 | QR/poster address is the request Host; docs require printing from the LAN address | `internal/http/qr.go` builds `scheme://r.Host/?e=<id>`, so a poster printed from `localhost` sends every phone to itself. This is an operational rule, not a code change in a docs PR. |
 | 149 | D45: export links are two `button secondary small` anchors on the dashboard and event detail, not a new export screen or per-row list buttons | Item 135/tasking asks for "minimal export links ... using the redesigned tokens". The dashboard serves every role that can export (viewer+) and follows the selected event; the detail page carries the same pair beside `Back to events`. Adding Python's per-row buttons to the list would duplicate the detail surface and require a count/date column the list view does not render; a dedicated export panel would be new surface for two existing routes. The routes, filenames and audit rows stay exactly as shipped. |
 | 150 | D46: `.env` stays unparsed, documented and tested rather than supported by a loader | A single deployed binary takes configuration from its launcher's environment; supporting `.env` would add a dependency and a second, cwd-relative configuration source that behaves differently under a service manager. The contract is now stated in README, `.env.example` and DEPLOYMENT (with the Python difference on the upgrade path) and pinned by `TestDotEnvFileIsNotRead` (a planted `.env` leaves the defaults intact), so the "my .env is ignored" failure is documented before it is experienced. |
+| 151 | Item 135 parity gate: map each Python contract onto an existing Go test (`docs/parity-matrix.md`) instead of porting 153 tests a second time; add a route coverage guard where no test existed | The tasking prefers proof over duplication. Reading each Go test body showed an owner for every characterization matrix, so a parallel Go copy would duplicate assertions and double their maintenance; the two real holes were fixed instead - the role matrix had no completeness guard (new `TestRouteMinimumsCoverEveryAdminRoute`, negative-verified) and the fixture tests skipped without the Python generator (replaced with a Go-native fixture in the deletion commit). The HTML goldens alone have no twin, because the redesigned markup replaced the pages they pinned; the screenshot sets plus overflow assertions are the replacement evidence. |
 
 ## Known divergences found (Python actual vs spec inventory)
 

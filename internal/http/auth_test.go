@@ -3,10 +3,16 @@ package http
 import (
 	"bytes"
 	"context"
+	"go/ast"
+	"go/parser"
+	"go/token"
 	"log/slog"
 	stdhttp "net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"regexp"
+	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -177,6 +183,65 @@ func serveMatrix(s *Server, method, path, token string) *httptest.ResponseRecord
 	rec := httptest.NewRecorder()
 	matrixMux(s).ServeHTTP(rec, req)
 	return rec
+}
+
+// TestRouteMinimumsCoverEveryAdminRoute keeps the role matrix honest as the
+// router grows: it parses server.go's route registrations and fails when a
+// protected /admin route has no routeMinimums entry (the matrix is only as
+// good as its list). /admin/login is the one public admin path.
+func TestRouteMinimumsCoverEveryAdminRoute(t *testing.T) {
+	file, err := parser.ParseFile(token.NewFileSet(), "server.go", nil, 0)
+	if err != nil {
+		t.Fatalf("parse server.go: %v", err)
+	}
+	registered := map[string]bool{}
+	normalize := func(p string) string {
+		return regexp.MustCompile(`\{[^}]+\}`).ReplaceAllString(p, "1")
+	}
+	ast.Inspect(file, func(n ast.Node) bool {
+		call, ok := n.(*ast.CallExpr)
+		if !ok || len(call.Args) == 0 {
+			return true
+		}
+		sel, ok := call.Fun.(*ast.SelectorExpr)
+		if !ok || (sel.Sel.Name != "Handle" && sel.Sel.Name != "HandleFunc") {
+			return true
+		}
+		if id, ok := sel.X.(*ast.Ident); !ok || id.Name != "mux" {
+			return true
+		}
+		lit, ok := call.Args[0].(*ast.BasicLit)
+		if !ok || lit.Kind != token.STRING {
+			// Non-literal patterns exist (the probe loop builds "GET "+p);
+			// admin routes are registered as literals or not at all.
+			return true
+		}
+		pattern, err := strconv.Unquote(lit.Value)
+		if err != nil {
+			t.Fatalf("unquote %s: %v", lit.Value, err)
+		}
+		if method, path, ok := strings.Cut(pattern, " "); ok && strings.HasPrefix(path, "/admin") && path != "/admin/login" {
+			registered[method+" "+normalize(path)] = true
+		}
+		return true
+	})
+	if len(registered) < 40 {
+		t.Fatalf("parsed only %d protected admin routes; the parser or the router shape changed", len(registered))
+	}
+	covered := map[string]bool{}
+	for _, rt := range routeMinimums {
+		covered[rt.method+" "+normalize(rt.path)] = true
+	}
+	for pattern := range registered {
+		if !covered[pattern] {
+			t.Errorf("%s is registered but missing from routeMinimums (add its minimum role)", pattern)
+		}
+	}
+	for pattern := range covered {
+		if !registered[pattern] {
+			t.Errorf("routeMinimums lists %s but server.go does not register it", pattern)
+		}
+	}
 }
 
 func TestRoleMatrix(t *testing.T) {
