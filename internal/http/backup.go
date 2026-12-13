@@ -73,11 +73,18 @@ func (s *Server) backup(w stdhttp.ResponseWriter, r *stdhttp.Request) {
 	target := backupTargetFor(root, local.Format("2006-01-02"), local.Format("150405"))
 	vacErr := os.MkdirAll(filepath.Dir(target), 0o755)
 	if vacErr == nil {
+		// Partial-file cleanup stays INSIDE the lock and removes only a
+		// candidate verified absent at pick time — never a pre-existing
+		// backup a Stat-error path may have named (sol-loop R2 S5).
+		_, statErr := os.Stat(target)
+		verifiedAbsent := os.IsNotExist(statErr)
 		vacErr = s.store.VacuumInto(ctx, target)
+		if vacErr != nil && verifiedAbsent {
+			_ = os.Remove(target)
+		}
 	}
 	s.backupMu.Unlock()
 	if vacErr != nil {
-		_ = os.Remove(target) // never leave a partial backup behind
 		s.logger.Error("create backup copy", "error", vacErr)
 		s.internalError(w)
 		return
