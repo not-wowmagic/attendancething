@@ -11,12 +11,14 @@ import (
 )
 
 // DashboardRecent is one "recent check-ins" row (Python dashboard_data's
-// recent list, joined to the student).
+// recent list, joined to the student). TimeOut is nil until checkout
+// (PR-09); the HTTP layer surfaces it additively in dashboard.json.
 type DashboardRecent struct {
-	Name   string
-	Number string
-	TimeIn time.Time
-	Status string
+	Name    string
+	Number  string
+	TimeIn  time.Time
+	TimeOut *time.Time
+	Status  string
 }
 
 // DashboardGroup is one "attendance by program" row.
@@ -74,18 +76,18 @@ WITH stat AS (
     (SELECT COUNT(*) FROM attendance WHERE event_id = ? AND status = 'present') AS present,
     (SELECT COUNT(*) FROM attendance WHERE event_id = ? AND status = 'late') AS late
 )
-SELECT 'stat', '', '', '', '', '', '', CAST(expected AS TEXT), CAST(present AS TEXT), CAST(late AS TEXT) FROM stat
+SELECT 'stat', '', '', '', '', '', '', '', CAST(expected AS TEXT), CAST(present AS TEXT), CAST(late AS TEXT) FROM stat
 UNION ALL
-SELECT 'recent', first_name, middle_name, last_name, student_number, status, time_in, '', '', ''
+SELECT 'recent', first_name, middle_name, last_name, student_number, status, time_in, COALESCE(time_out, ''), '', '', ''
 FROM (
-  SELECT s.first_name, s.middle_name, s.last_name, s.student_number, a.status, a.time_in
+  SELECT s.first_name, s.middle_name, s.last_name, s.student_number, a.status, a.time_in, a.time_out
   FROM attendance a JOIN students s ON s.id = a.student_id
   WHERE a.event_id = ?
   ORDER BY a.time_in DESC, a.id DESC
   LIMIT 10
 )
 UNION ALL
-SELECT 'group', program, '', '', '', '', '', CAST(n AS TEXT), '', ''
+SELECT 'group', program, '', '', '', '', '', '', CAST(n AS TEXT), '', ''
 FROM (
   SELECT s.program, COUNT(*) AS n
   FROM attendance a JOIN students s ON s.id = a.student_id
@@ -96,16 +98,17 @@ FROM (
 
 // Columns of the dashboard aggregate's union rows.
 const (
-	dashKind = iota // 'stat' | 'recent' | 'group'
-	dashS1          // recent: first name; group: program
-	dashS2          // recent: middle name
-	dashS3          // recent: last name
-	dashS4          // recent: student number
-	dashS5          // recent: status
-	dashTime        // recent: time_in
-	dashN1          // stat: expected; group: count
-	dashN2          // stat: present
-	dashN3          // stat: late
+	dashKind    = iota // 'stat' | 'recent' | 'group'
+	dashS1             // recent: first name; group: program
+	dashS2             // recent: middle name
+	dashS3             // recent: last name
+	dashS4             // recent: student number
+	dashS5             // recent: status
+	dashTime           // recent: time_in
+	dashTimeOut        // recent: time_out ('' when not checked out)
+	dashN1             // stat: expected; group: count
+	dashN2             // stat: present
+	dashN3             // stat: late
 	dashCols
 )
 
@@ -143,11 +146,20 @@ func (s *Store) DashboardData(ctx context.Context, eventID int64) (Dashboard, er
 			if err != nil {
 				return Dashboard{}, opErr("dashboard recent", err)
 			}
+			var timeOut *time.Time
+			if cols[dashTimeOut] != "" {
+				to, err := db.ParseTime(cols[dashTimeOut])
+				if err != nil {
+					return Dashboard{}, opErr("dashboard recent time_out", err)
+				}
+				timeOut = &to
+			}
 			out.Recent = append(out.Recent, DashboardRecent{
-				Name:   FullName(cols[dashS1], cols[dashS2], cols[dashS3]),
-				Number: cols[dashS4],
-				Status: cols[dashS5],
-				TimeIn: t,
+				Name:    FullName(cols[dashS1], cols[dashS2], cols[dashS3]),
+				Number:  cols[dashS4],
+				Status:  cols[dashS5],
+				TimeIn:  t,
+				TimeOut: timeOut,
 			})
 		case "group":
 			n, err := atoi(cols[dashN1])

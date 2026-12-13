@@ -12,8 +12,9 @@ import (
 
 // ReportRow is one row of an event attendance report (Python report_rows,
 // app/main.py:382-385): a participant with their attendance row when one
-// exists. TimeIn/Status/Method are zero/empty for absent participants; the
-// HTTP layer formats them per format (CSV vs PDF empty markers differ).
+// exists. TimeIn/TimeOut/Status/Method are zero/empty for absent
+// participants; the HTTP layer formats them per format (CSV vs PDF empty
+// markers differ). TimeOut is nil until the student checks out (PR-09).
 type ReportRow struct {
 	StudentNumber string
 	FullName      string
@@ -21,6 +22,7 @@ type ReportRow struct {
 	YearLevel     string
 	Section       string
 	TimeIn        *time.Time
+	TimeOut       *time.Time
 	Status        string
 	Method        string
 }
@@ -33,7 +35,7 @@ type ReportRow struct {
 func (s *Store) ForEachReportRow(ctx context.Context, eventID int64, fn func(ReportRow) error) error {
 	rows, err := s.sqldb.QueryContext(ctx, `SELECT s.student_number, s.first_name, s.middle_name,
 		s.last_name, s.program, s.year_level, s.section,
-		a.time_in, a.status, a.method
+		a.time_in, a.time_out, a.status, a.method
 		FROM students s
 		JOIN event_participants p ON p.student_id = s.id
 		LEFT JOIN attendance a ON a.student_id = s.id AND a.event_id = ?
@@ -45,9 +47,9 @@ func (s *Store) ForEachReportRow(ctx context.Context, eventID int64, fn func(Rep
 	defer rows.Close()
 	for rows.Next() {
 		var st Student
-		var timeInS, status, method sql.NullString
+		var timeInS, timeOutS, status, method sql.NullString
 		if err := rows.Scan(&st.StudentNumber, &st.FirstName, &st.MiddleName, &st.LastName,
-			&st.Program, &st.YearLevel, &st.Section, &timeInS, &status, &method); err != nil {
+			&st.Program, &st.YearLevel, &st.Section, &timeInS, &timeOutS, &status, &method); err != nil {
 			return opErr("report rows", err)
 		}
 		row := ReportRow{
@@ -61,6 +63,9 @@ func (s *Store) ForEachReportRow(ctx context.Context, eventID int64, fn func(Rep
 				return opErr("report rows", err)
 			}
 			row.TimeIn = &t
+		}
+		if row.TimeOut, err = parseTimePtrField(timeOutS); err != nil {
+			return opErr("report rows", err)
 		}
 		if err := fn(row); err != nil {
 			return err

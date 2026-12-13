@@ -58,8 +58,9 @@ func TestDashboardDataSingleQueryAndValues(t *testing.T) {
 	mustAttendance(t, store, repo.Attendance{
 		EventID: ev.ID, StudentID: ana, TimeIn: testNow.Add(-10 * time.Minute), Status: "present",
 	})
+	benOut := testNow.Add(20 * time.Minute)
 	mustAttendance(t, store, repo.Attendance{
-		EventID: ev.ID, StudentID: ben, TimeIn: testNow.Add(-5 * time.Minute), Status: "late",
+		EventID: ev.ID, StudentID: ben, TimeIn: testNow.Add(-5 * time.Minute), TimeOut: &benOut, Status: "late",
 	})
 
 	// A second handle counts driver queries: the dashboard aggregate must
@@ -87,6 +88,12 @@ func TestDashboardDataSingleQueryAndValues(t *testing.T) {
 	}
 	if dash.Recent[0].TimeIn != testNow.Add(-5*time.Minute) {
 		t.Fatalf("recent time = %v", dash.Recent[0].TimeIn)
+	}
+	if dash.Recent[0].TimeOut == nil || !dash.Recent[0].TimeOut.Equal(benOut) {
+		t.Fatalf("recent time_out = %v, want %v", dash.Recent[0].TimeOut, benOut)
+	}
+	if dash.Recent[1].TimeOut != nil {
+		t.Fatalf("unchecked-out recent time_out = %v, want nil", dash.Recent[1].TimeOut)
 	}
 	if len(dash.Groups) != 1 || dash.Groups[0] != (repo.DashboardGroup{Name: "BSIT", Count: 2}) {
 		t.Fatalf("groups = %+v, want [BSIT 2]", dash.Groups)
