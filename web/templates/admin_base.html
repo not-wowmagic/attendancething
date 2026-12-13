@@ -17,6 +17,7 @@
       {{if or (eq .User.Role "attendance_staff") (eq .User.Role "event_admin") (eq .User.Role "super_admin")}}<a href="/admin/students" {{if eq .Active "students"}}aria-current="page"{{end}}>Students</a>{{end}}
       {{if or (eq .User.Role "event_admin") (eq .User.Role "super_admin")}}<a href="/admin/sessions" {{if eq .Active "sessions"}}aria-current="page"{{end}}>Device overrides</a>{{end}}
       {{if eq .User.Role "super_admin"}}<a href="/admin/users" {{if eq .Active "users"}}aria-current="page"{{end}}>Staff</a>{{end}}
+      <a href="/admin/account/password" {{if eq .Active "account"}}aria-current="page"{{end}}>Account</a>
     </nav>
     <form method="post" action="/admin/logout">
       <input type="hidden" name="csrf" value="{{.CSRF}}">
