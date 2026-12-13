@@ -15,7 +15,7 @@ Baseline numbers: [docs/baseline-metrics.md](baseline-metrics.md).
 | PR-06 | Phase 5 — Dashboard + events | 13 | 106 |
 | PR-07 | Phase 6 — Students + import | 16 | 122 |
 | PR-08 | Phase 7 — Reports, users, audit, backup | 17 | 139 |
-| PR-09 | Phase 8 — QR, poster, checkout | 14 | 153 |
+| PR-09 | Phase 8 — QR, poster, checkout | 15 | 154 |
 
 PR-07 commits (branch `phase-07-students-import`; running total from `git log`):
 
@@ -378,7 +378,8 @@ PR-09 commits (branch `phase-09-qr-checkout`; running total from `git log`):
 11. `c6079c7 docs: [P9] add event runbook QR poster and checkout procedures`
 12. `79783e0 fix: [P9] always pin checkout action to the resolved event (sol-loop R1 S1)`
 13. `20223ff fix: [P9] address code-review findings: restore runbook sections, unify pin builder and window logic, fault-table and parity tests`
-14. this commit (PR-09 ledger; running total 139 + 14 = 153)
+14. `d1727ba docs: [P9] record PR-09 ledger: QR, poster, checkout and Time Out decisions`
+15. this commit (PR number in the watcher row + count correction; running total 139 + 15 = 154)
 
 Every commit was verified with the full gate before committing (`scripts/check.ps1`
 ALL PASS: gofmt, vet, tests, govulncheck, both `CGO_ENABLED=0` builds). Python paths
@@ -1263,7 +1264,7 @@ body for the exact final run). Existing tests were not modified or weakened;
 | 2026-12-13 | sol-loop PR-09 rounds 1–2 (session-default model, same reviewer) | R1 CHANGES with one should: S1 the checkout form action preserved only a request ?e pin, so a bare-URL check-in's kept confirmation posted unpinned and 404'd after attendance_close inside an explicit checkout window — fixed by always pinning the action to the resolved event (`79783e0` + regression test). R2 APPROVE (S1 resolved; reviewer re-ran targeted tests). |
 | 2026-12-13 | code-review PR-09 Standards axis (parallel subagent) | Hard (3): checkout copy strings were inline literals (now const block); three divergent ?e= builders (now one `pinAction` for resolved-event URLs; `formActionFor` keeps its raw-string path pre-resolution); `attendanceCheckout` missing from both fault tables (added). Judgement (5): accepted — single window decision via `checkoutView` (was duplicated open/close branches), `repo.Event.CheckoutWindow()` method (was http-side helper, `IsOpenAt` precedent), `optionalTimeText` for the two time-of-day sites, shared `eventByPathID` loader for QR/poster/edit pages, logged QR write errors. Declined: extracting the check-in/checkout session prologue (checkout must-not-mint vs check-in minting — a shared helper needs a mode branch that hides the security-relevant difference). |
 | 2026-12-13 | code-review PR-09 Spec axis (parallel subagent) | Accepted: ledger now written (this section, §9-91–99, D36); CSV/PDF parity strengthened to a handler-level cross-format test; dashboard recent-row shape now pins the exact key set; runbook overwrite repaired (original sections restored byte-for-byte, PR-09 sections appended — see blockers). Declined with evidence: event-detail QR panel and detail checkout display (tasking names the detail-with-QR screenshot; detail display follows item 79's surfacing), `step="1"` on create attendance inputs (aligns create with edit's PR-06 seconds preservation), PDF width narrowing (required to fit item 83's ninth column on A4). |
-| 2026-12-13 | PR watcher (PR-09) | `pr-wait` needs the Windows `fcntl` patch and the PR-08 precedent applies: background shell `gh pr checks <n> --watch`, re-armed after any fix push. No polling loop and no second watcher. |
+| 2026-12-13 | PR watcher (PR-09) | `pr-wait` needs the Windows `fcntl` patch and the PR-08 precedent applies: background shell `gh pr checks 20 --watch`, re-armed after any fix push. No polling loop and no second watcher. |
 
 
 ## §9 defaults invoked
