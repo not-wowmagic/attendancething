@@ -22,7 +22,7 @@ Baseline numbers: [docs/baseline-metrics.md](baseline-metrics.md).
 | PR-13 | Phase 12 — CLI parity (seed/backup/restore/prune/loadcheck/smoke/migrate, help + exit codes) | 13 | 213 |
 | PR-14 | Phase 13 — Perf hardening (EXPLAIN evidence + audit index, import timings, HTTP hardening, panic audit, /health readiness, duplicate storm, loadcheck budget, govulncheck/tidy) | 10 | 223 |
 | PR-15 | Phase 14 - Docs + cutover prep (README, deployment, network, runbook, user guide, security, migration, env vars) | 12 | 235 |
-| PR-16 | Phase 15 - Python removal + release (D45/D46, parity proof, deletion, release workflow, clean machine, scorecard) | 7 | 242 |
+| PR-16 | Phase 15 - Python removal + release (D45/D46, parity proof, deletion, release workflow, clean machine, scorecard) | 8 | 243 |
 
 PR-07 commits (branch `phase-07-students-import`; running total from `git log`):
 
@@ -1768,7 +1768,8 @@ PR-16 commits (branch `phase-16-release`; running total from `git log`):
 4. `d961ff5 chore: [P16] delete the Python tree and relocate the dev harnesses to Go-native tools`
 5. `995a291 docs: [P16] record the clean-machine, binary-size and startup proof; release v0.2.0`
 6. `docs: [P16] run the dead-claim grep gate and keep pip out of the shipped docs`
-7. this commit (final scorecard: commits, coverage, sizes, boot, p95, §9 inventory)
+7. `ee95b9c docs: [P16] final scorecard, commit/PR counts and §9 default inventory`
+8. this commit (final verification corrections, CI governance notes)
 
 **D45 - report export links (decided: add the minimal links).** PR-15's docs
 verification proved both export routes work (`report.csv` 200 text/csv,
@@ -1977,6 +1978,38 @@ provenance (the tag preserves the files), recorded here as citations rather
 than links. `tools/README.md` is the one place that mentions installing
 Playwright, and it is repository tooling excluded from the shipped-docs scope;
 the README links to it without repeating the installer line.
+
+**CI governance after the Python removal.** Branch protection on `main`
+required three status contexts: `test` (the Python job), `Go (Linux)` and
+`Go (Windows)`, with strict up-to-date checks. Removing `.github/workflows/ci.yml`
+would leave `test` permanently missing and block every merge, so the required
+contexts were updated deliberately (not by keeping a dead duplicate Go job):
+
+```text
+$ gh api -X PUT repos/not-wowmagic/attendancething/branches/main/protection/required_status_checks/contexts \
+    --input <["Go (Linux)","Go (Windows)"]>
+["Go (Linux)","Go (Windows)"]
+$ gh api repos/not-wowmagic/attendancething/branches/main/protection
+..."contexts":["Go (Linux)","Go (Windows)"],"checks":[{"context":"Go (Linux)"},{"context":"Go (Windows)"}]...
+```
+
+CodeQL is GitHub's default setup (no workflow file). Its language list still
+named `python`, which no longer exists in the tree, so it was normalized to
+`actions, go, javascript-typescript` (the legacy `javascript`/`typescript`
+aliases remain in the effective list; the API rejected them as inputs):
+
+```text
+$ gh api -X PATCH repos/not-wowmagic/attendancething/code-scanning/default-setup \
+    --input <{"languages":["actions","go","javascript-typescript"],"query_suite":"default"}>
+{"run_id":0,"run_url":""}
+$ gh api repos/not-wowmagic/attendancething/code-scanning/default-setup
+"languages":["actions","go","javascript","javascript-typescript","typescript"]   # python gone
+```
+
+No workflow file mentions a deleted Python path; `go.yml` (Go Linux/Windows
+gates, `-race` on Linux, coverage, govulncheck via the gate, both-OS builds,
+main-only artifact uploads) and `release.yml` (tag-only) are the only
+workflows.
 
 PR-03 commits (branch `phase-03-db-migrations`):
 
@@ -2759,6 +2792,9 @@ body for the exact final run). Existing tests were not modified or weakened;
 | 2026-12-13 | Clean-machine proof (item 139) | `%TEMP%\pr16-clean-machine`, binary only (16,587,776 B stripped v0.2.0), `PATH=C:\WINDOWS\System32;C:\WINDOWS` (python/node absent): seed 53.6 s, cold start 550 ms, PIN+code check-in 98 ms, checkout 48 ms, login 77 ms, CSV 57 ms (57,998 B, 1,001 lines), PDF 90 ms (118,166 B, `%PDF-`), backup 76 ms, restore 66 ms (safety copy), post-restore health 520 ms, smoke 7/7 PASS. Transcript: docs/clean-machine-proof.md. No repo DB touched. |
 | 2026-12-13 | No-network static check (item 139) | `grep -rn "https\?://" web/` -> only `web_test.go` fixtures (`http://example.com/?e=1`, and the CSS audit's forbidden-token list). No template or static asset references an external host; every clean-machine request was `http://127.0.0.1:18830`. |
 | 2026-12-13 | Dead-claim grep gate (item 137) | Operator docs: 0 hits for `\b(pip|uvicorn|FastAPI|fastapi)\b` (base64 image lines excluded). All docs incl. historical: 15 hits in `docs/baseline-metrics.md` (3, banner-marked historical) and `docs/rewrite-ledger.md` (12, past tense). Markdown links to `app/`/`tests/`/`scripts/`: 0. Exact commands and output in the PR-16 section above. |
+| 2026-12-13 | Final-head verification of the scorecard (item 141) | Rebuilt both OSes on `ee95b9c`: plain win 24,157,184 / linux 23,999,897 B, stripped 16,587,776 / 16,396,448 B, `attendancething v0.2.0`. Cold start re-measured 305/539/550 ms (plus the earlier 533/580/712 ms). `loadcheck` re-run: `p50=2.4ms p95=116.5ms max=158.3ms` (earlier 2.6/50.8/80.3) - both recorded, laptop loopback variance. Test lines re-counted: 84 files / 15,517 lines / 355 functions; internal non-test 11,356; web 1,466; migrations 201. |
+| 2026-12-13 | CI governance after the Python job deletion | Branch protection contexts PUT to `["Go (Linux)","Go (Windows)"]` (response echoed the same); CodeQL default setup PATCHed to `actions, go, javascript-typescript` (verified: `python` absent from the effective list). Both changes are recorded in the PR-16 section. |
+| 2026-12-13 | Gate on the final branch head (items 2/141) | `./tools/check.ps1` ALL PASS and `./tools/check.sh` (Git Bash, Go on PATH) ALL PASS on `ee95b9c`: gofmt, vet, `go test -cover ./...`, govulncheck "No vulnerabilities found", both CGO-free builds; byte-identical sizes from both scripts. |
 
 
 ## §9 defaults invoked
@@ -3009,19 +3045,19 @@ Baseline = the frozen Python application at `v0.1.0-python-final` (`416d69c`,
 
 | Metric | Python baseline | Go final (v0.2.0) |
 | --- | --- | --- |
-| Application code | 1,008 lines `app/*.py` + 246 `scripts/*.py` | 11,361 lines `internal/**` (non-test) + 223 `main.go`/`serve.go` |
+| Application code | 1,008 lines `app/*.py` + 246 `scripts/*.py` | 11,356 lines `internal/**` (non-test) + 223 `main.go`/`serve.go` |
 | Templates + static | 334 lines (`app/templates` 172 + `app/static` 162) | 1,466 lines (`web/templates` + `web/static`, embedded) |
-| Tests | 150 lines, 153 pytest tests | 15,056 lines, 355 top-level Go test functions (table-driven cases add more) |
+| Tests | 150 lines, 153 pytest tests | 84 files / 15,517 lines, 355 top-level Go test functions (table-driven cases add more) |
 | Migrations | n/a (SQLAlchemy `create_all`) | 201 lines of SQL, 2 ordered migrations |
 | Runtime dependencies | 11 requirements / 9 runtime packages / 41 installed packages | 4 runtime modules (`modernc.org/sqlite`, `golang.org/x/crypto`, `github.com/jung-kurt/gofpdf/v2`, `github.com/skip2/go-qrcode`; `gozxing` is test-only) |
 | Installed size | 89.16 MiB `.venv` + interpreter | one binary: 24,157,184 B plain / 16,587,776 B stripped (Windows; Linux 23,999,897 / 16,396,448 B) - no runtime install |
 | Coverage | not measured in the Python project | auth 97.4%, config 95.7%, web 86.7%, migrate 83.3%, http 81.9%, repo 81.9%, backup 78.8%, cli 78.5%, fixture 77.5%, db 68.1%, main 61.0% |
-| Boot to `/health` 200 | uvicorn 2,462 ms | 533-712 ms (stripped, fresh DB, three runs) |
-| `/health` p95 (200 req / 20 workers) | 80.5 ms | 50.8 ms (p50 2.6 ms, max 80.3 ms) |
+| Boot to `/health` 200 | uvicorn 2,462 ms | 305-712 ms (stripped, fresh DB, six runs on the phase head) |
+| `/health` p95 (200 req / 20 workers) | 80.5 ms | 50.8 ms and 116.5 ms on two runs (p50 2.4-2.6 ms); loopback variance on a laptop, not a regression target |
 | Dashboard queries per poll | 8 | 4 |
 | Pages screenshot-checked | 9 pages x 3 widths = 27 PNGs (before set) | 30 states x 4 widths (320/360/768/1280) + 2 print captures = 150 PNGs, all `scrollWidth == innerWidth` |
 | Accessibility | not audited | axe-core 4.14.1: 19 pages, 0 violations of any impact, 0 sub-44 targets, no 320 overflow |
-| Commits | 235 on `main` before PR-16 | 235 + 7 phase commits = 242 on the branch, 243 on `main` with the merge commit |
+| Commits | 235 on `main` before PR-16 | 235 + 8 phase commits = 243 on the branch, 244 on `main` with the merge commit |
 | Pull requests | 15 merged | 16 merged (this phase is #16) |
 
 Deliverable checks:
