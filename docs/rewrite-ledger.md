@@ -544,7 +544,7 @@ PR-10 commits (branch `phase-10-bulk-backup`; running total from `git log`):
 12. `33bb751 fix: [P10] address code-review findings: Python-exact scrub count, single-Stat list, dedupes`
 13. `591fd1e docs: [P10] refresh screenshots at the reviewed head`
 14. this commit (final ledger corrections; running total 154 + 14 = 168)
-15. watcher-precedent commit (PR number + final count; running total 154 + 15 = 169)
+15. this commit (PR #21 watcher-precedent row + final count; running total 154 + 15 = 169)
 
 Every commit was verified with the full gate before committing (`scripts/check.ps1`
 ALL PASS: gofmt, vet, tests, govulncheck, both `CGO_ENABLED=0` builds; final
@@ -1393,6 +1393,8 @@ body for the exact final run). Existing tests were not modified or weakened;
 | 2026-12-13 | sol-loop PR-10 rounds 1–2 (session-default model, same reviewer) | R1 CHANGES: S1 [should] zero-byte backups passed integrity_check → failed; other Stat errors mislabeled missing. S2 [should] verify PRG dropped the pager page so page-2 rows lost their verdict cell → form carries page/per_page. Nits: S3 symlink components escaping backups root → EvalSymlinks recheck; S5 prune template conflated retention cutoff with expired-login bound → reworded; S6 Duration overflow → AddDate; S7 dead VerifyID field removed. S4 (sign the flash) declined: no authorization decision reads `?verify=`; R2 accepted with that evidence. R2 APPROVE (S1–S7 resolved; S8 nit UTC AddDate taken in `cf0364d`). |
 | 2026-12-13 | code-review PR-10 Standards axis (parallel subagent) | Hard: ledger enumeration stale (fixed in this commit) and list-load double Stat per row (§9-104 claimed one) — fixed by splitting lexical list-path from link-resolving download/verify path. Judgement taken: strconv id parse replacing `fmt.Sscan`, size formatter rewritten without dead branch, backup-record paging moved from maintenance.go to admin.go, verdict/banner maps replacing repeated switches. Declined: clamp-refetch helper extraction (fourth copy of a 6-line block; a closure helper obscures more than it saves — PR-07/08 precedent), bulk-template table partial (three distinct fields, no dict mechanism), `pv` rename (local, conventional). |
 | 2026-12-13 | code-review PR-10 Spec axis (parallel subagent) | Accepted: prune scrub count narrowed to non-blank rows vs Python's UPDATE rowcount — corrected to Python-exact (already-blank old sessions count), tests + §9-106 updated. Declined with evidence: backups-list pagination (spec §4 pages every list, §9-64 family — item 89's column list is not exclusive) and nav-link screenshot regeneration (Backups link is the discoverability surface for the new pages, same pattern as PR-08's nav changes); unsigned verify flash (same disposition as sol-loop S4, accepted R2); whole-roster overriding criteria (item 86 delegates the safe-default choice; decided + logged §9-100, UI copy says "instead", audit records submitted criteria + tick). |
+
+| 2026-12-13 | PR watcher (PR-10) | `pr-wait` needs the known Windows `fcntl` patch, so this PR uses the logged precedent instead: a background shell running `gh pr checks 21 --watch`, re-armed after the watcher commit push. No polling loop and no second watcher. |
 
 ## §9 defaults invoked
 
