@@ -196,6 +196,8 @@ func Run(args []string, stdout, stderr io.Writer, versionInfo string) int {
 		return exitUsage
 	case "migrate":
 		return runMigrate(args[1:], stdout, stderr)
+	case "seed":
+		return runSeed(args[1:], stdout, stderr)
 	default:
 		fmt.Fprintf(stderr, "unknown command %q\n", args[0])
 		fmt.Fprint(stderr, UsageText())
