@@ -21,8 +21,8 @@ Baseline numbers: [docs/baseline-metrics.md](baseline-metrics.md).
 | PR-12 | Phase 11 — A11y + responsive hardening (keyboard, SR semantics, motion/forced-colors, touch, reflow, axe, Lighthouse) | 12 | 200 |
 | PR-13 | Phase 12 — CLI parity (seed/backup/restore/prune/loadcheck/smoke/migrate, help + exit codes) | 13 | 213 |
 | PR-14 | Phase 13 — Perf hardening (EXPLAIN evidence + audit index, import timings, HTTP hardening, panic audit, /health readiness, duplicate storm, loadcheck budget, govulncheck/tidy) | 10 | 223 |
-| PR-15 | Phase 14 - Docs + cutover prep (README, deployment, network, runbook, user guide, security, migration, env vars) | 12 | 235 |
-| PR-16 | Phase 15 - Python removal + release (D45/D46, parity proof, deletion, release workflow, clean machine, scorecard) | 8 | 243 |
+| PR-15 | Phase 14 - Docs + cutover prep (README, deployment, network, runbook, user guide, security, migration, env vars) | 12 | 255 |
+| PR-16 | Phase 15 - Python removal + release (D45/D46, parity proof, deletion, release workflow, clean machine, scorecard) | 10 | 265 |
 
 PR-07 commits (branch `phase-07-students-import`; running total from `git log`):
 
@@ -3089,7 +3089,7 @@ Baseline = the frozen Python application at `v0.1.0-python-final` (`416d69c`,
 | Dashboard queries per poll | 8 | 4 |
 | Pages screenshot-checked | 28 PNGs (9 pages x 3 widths + user-guide capture, before set) | 30 states x 4 widths (320/360/768/1280) + 2 print captures = 150 PNGs, all `scrollWidth == innerWidth` |
 | Accessibility | not audited | axe-core 4.14.1: 19 pages, 0 violations of any impact, 0 sub-44 targets, no 320 overflow |
-| Commits | 235 on `main` before PR-16 | 235 + 10 phase commits = 245 on the branch, 246 on `main` with the merge commit |
+| Commits | 255 on `main` before PR-16 | 255 + 10 phase commits = 265 on the branch, 266 on `main` with the merge commit |
 | Pull requests | 15 merged | This PR is the 16th rewrite PR; 16 merged on completion of this phase (pre-merge: 15 merged) |
 
 Deliverable checks:
