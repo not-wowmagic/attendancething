@@ -3037,6 +3037,37 @@ not fixed in Python.
 | PR-08: PR watcher (PR-07 precedent) | `pr-wait` needs the known Windows `fcntl` patch (unavailable), and OpenChamber's `wait.start` PR source was refused (no GitHub account connected for github.com), so this PR used the logged precedent instead: background shells running `gh pr checks 19 --watch`, re-armed after the CI-fix push. No polling loop and no second watcher. |
 | PR-09: runbook overwritten by new-file write | Root cause (code-review Spec): `docs/EVENT_RUNBOOK.md` already existed on main (Before/During/After operations sections); the PR-09 docs commit replaced it wholesale with a fresh QR/checkout file, deleting requested-to-keep content (§9-99). Fixed in `20223ff`: original text restored byte-for-byte, PR-09 sections appended; `git diff origin/main -- docs/EVENT_RUNBOOK.md` is now pure additions plus one Before-list pointer bullet. |
 
+## Pre-push self-review (PR-16)
+
+Sol-loop run inline (skill loaded; fresh-subagent reviewer substituted by
+self-review under this phase's one-subagent/lean-context cap, recorded here):
+scope `faedcdf..HEAD`, intent = delete the Python tree, land D45/D46, prove
+parity/clean-machine/release, and publish an honest final scorecard.
+Standards: `tools/check.ps1` exit 0 on the pushed head (gofmt, vet, tests +
+coverage, govulncheck, both-OS builds). Spec: D45 export links, D46 env
+contract, parity matrix, scorecard truthfulness. Findings:
+
+- S1 [blocker, fixed in this commit] Scorecard stated merged/16th-PR and
+  release-URL facts as already true pre-merge, and counted 8 phase commits
+  when the branch held 7 before this session's two. Commits/PR/release rows rewritten to
+  the pre-merge state with the post-merge arithmetic stated as such.
+- S2 [should, fixed in this commit] Boot/p95 rows were stale measurements
+  from an earlier head. Re-measured on this head: boot 105/516/520/523/517/
+  530 ms (six stripped runs, fresh DB, to `/health` 200); `loadcheck`
+  200 req/20 workers p95 48.1 ms and 40.0 ms (p50 0.7/1.1 ms).
+- S3 [nit, fixed in `fbfff87`] Screenshot harness header still carried a
+  `pip install` instruction; now points at `tools/README.md` (dev-only).
+- Secrets/debug/TODO/dead-link greps over `faedcdf..HEAD`: no secrets, no
+  debug logging (fixture CLI `Fprintln` to stderr only), no TODO/FIXME in
+  Go/templates/workflows, and zero `pip`/`uvicorn`/`FastAPI`/`requirements`
+  /deleted-script hits in README, DEPLOYMENT, USER_GUIDE, MIGRATION or
+  RUNBOOK; both workflow YAMLs parse (`yaml.safe_load`). Tests: PR-16 adds
+  Go tests only; Python test deletions are the intended deletion commit,
+  mapped in `docs/parity-matrix.md` — no shipped test weakened.
+
+Verdict: APPROVE (self-review) after S1-S3 fixes. Reviewed with sol-loop
+(inline substitution above): 1 round, session-default model.
+
 ## Final scorecard (PR-16)
 
 Baseline = the frozen Python application at `v0.1.0-python-final` (`416d69c`,
@@ -3052,13 +3083,13 @@ Baseline = the frozen Python application at `v0.1.0-python-final` (`416d69c`,
 | Runtime dependencies | 11 requirements / 9 runtime packages / 41 installed packages | 4 runtime modules (`modernc.org/sqlite`, `golang.org/x/crypto`, `github.com/jung-kurt/gofpdf/v2`, `github.com/skip2/go-qrcode`; `gozxing` is test-only) |
 | Installed size | 89.16 MiB `.venv` + interpreter | one binary: 24,157,184 B plain / 16,587,776 B stripped (Windows; Linux 23,999,897 / 16,396,448 B) - no runtime install |
 | Coverage | not measured in the Python project | auth 97.4%, config 95.7%, web 86.7%, migrate 83.3%, http 81.9%, repo 81.9%, backup 78.8%, cli 78.5%, fixture 77.5%, db 68.1%, main 61.0% |
-| Boot to `/health` 200 | uvicorn 2,462 ms | 305-712 ms (stripped, fresh DB, six runs on the phase head) |
-| `/health` p95 (200 req / 20 workers) | 80.5 ms | 50.8 ms and 116.5 ms on two runs (p50 2.4-2.6 ms); loopback variance on a laptop, not a regression target |
+| Boot to `/health` 200 | uvicorn 2,462 ms | 105-530 ms (stripped, fresh DB, six runs re-measured on the pushed head: 105/516/520/523/517/530 ms) |
+| `/health` p95 (200 req / 20 workers) | 80.5 ms | 48.1 ms and 40.0 ms on two re-measured runs (p50 0.7/1.1 ms); earlier runs 50.8/116.5 ms - loopback variance on a laptop, not a regression target |
 | Dashboard queries per poll | 8 | 4 |
-| Pages screenshot-checked | 9 pages x 3 widths = 27 PNGs (before set) | 30 states x 4 widths (320/360/768/1280) + 2 print captures = 150 PNGs, all `scrollWidth == innerWidth` |
+| Pages screenshot-checked | 28 PNGs (9 pages x 3 widths + user-guide capture, before set) | 30 states x 4 widths (320/360/768/1280) + 2 print captures = 150 PNGs, all `scrollWidth == innerWidth` |
 | Accessibility | not audited | axe-core 4.14.1: 19 pages, 0 violations of any impact, 0 sub-44 targets, no 320 overflow |
-| Commits | 235 on `main` before PR-16 | 235 + 8 phase commits = 243 on the branch, 244 on `main` with the merge commit |
-| Pull requests | 15 merged | 16 merged (this phase is #16) |
+| Commits | 235 on `main` before PR-16 | 235 + 9 phase commits = 244 on the branch, 245 on `main` with the merge commit |
+| Pull requests | 15 merged | This PR is the 16th rewrite PR; 16 merged on completion of this phase (pre-merge: 15 merged) |
 
 Deliverable checks:
 
@@ -3068,10 +3099,12 @@ Deliverable checks:
 - **Clean machine** - [docs/clean-machine-proof.md](clean-machine-proof.md):
   binary only, no Python/Node on PATH, seed -> check-in (PIN + code) ->
   checkout -> CSV (57,998 B) + PDF (118,166 B) -> backup/restore -> smoke 7/7.
-- **Release** - tag `v0.2.0` from green `main`; GitHub Release
+- **Release** - pre-merge this release does not exist yet: tag `v0.2.0` is
+  created only from the green merge commit after this PR merges, and
+  `.github/workflows/release.yml` (tag-triggered only, no deploy) then
+  publishes the GitHub Release
   <https://github.com/not-wowmagic/attendancething/releases/tag/v0.2.0> with
-  `attendancething`, `attendancething.exe` and `SHA256SUMS.txt`, built by
-  `.github/workflows/release.yml` (tag-triggered only, no deploy).
+  `attendancething`, `attendancething.exe` and `SHA256SUMS.txt`.
 - **Carried defects** - D45 (export links) fixed with before/after pairs under
   `docs/screenshots/d45/`; D46 (`.env`) resolved as accepted-by-design and
   pinned by `TestDotEnvFileIsNotRead`.
