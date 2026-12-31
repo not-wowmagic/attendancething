@@ -3036,6 +3036,7 @@ not fixed in Python.
 | PR-08 CI round 1: mutual-toggle race 500 on both Go jobs | The loser's whole-transaction retry was immediate (no backoff) and re-collided with the winner's write lock, surfacing a templated 500 instead of the guard's 400. Fixed with `db.WithRetry` (5 attempts, 20→500 ms backoff) around the toggle transaction (`86f9ef0`); local `-count=10` green, CI round 2 green on both OSes. CI fix round 1 of max 3. |
 | PR-08: PR watcher (PR-07 precedent) | `pr-wait` needs the known Windows `fcntl` patch (unavailable), and OpenChamber's `wait.start` PR source was refused (no GitHub account connected for github.com), so this PR used the logged precedent instead: background shells running `gh pr checks 19 --watch`, re-armed after the CI-fix push. No polling loop and no second watcher. |
 | PR-09: runbook overwritten by new-file write | Root cause (code-review Spec): `docs/EVENT_RUNBOOK.md` already existed on main (Before/During/After operations sections); the PR-09 docs commit replaced it wholesale with a fresh QR/checkout file, deleting requested-to-keep content (§9-99). Fixed in `20223ff`: original text restored byte-for-byte, PR-09 sections appended; `git diff origin/main -- docs/EVENT_RUNBOOK.md` is now pure additions plus one Before-list pointer bullet. |
+| PR-16 CI round 1: Go (Linux) failed in 9s, `Permission denied` on `./tools/check.sh` (exit 126); Go (Windows) and CodeQL green | Root cause: the `scripts/` → `tools/` relocation in `d961ff5` recorded `tools/check.sh` as mode 100644 (the PR-02 `+x` fix was on the old path and did not survive the Windows-side rename), so the Linux gate step could not execute. Fixed with `git update-index --chmod=+x tools/check.sh` (mode-only diff). CI fix round 1 of max 3. |
 
 ## Pre-push self-review (PR-16)
 
@@ -3088,7 +3089,7 @@ Baseline = the frozen Python application at `v0.1.0-python-final` (`416d69c`,
 | Dashboard queries per poll | 8 | 4 |
 | Pages screenshot-checked | 28 PNGs (9 pages x 3 widths + user-guide capture, before set) | 30 states x 4 widths (320/360/768/1280) + 2 print captures = 150 PNGs, all `scrollWidth == innerWidth` |
 | Accessibility | not audited | axe-core 4.14.1: 19 pages, 0 violations of any impact, 0 sub-44 targets, no 320 overflow |
-| Commits | 235 on `main` before PR-16 | 235 + 9 phase commits = 244 on the branch, 245 on `main` with the merge commit |
+| Commits | 235 on `main` before PR-16 | 235 + 10 phase commits = 245 on the branch, 246 on `main` with the merge commit |
 | Pull requests | 15 merged | This PR is the 16th rewrite PR; 16 merged on completion of this phase (pre-merge: 15 merged) |
 
 Deliverable checks:
