@@ -18,6 +18,16 @@ C:\attendance\                      /opt/attendance/
 The binary creates `data/` and the database on first start and applies embedded migrations.
 Backups are written to a `backups/` directory that is a sibling of the database's directory.
 
+## Configuration
+
+Settings come from the **process environment**, never from a file: the binary does not
+read a `.env` file (the previous Python version did). `.env.example` is a reference list of
+the variable names - copy the values into the environment the server starts in, for example
+`$env:ATTENDANCE_TIMEZONE = "Asia/Manila"` before starting it from PowerShell,
+`Environment=ATTENDANCE_TIMEZONE=Asia/Manila` in a systemd unit, or the Task Scheduler
+action's environment. `serve --host/--port/--db` flags override the environment. The full
+variable table and defaults are in [README.md](../README.md#configuration).
+
 ## Windows laptop
 
 Copy `attendancething.exe` to `C:\attendance\` and start it from PowerShell:

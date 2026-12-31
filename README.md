@@ -20,16 +20,16 @@ Windows (PowerShell), cross-compiling both targets:
 ```powershell
 $env:CGO_ENABLED = "0"
 $env:GOOS = "windows"; $env:GOARCH = "amd64"
-go build -trimpath -ldflags "-s -w -X main.version=0.2.0-dev" -o attendancething.exe .
+go build -trimpath -ldflags "-s -w -X main.version=v0.2.0" -o attendancething.exe .
 $env:GOOS = "linux"
-go build -trimpath -ldflags "-s -w -X main.version=0.2.0-dev" -o attendancething .
+go build -trimpath -ldflags "-s -w -X main.version=v0.2.0" -o attendancething .
 ```
 
 Linux/macOS:
 
 ```bash
-CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -ldflags "-s -w -X main.version=0.2.0-dev" -o attendancething.exe .
-CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags "-s -w -X main.version=0.2.0-dev" -o attendancething .
+CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -ldflags "-s -w -X main.version=v0.2.0" -o attendancething.exe .
+CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags "-s -w -X main.version=v0.2.0" -o attendancething .
 ```
 
 `main.commit` and `main.date` are optional extra `-X` stamps; `attendancething version`
@@ -122,10 +122,9 @@ The backups directory is a sibling of the database's directory
 The Go binary reads the Python application's SQLite schema as-is. Stop the Python server,
 keep a copy of `data/attendance.db`, and start the Go binary against the same data directory
 (or run `attendancething migrate --db data/attendance.db` first). Existing rows are
-preserved and `schema_version` becomes `2`; `GET /health` reports readiness. The Python app
-under `app/` and `scripts/` is no longer the supported runtime and is removed in the next
-release; the tag `v0.1.0-python-final` keeps the rollback. The full checklist, verified
-commands, and rollback steps are in
+preserved and `schema_version` becomes `2`; `GET /health` reports readiness. The Python
+application was removed in this release (v0.2.0); the tag `v0.1.0-python-final` keeps the
+rollback. The full checklist, verified commands, and rollback steps are in
 [MIGRATION_PYTHON_TO_GO.md](docs/MIGRATION_PYTHON_TO_GO.md).
 
 ## Operations
@@ -148,10 +147,10 @@ commands, and rollback steps are in
   while the checkout window is open.
 - **Manual attendance.** On **Students**, record Present/Late/Excused/Incomplete with a
   reason (minimum 5 characters). Reasons and overrides are audited.
-- **Reports.** Each event's export is served at
-  `/admin/events/<id>/report.csv` and `/admin/events/<id>/report.pdf` (viewer role and up),
-  with PINs and code hashes never included. The admin UI currently has no export button -
-  open the URL directly.
+- **Reports.** Each event page and the dashboard have **Export CSV** and **Export PDF**
+  buttons (viewer role and up); the same files are served at
+  `/admin/events/<id>/report.csv` and `/admin/events/<id>/report.pdf`, with PINs and code
+  hashes never included.
 - **Backups.** Use **Create backup** on the dashboard or `attendancething backup` from
   Task Scheduler/cron. **Backups** lists, downloads, and verifies copies. Restore from the
   command line with the server stopped:
@@ -165,12 +164,16 @@ commands, and rollback steps are in
 CI runs the same gate locally:
 
 ```powershell
-.\scripts\check.ps1   # Windows: gofmt, vet, go test -cover, govulncheck, both OS builds
+.\tools\check.ps1   # Windows: gofmt, vet, go test -cover, govulncheck, both OS builds
 ```
 
 ```bash
-./scripts/check.sh    # Linux/macOS equivalent
+./tools/check.sh    # Linux/macOS equivalent
 ```
+
+Dev-only harnesses (screenshots, accessibility, the Go fixture writer) live in `tools/`; see
+[tools/README.md](tools/README.md). They are repository tooling, not part of the shipped
+runtime.
 
 ## Security and limits
 

@@ -39,12 +39,12 @@ func UsageText() string {
 
 commands:
   serve      run the HTTP server (see serve --host/--port/--db)
-  seed       create demo data (Python: scripts/seed_demo.py)
-  backup     write a backups/YYYY-MM-DD/HHMMSS.db copy (scripts/backup.py)
-  restore    restore a backup inside the backups dir (scripts/restore_backup.py)
-  prune      scrub/delete per ATTENDANCE_SESSION_RETENTION_DAYS (scripts/prune_sessions.py)
-  loadcheck  time repeated GETs, print p50/p95/max (scripts/load_check.py)
-  smoke      end-to-end PASS checks against a running server (scripts/smoke_test.py)
+  seed       create demo data
+  backup     write a backups/YYYY-MM-DD/HHMMSS.db copy
+  restore    restore a backup inside the backups dir
+  prune      scrub/delete per ATTENDANCE_SESSION_RETENTION_DAYS
+  loadcheck  time repeated GETs, print p50/p95/max
+  smoke      end-to-end PASS checks against a running server
   migrate    apply migrations or print schema status (apply|status)
   version    print version and exit
 
@@ -67,8 +67,8 @@ exit codes: 0 clean shutdown, 1 runtime failure, 2 usage error
 `,
 	"seed": `usage: attendancething seed [--db PATH]
 
-Create the demo dataset with Python scripts/seed_demo.py parity:
-demo admin, up to 1,000 demo students, today's "Demo General
+Create the demo dataset:
+a demo admin, up to 1,000 demo students, today's "Demo General
 Assembly" event (code 741926, seed only) with 120 pre-attended
 students, and 9 closed historical demo events. Plaintext PINs are
 appended to demo_pins.csv beside the database (0600 where the OS
@@ -82,8 +82,8 @@ exit codes: 0 success, 1 runtime failure, 2 usage error
 
 Write an online SQLite backup to backups/YYYY-MM-DD/HHMMSS.db beside
 the configured database (VACUUM INTO, same-second collisions get -2/-3
-suffixes) and record a backups row with reason "scheduled" (Python
-scripts/backup.py parity). Prints the backup path.
+suffixes) and record a backups row with reason "scheduled". Prints
+the backup path.
 
   --db string   database path (default from ATTENDANCE_DATABASE_URL or data/attendance.db)
 
@@ -104,11 +104,11 @@ exit codes: 0 success, 1 runtime/refusal (corrupt, outside, missing), 2 usage er
 `,
 	"prune": `usage: attendancething prune [--db PATH] [--dry-run]
 
-Apply ATTENDANCE_SESSION_RETENTION_DAYS (default 30) exactly like
-scripts/prune_sessions.py: delete old failed_attempts, scrub
-ip_address/user_agent_hash on old attendance_sessions, delete
-expired login_sessions. Prints the Python counts line. --dry-run
-prints the counts without changing anything.
+Apply ATTENDANCE_SESSION_RETENTION_DAYS (default 30): delete old
+failed_attempts, scrub ip_address/user_agent_hash on old
+attendance_sessions, delete expired login_sessions. Prints the
+counts line. --dry-run prints the counts without changing
+anything.
 
   --db string   database path (default from ATTENDANCE_DATABASE_URL or data/attendance.db)
   --dry-run     report counts only
@@ -119,8 +119,8 @@ exit codes: 0 success, 1 runtime failure, 2 usage error
 
 GET the URL N times across workers goroutines (5s timeout each, HTTP
 200 required) and print requests=N p50=Xms p95=Yms max=Zms with
-scripts/load_check.py percentile indexes. Intended for /health
-against a running server.
+nearest-rank percentiles. Intended for /health against a running
+server.
 
   --url string      target URL (default http://127.0.0.1:8000/health)
   --requests int    total requests (default 1000)
@@ -131,8 +131,8 @@ exit codes: 0 success, 1 runtime failure (a request failed), 2 usage error
 	"smoke": `usage: attendancething smoke [--base-url URL] [--output PATH] [--db PATH]
 
 End-to-end checks against a RUNNING server (this command does not
-start one), mirroring scripts/smoke_test.py: health, public form
-(PIN/code fields exist; section options match the database when
+start one), covering: health, public form (PIN/code fields exist;
+section options match the database when
 --db is given), demo login, dashboard counts, admin pages, backup,
 and the demo event PDF magic bytes written to --output. Prints one
 PASS line per step.

@@ -170,7 +170,7 @@ schema_version: 2
 | Readiness | `/health` (static counts) | `/health` 200 with `"db":"ok"` and `"schema_version":2` |
 | Logs | Python process output | structured `time=... level=... msg=...` lines on stderr |
 | Backup | the Python backup script (scheduled) | `attendancething backup`, or **Create backup** in the dashboard |
-| Reports | Events list CSV/PDF links | `/admin/events/<id>/report.csv` and `.pdf` (routes work; no button yet) |
+| Reports | Events list CSV/PDF links | **Export CSV** / **Export PDF** on the event page and dashboard (same routes) |
 | Rollback | `git checkout v0.1.0-python-final` + `.venv` | restore `data/attendance.pre-go.db` |
 
 ## Cutover checklist

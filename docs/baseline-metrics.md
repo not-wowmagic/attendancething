@@ -1,3 +1,9 @@
+> **Historical record (Phase 0).** This page is the frozen measurement of the
+> Python application that the Go rewrite replaced. The Python runtime was
+> removed in v0.2.0 (tag `v0.1.0-python-final` keeps its source); the commands
+> below are quoted exactly as they were run, for the final scorecard's
+> baseline column. Nothing here describes the shipped runtime.
+
 # Python baseline metrics (Phase 0 freeze)
 
 Measured on the pre-change tree at tag `v0.1.0-python-final`

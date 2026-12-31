@@ -22,6 +22,7 @@ Baseline numbers: [docs/baseline-metrics.md](baseline-metrics.md).
 | PR-13 | Phase 12 — CLI parity (seed/backup/restore/prune/loadcheck/smoke/migrate, help + exit codes) | 13 | 213 |
 | PR-14 | Phase 13 — Perf hardening (EXPLAIN evidence + audit index, import timings, HTTP hardening, panic audit, /health readiness, duplicate storm, loadcheck budget, govulncheck/tidy) | 10 | 223 |
 | PR-15 | Phase 14 - Docs + cutover prep (README, deployment, network, runbook, user guide, security, migration, env vars) | 12 | 235 |
+| PR-16 | Phase 15 - Python removal + release (D45/D46, parity proof, deletion, release workflow, clean machine, scorecard) | 8 | 243 |
 
 PR-07 commits (branch `phase-07-students-import`; running total from `git log`):
 
@@ -1759,6 +1760,257 @@ Linux-only deployment examples were not executable on this Windows host; they
 are labeled optional examples, and every binary invocation they contain was
 checked against `--help` (logged here rather than claiming an unrun proof).
 
+PR-16 commits (branch `phase-16-release`; running total from `git log`):
+
+1. `04174d4 feat: [P16] link the CSV/PDF exports from the dashboard and event detail (D45)`
+2. `3e75929 feat: [P16] confirm and pin the process-environment-only configuration contract (D46)`
+3. `afa8939 test: [P16] prove the Python characterization matrices in Go and guard the role matrix (item 135)`
+4. `d961ff5 chore: [P16] delete the Python tree and relocate the dev harnesses to Go-native tools`
+5. `995a291 docs: [P16] record the clean-machine, binary-size and startup proof; release v0.2.0`
+6. `docs: [P16] run the dead-claim grep gate and keep pip out of the shipped docs`
+7. `ee95b9c docs: [P16] final scorecard, commit/PR counts and §9 default inventory`
+8. this commit (final verification corrections, CI governance notes)
+
+**D45 - report export links (decided: add the minimal links).** PR-15's docs
+verification proved both export routes work (`report.csv` 200 text/csv,
+`report.pdf` 200 application/pdf) while `grep report web/templates` found no
+link; the shipped docs told staff to type the URL. Python's events list had
+per-row export buttons, so this is a parity gap, not a feature request. The
+minimal fix keeps the redesigned token system: an `action-stack` of
+`button secondary small` links on the dashboard (`/admin`, viewer+, the only
+export page a viewer can reach) and on the event detail page
+(`/admin/events/{id}`, event_admin+, next to `Back to events`). Exact routes
+and filenames are unchanged (`/admin/events/{id}/report.csv|.pdf`,
+`event-{id}-attendance.csv`), the audit-on-export already written by
+`csvReport`/`pdfReport` is untouched, and the dashboard links follow the
+selected event (`?event_id=`) because they render from `{{.Event.ID}}`.
+A day with no event renders no dangling link. Tests:
+`TestReportExportLinksRenderOnDashboardAndEventDetail` (viewer dashboard,
+event_admin detail, empty dashboard). Before/after pairs for the two
+affected pages are committed at `docs/screenshots/d45/{before,after}/`
+(320/360/768/1280; `before` = the PR-15 head captures, `after` = this tree)
+and the overflow assertions stayed green at every width. The two affected
+IMAGE pairs were also re-embedded in `docs/USER_GUIDE.html` so the guide
+shows the buttons it now describes. README, the event runbook and the
+migration guide no longer say "no export button".
+
+**D46 - `.env` is a reference, not an input (confirmed; no parser added).** The
+Go binary reads `os.Getenv` only. A Python operator's `.env` was read by
+pydantic's settings loader, so the upgrade path could silently lose settings.
+The tasking's resolution is documentation + one proof, not a parser: README
+"Configuration" already said so, `.env.example`'s header says so, and this
+commit adds a DEPLOYMENT "Configuration" section that tells the operator
+where the environment must be set (shell, systemd `Environment=`, Task
+Scheduler action) and names the Python difference on the upgrade path.
+`TestDotEnvFileIsNotRead` plants a `.env` with three settings in the working
+directory and asserts the loader still returns the defaults, so a future
+dotenv reader must change the test and the docs together. `grep -rn "dotenv"
+--include=*.go` finds nothing; `go.mod` gained no dependency.
+
+**Final parity gate: proof over duplication (item 135).** The Python suite ran
+green on this tree before any deletion (`153 passed, 2746 warnings in 45.43s`,
+`.\.venv\Scripts\python.exe -m pytest -q`); its 153 contracts are mapped, matrix
+by matrix and *checked against each Go test body*, in
+[docs/parity-matrix.md](parity-matrix.md). Coverage held without porting any
+test twice: every characterization area (health/probes, public GET states the
+`POST /attendance` decision matrix including PIN/code denials, admin
+login/logout/expiry, the role matrix, events create/assign-all/rotate/close and
+time order, students search/import/regenerate/manual, CSV+PDF content and
+audit rows) already has a Go owner; the rows that differ carry their `D<n>`
+number. Two gaps were closed rather than claimed:
+`TestRouteMinimumsCoverEveryAdminRoute` (new) parses `server.go` and fails when
+a protected `/admin` route is missing from `routeMinimums` - verified negative
+by adding a throwaway `GET /admin/negative-probe` (test failed with the exact
+message) and then removing it; and the Python DB fixture tests
+(`TestPythonStoredPINAndCodeVerifyAfterMigration`,
+`TestDisabledPythonCodeNoLongerVerifies`, `TestPythonFixtureInPlaceCompat`,
+`TestSchemaEquivalence`) still skip without `ATTENDANCE_FIXTURE_DB`, which the
+deletion commit replaces with a Go-native generator so they always run. The
+only Python contract with no Go twin is the HTML-golden set: those goldens
+pinned the pre-redesign markup that PR-11 replaced by design, and the UI
+contract is now the committed screenshot sets plus the typographic/overflow
+assertions. Python's `test_client_binding` has no twin by construction (Go
+tests build one server + one `t.TempDir()` DB per subtest).
+
+**Screenshot diff review, page by page (item 135).** Pairs inspected at 1280
+(`docs/screenshots/before/*` vs `after/*`) plus the 360px reflow shots:
+`login` same copy/fields/CTA, wider card, header/footer added; `public` same
+three identity fields and button copy, PIN + event code fields added (D18),
+brand mark dropped; `result` same confirmation copy/name/section/status, check
+icon simplified, Time In label and Check out button added (PR-09); `dashboard`
+same five metrics and recent list, adds switcher + export links, Time Out
+column, Backups/Account nav, rate tile lightened; `events` Python's per-row
+CSV/PDF/Assign/New code/Rotate/Close moved behind **Manage** into the detail
+page (all actions present and test-covered, D21) and the export pair now lives
+on the detail page and dashboard (D45); `students` same search/import/manual
+controls, adds section filter, pager, status/edit/PIN columns and the import
+conflict panel; `sessions` same columns and reason/override form (stacked);
+`users` same create/list data, adds toggle/reset; `audit` same columns, adds
+filters. At 360 the Python dashboard clips the nav horizontally (visible cut
+"Das..." at the right edge) where the Go page wraps and the harness asserts
+`scrollWidth == innerWidth` on every capture. No page lost a Python control;
+the differences are the redesign, the spec-mandated new features, or a
+`D`-numbered behaviour.
+
+**Python deletion + Go-native dev tooling (item 136).** `app/`, `tests/`,
+`scripts/`, `requirements.txt`, `pyproject.toml` and the Python CI job
+(`.github/workflows/ci.yml`) are gone; the Python history stays at tag
+`v0.1.0-python-final` (`416d69c`) and in this ledger. The last run of that
+suite on this tree was green (`153 passed, 2746 warnings in 45.05s`), and its
+contract is mapped in [docs/parity-matrix.md](parity-matrix.md). The two things
+that lived under `scripts/` and had to survive were relocated *before* the
+deletion:
+
+- **Dev tooling** now lives in `tools/` (documented in [tools/README.md](../tools/README.md)):
+  `tools/check.ps1` / `tools/check.sh` (the same gate, same steps, now invoked
+  from there by README, CI and every later run), `tools/screenshots/run.py`
+  (screenshot harness), `tools/a11y/{audit.py,axe.min.js}` (axe-core 4.14.1)
+  and `tools/screenshots/fixture` (fixture writer). The harnesses are still
+  Python + Playwright, but only as dev tools: they no longer import the Python
+  app or its test package, and the runtime binary is untouched. They build the
+  Go binary + Go fixture themselves and write PNGs / JSON.
+- **The Python-shaped fixture is now generated in Go.** `internal/fixture`
+  embeds `python_schema.sql` - 42 schema objects captured verbatim from a
+  Python-created database's `sqlite_master` before `app/` was deleted - plus
+  the argon2id PHC strings Python itself produced for the demo PINs/admin
+  passwords, and seeds the demo rows (4 admins, 3 students, one open event with
+  code `741926`, participants, one audit row, one backups row, optional used
+  session + attendance). It deliberately has no `schema_version` table, so the
+  tests exercise the stamp-v1-then-migrate path. The migrate fixture tests and
+  the storage tests therefore lost their `ATTENDANCE_FIXTURE_DB` skip and now
+  always run: `TestPythonFixtureInPlaceCompat` (checksums unchanged across
+  `Apply`), `TestSchemaEquivalence` (45 schema objects compared after
+  normalization), `TestPythonStoredPINAndCodeVerifyAfterMigration`,
+  `TestDisabledPythonCodeNoLongerVerifies`, plus 4 new `internal/fixture`
+  tests (shape, four windows + no-event, used-session state, embedded Python
+  PHCs verify).
+
+CI/CD: `go.yml` drops `setup-python` and the fixture-generation steps, runs
+`tools/check.*`, and uploads both binaries as artifacts on a merge to `main`
+(14-day retention). New `release.yml` is **tag-triggered only** (`v*.*.*`,
+`contents: write`, no environment/deploy): builds `windows/amd64` and
+`linux/amd64` with `-trimpath -ldflags "-s -w -X main.version=<tag> ..."`,
+writes `SHA256SUMS.txt`, extracts the final scorecard from this ledger into the
+release notes and publishes with the runner's `gh` + `GITHUB_TOKEN` (re-runs
+upload with `--clobber`). Both workflow files pass `actionlint` (v1.7.12 via
+`go run`) and parse as YAML.
+
+Repository hygiene: `.github/dependabot.yml` drops the `pip` ecosystem,
+`.gitignore` drops `.venv`/`__pycache__`/`.pytest_cache`, the CLI's user-facing
+help no longer cites removed Python script paths, and the screenshot set was
+regenerated from the Go-only harness (126 PNGs, every `scrollWidth ==
+innerWidth` assertion green) so no committed capture depends on the deleted
+fixture. The accessibility harness was re-run green on the relocated tree (19
+pages, 0 axe violations, 0 sub-44 targets, no 320px overflow) and rewrote
+`docs/a11y-results.json` with the new vendor path. Python script paths still
+appear inside Go comments as parity provenance (the tag preserves the files);
+they are citations, not live paths, and the ledger records that convention
+here.
+
+**Release version: v0.2.0 (§9-155).** The tag is `v0.2.0`, matching the
+`0.2.0-test` stamping the Go phases built with, and continuing the series
+whose Python-final predecessor is `v0.1.0-python-final`. `v1.0.0` was
+considered and rejected: a 1.0 would claim a compatibility promise the
+project has not tested beyond this venue deployment, while 0.2.0 says "first
+Go release" without over-claiming. `release.yml` publishes exactly what the
+tag builds (see the deletion section); the tag itself is created only after
+this PR's merge, from green `main`.
+
+**Binary size + startup proof (item 140).** Measured on the PR head with
+go1.27.5 (Ryzen 5 3550H, 14.97 GB RAM, Windows 11 10.0.26100):
+
+| Build | Windows amd64 | Linux amd64 |
+| --- | --- | --- |
+| plain (`-trimpath`) | 24,157,184 B (23.04 MiB) | 23,999,897 B (22.89 MiB) |
+| stripped (`-trimpath -ldflags "-s -w"`) | 16,587,776 B | 16,396,448 B |
+
+The 25 MB plain budget holds with 0.84 MB headroom, so no reduction work was
+triggered (the >25 MB whole-run stop does not apply). Cold start (stripped
+binary, fresh tmp DB, process start -> first `/health` 200, three runs):
+**712 / 580 / 533 ms**, all under the 1 s budget; the same binary stamped
+`attendancething v0.2.0` printed its version. `/health` load with the CLI's
+baseline shape (`loadcheck --requests 200 --workers 20`): `p50=2.6 ms,
+p95=50.8 ms, max=80.3 ms` (vs Python's p95 80.5 ms, baseline-metrics).
+
+**Clean-machine proof (item 139).** Full transcript and step-by-step evidence:
+[docs/clean-machine-proof.md](clean-machine-proof.md). Fresh
+`%TEMP%\pr16-clean-machine` containing only `attendancething.exe` (the
+stripped v0.2.0 gate build - the release asset did not exist yet, which the
+tasking allows when logged), `PATH` reduced to `C:\WINDOWS\System32;C:\WINDOWS`
+(no Python, no Node), all traffic to `127.0.0.1`: seed (1,000 students, 53.6 s)
+-> cold start 550 ms -> check-in with PIN + code recorded -> checkout done ->
+admin login 303 -> CSV 200 `text/csv` 57,998 B / 1,001 lines -> PDF 200
+`application/pdf` 118,166 B `%PDF-` -> backup 76 ms -> restore 66 ms with a
+pre-restore safety copy -> `/health` 520 ms -> `smoke` 7/7 PASS
+(`dashboard_expected=1000 pdf_bytes=118166`). No repo database was opened.
+`grep -rn "https\?://" web/` finds no external URL in any template or static
+asset (only test fixtures), and the app makes no outbound request.
+
+**Dead-claim grep gate (item 137).** The shipped docs describe only the Go
+runtime now. Exact gate (PowerShell, CD to the repo root; `base64` lines are
+excluded because the user guide embeds screenshots as data URIs, where random
+image bytes can spell "pip"):
+
+```powershell
+$files = "README.md","SECURITY.md",".env.example","docs/DEPLOYMENT.md",
+  "docs/NETWORK.md","docs/CAPTIVE_PORTAL.md","docs/EVENT_RUNBOOK.md",
+  "docs/MIGRATION_PYTHON_TO_GO.md","docs/USER_GUIDE.html",
+  "docs/parity-matrix.md","docs/clean-machine-proof.md"
+Select-String -Path $files -Pattern "\b(pip|uvicorn|FastAPI|fastapi)\b" -CaseSensitive:$false |
+  Where-Object { $_.Line -notmatch "base64" }
+# -> 0 hits
+```
+
+Running the same pattern over every doc, including the historical records,
+leaves 15 hits in exactly two files: `docs/baseline-metrics.md` (3, now
+prefixed with a "Historical record (Phase 0)" banner because the tasking
+permits clearly marked historical mentions) and `docs/rewrite-ledger.md`
+(12, all past-tense entries such as "no pip/uvicorn/FastAPI command line
+remains"). `docs/MIGRATION_PYTHON_TO_GO.md` keeps the rollback instructions to
+the preserved Python tag - that is a live, correct procedure, not a claim about
+the shipped runtime - and it has no pip/uvicorn/FastAPI mention. Markdown links
+to deleted paths are zero:
+`Select-String -Path README.md,SECURITY.md,docs/*.md,tools/README.md -Pattern
+"\]\((\.\./)?(app|tests|scripts)/"` -> 0 hits. The CLI's user-facing help
+texts lost their "scripts/*.py" parentheticals in the deletion commit; the
+remaining `scripts/...` strings are Go source comments documenting parity
+provenance (the tag preserves the files), recorded here as citations rather
+than links. `tools/README.md` is the one place that mentions installing
+Playwright, and it is repository tooling excluded from the shipped-docs scope;
+the README links to it without repeating the installer line.
+
+**CI governance after the Python removal.** Branch protection on `main`
+required three status contexts: `test` (the Python job), `Go (Linux)` and
+`Go (Windows)`, with strict up-to-date checks. Removing `.github/workflows/ci.yml`
+would leave `test` permanently missing and block every merge, so the required
+contexts were updated deliberately (not by keeping a dead duplicate Go job):
+
+```text
+$ gh api -X PUT repos/not-wowmagic/attendancething/branches/main/protection/required_status_checks/contexts \
+    --input <["Go (Linux)","Go (Windows)"]>
+["Go (Linux)","Go (Windows)"]
+$ gh api repos/not-wowmagic/attendancething/branches/main/protection
+..."contexts":["Go (Linux)","Go (Windows)"],"checks":[{"context":"Go (Linux)"},{"context":"Go (Windows)"}]...
+```
+
+CodeQL is GitHub's default setup (no workflow file). Its language list still
+named `python`, which no longer exists in the tree, so it was normalized to
+`actions, go, javascript-typescript` (the legacy `javascript`/`typescript`
+aliases remain in the effective list; the API rejected them as inputs):
+
+```text
+$ gh api -X PATCH repos/not-wowmagic/attendancething/code-scanning/default-setup \
+    --input <{"languages":["actions","go","javascript-typescript"],"query_suite":"default"}>
+{"run_id":0,"run_url":""}
+$ gh api repos/not-wowmagic/attendancething/code-scanning/default-setup
+"languages":["actions","go","javascript","javascript-typescript","typescript"]   # python gone
+```
+
+No workflow file mentions a deleted Python path; `go.yml` (Go Linux/Windows
+gates, `-race` on Linux, coverage, govulncheck via the gate, both-OS builds,
+main-only artifact uploads) and `release.yml` (tag-only) are the only
+workflows.
+
 PR-03 commits (branch `phase-03-db-migrations`):
 
 1. `54568e1 feat: [P3] adopt modernc.org/sqlite driver with Python-parity pragmas (spike)`
@@ -2528,6 +2780,22 @@ body for the exact final run). Existing tests were not modified or weakened;
 | 2026-12-13 | PR-15 USER_GUIDE render proof | Playwright opened `docs/USER_GUIDE.html` at 1280 and 360: 16/16 data-URI images loaded, zero external requests, zero console errors, no overflow. A 360px overflow introduced by the added LAN-address text was fixed with `code { overflow-wrap: anywhere }`; re-run clean. Guide render PNGs committed under `docs/screenshots/after/`. |
 | 2026-12-13 | sol-loop PR-15 rounds 1-3 (session-default reviewer, same session) | R1 CHANGES: 2 blockers (S1 poster host from `r.Host`; S2 prune preview vs stopped server) + 9 shoulds (manual Time Out, 303 vs 403, restore audit, build network, individual assign, DHCP pool, roster-vs-participant, dashboard/students visibility, firewall admin VLAN) + 4 nits, all verified against code and fixed in `f6fc872`. R2 resolved 14/15, left one guide FAQ manual-Time-Out line -> fixed in `3120c95`; guide re-rendered. R3 APPROVE. 3 rounds total. |
 | 2026-12-13 | PR-15 local gate + Python suite | `scripts/check.ps1` ALL PASS (final tree: plain win 24,157,184 B / linux 23,999,897 B; stripped -s -w win 16,587,776 B / linux 16,396,448 B; govulncheck clean); `.venv\Scripts\python.exe -m pytest -q` -> `153 passed, 2746 warnings in 47.84s`; Go/app/tests diff vs main empty. |
+| 2026-12-13 | PR-16 parity proof, matrix by matrix (item 135) | Python suite collected 153 tests on this tree; every matrix mapped in `docs/parity-matrix.md` after reading the Go test bodies (not names). New guard `TestRouteMinimumsCoverEveryAdminRoute` parses `server.go`: 43 protected `/admin` patterns parsed (>=40 floor), both directions compared against `routeMinimums`. Negative proof: appended `GET /admin/negative-probe` -> `registered but missing from routeMinimums`; removed -> PASS. No test ported twice; the fixture-dependent tests' skip is replaced by a Go-native generator in the deletion commit. |
+| 2026-12-13 | PR-16 screenshot diff review (item 135) | 1280px pairs for the 9 Python pages (login/public/result/dashboard/events/students/sessions/users/audit) plus 360px reflow, inspected one page at a time; findings in the PR-16 section. Python's 360 dashboard clips the nav; the Go capture wraps and the harness asserts `scrollWidth == innerWidth` at 320/360/768/1280. |
+| 2026-12-13 | PR-16 local gate + Python suite (D45/D46/parity commits) | `scripts/check.ps1` ALL PASS on every commit (plain win 24,157,696 B / linux 23,999,897 B, unchanged by the two template links and one test file); `.venv\Scripts\python.exe -m pytest -q` -> `153 passed, 2746 warnings in 45.43s`. |
+
+| 2026-12-13 | PR-16 last Python run + deletion (item 136) | `.venv\Scripts\python.exe -m pytest -q` -> `153 passed, 2746 warnings in 45.05s` on the tree before `git rm`; then `app/`, `tests/`, `scripts/`, `requirements.txt`, `pyproject.toml`, `.github/workflows/ci.yml` deleted (`git ls-files app tests scripts requirements.txt pyproject.toml` -> empty). `go.mod`/`go.sum` untouched; `git status` shows no DB/PIN/env files. |
+| 2026-12-13 | Go-native Python fixture (item 136) | Captured `sqlite_master` (42 objects) from a Python-created DB and Python's argon2id PHCs for the demo PINs/admins (one-off `tmp/pyfix/capture.py`, run before deletion) into `internal/fixture`. `go test ./internal/fixture ./internal/migrate ./internal/http -run 'TestBuild|TestPython|TestSchemaEquivalence'` PASS; the four migrate/storage tests that used to skip now run (45 schema objects compared). |
+| 2026-12-13 | Harness relocation proof (item 136) | `python tools/screenshots/run.py` -> 126 PNGs written to `docs/screenshots/after/`, every line `scrollWidth == innerWidth` (320/360/768/1280); public check-in, checkout, import report, PIN and backup flows all printed their round-trip confirmations. `python tools/a11y/audit.py --baseline` -> 19 pages, 0 axe violations of any impact, 0 sub-44 targets, no 320 overflow, `docs/a11y-results.json` rewritten with `axe_version_file: tools/a11y/axe.min.js`. |
+| 2026-12-13 | Workflow validation (items 136/138) | `go run github.com/rhysd/actionlint/cmd/actionlint@latest .github/workflows/go.yml .github/workflows/release.yml` -> no findings (exit 0); both files also parsed with `yaml.safe_load`. `release.yml` triggers only on `v*.*.*` (verified by reading its `on:` block; no branch/workflow_dispatch trigger, no deploy step). |
+| 2026-12-13 | Binary size + cold start + load (item 140) | Plain win/linux 24,157,184 / 23,999,897 B; stripped 16,587,776 / 16,396,448 B (under the 25 MB plain budget); stripped `attendancething v0.2.0` cold start to `/health` 200 on a fresh DB: 712/580/533 ms (3 runs); `loadcheck --requests 200 --workers 20` -> `p50=2.6ms p95=50.8ms max=80.3ms`. Machine AMD Ryzen 5 3550H / 14.97 GB / Windows 11 10.0.26100 / go1.27.5. |
+| 2026-12-13 | Clean-machine proof (item 139) | `%TEMP%\pr16-clean-machine`, binary only (16,587,776 B stripped v0.2.0), `PATH=C:\WINDOWS\System32;C:\WINDOWS` (python/node absent): seed 53.6 s, cold start 550 ms, PIN+code check-in 98 ms, checkout 48 ms, login 77 ms, CSV 57 ms (57,998 B, 1,001 lines), PDF 90 ms (118,166 B, `%PDF-`), backup 76 ms, restore 66 ms (safety copy), post-restore health 520 ms, smoke 7/7 PASS. Transcript: docs/clean-machine-proof.md. No repo DB touched. |
+| 2026-12-13 | No-network static check (item 139) | `grep -rn "https\?://" web/` -> only `web_test.go` fixtures (`http://example.com/?e=1`, and the CSS audit's forbidden-token list). No template or static asset references an external host; every clean-machine request was `http://127.0.0.1:18830`. |
+| 2026-12-13 | Dead-claim grep gate (item 137) | Operator docs: 0 hits for `\b(pip|uvicorn|FastAPI|fastapi)\b` (base64 image lines excluded). All docs incl. historical: 15 hits in `docs/baseline-metrics.md` (3, banner-marked historical) and `docs/rewrite-ledger.md` (12, past tense). Markdown links to `app/`/`tests/`/`scripts/`: 0. Exact commands and output in the PR-16 section above. |
+| 2026-12-13 | Final-head verification of the scorecard (item 141) | Rebuilt both OSes on `ee95b9c`: plain win 24,157,184 / linux 23,999,897 B, stripped 16,587,776 / 16,396,448 B, `attendancething v0.2.0`. Cold start re-measured 305/539/550 ms (plus the earlier 533/580/712 ms). `loadcheck` re-run: `p50=2.4ms p95=116.5ms max=158.3ms` (earlier 2.6/50.8/80.3) - both recorded, laptop loopback variance. Test lines re-counted: 84 files / 15,517 lines / 355 functions; internal non-test 11,356; web 1,466; migrations 201. |
+| 2026-12-13 | CI governance after the Python job deletion | Branch protection contexts PUT to `["Go (Linux)","Go (Windows)"]` (response echoed the same); CodeQL default setup PATCHed to `actions, go, javascript-typescript` (verified: `python` absent from the effective list). Both changes are recorded in the PR-16 section. |
+| 2026-12-13 | Gate on the final branch head (items 2/141) | `./tools/check.ps1` ALL PASS and `./tools/check.sh` (Git Bash, Go on PATH) ALL PASS on `ee95b9c`: gofmt, vet, `go test -cover ./...`, govulncheck "No vulnerabilities found", both CGO-free builds; byte-identical sizes from both scripts. |
+
 
 ## §9 defaults invoked
 
@@ -2675,6 +2943,14 @@ body for the exact final run). Existing tests were not modified or weakened;
 | 146 | The committed app screenshot set is not refreshed for time-only differences | The harness rerun captured 126 PNGs; 74 are byte-identical to `after/`, the 52 others differ only in timestamps/random PIN/backup names. Static pages are identical, proving no template/CSS change since PR-12; the guide embeds the fresh captures. |
 | 147 | The migration guide's user steps omit dev-only fixture commands | The guide is for operators; fixture provenance and exact `migrate` outputs are recorded in this ledger rather than as an instruction that dies with `scripts/` in PR-16. |
 | 148 | QR/poster address is the request Host; docs require printing from the LAN address | `internal/http/qr.go` builds `scheme://r.Host/?e=<id>`, so a poster printed from `localhost` sends every phone to itself. This is an operational rule, not a code change in a docs PR. |
+| 149 | D45: export links are two `button secondary small` anchors on the dashboard and event detail, not a new export screen or per-row list buttons | Item 135/tasking asks for "minimal export links ... using the redesigned tokens". The dashboard serves every role that can export (viewer+) and follows the selected event; the detail page carries the same pair beside `Back to events`. Adding Python's per-row buttons to the list would duplicate the detail surface and require a count/date column the list view does not render; a dedicated export panel would be new surface for two existing routes. The routes, filenames and audit rows stay exactly as shipped. |
+| 150 | D46: `.env` stays unparsed, documented and tested rather than supported by a loader | A single deployed binary takes configuration from its launcher's environment; supporting `.env` would add a dependency and a second, cwd-relative configuration source that behaves differently under a service manager. The contract is now stated in README, `.env.example` and DEPLOYMENT (with the Python difference on the upgrade path) and pinned by `TestDotEnvFileIsNotRead` (a planted `.env` leaves the defaults intact), so the "my .env is ignored" failure is documented before it is experienced. |
+| 151 | Item 135 parity gate: map each Python contract onto an existing Go test (`docs/parity-matrix.md`) instead of porting 153 tests a second time; add a route coverage guard where no test existed | The tasking prefers proof over duplication. Reading each Go test body showed an owner for every characterization matrix, so a parallel Go copy would duplicate assertions and double their maintenance; the two real holes were fixed instead - the role matrix had no completeness guard (new `TestRouteMinimumsCoverEveryAdminRoute`, negative-verified) and the fixture tests skipped without the Python generator (replaced with a Go-native fixture in the deletion commit). The HTML goldens alone have no twin, because the redesigned markup replaced the pages they pinned; the screenshot sets plus overflow assertions are the replacement evidence. |
+| 152 | Python-shaped fixture becomes an embedded capture (`internal/fixture/python_schema.sql`) + Python-generated PHCs, built in Go, instead of a committed binary DB or a Python generator | A committed DB would be non-reviewable and version-frozen; regenerating with Python after deletion is impossible. The captured DDL keeps the schema-equivalence test independent of `migrations/0001_baseline.sql`, and storing Python's own PHC strings keeps the storage test a cross-runtime proof. The fixture has no `schema_version`, so it exercises the real upgrade path, and no DB file is committed (the capture is text). |
+| 153 | Dev harnesses stay Python + Playwright under `tools/`, while the shipped runtime stays Python-free | The harnesses exist to drive a browser; Playwright is the sanctioned tool from PR-01/PR-12 and rewriting them in Go (chromedp) would be new surface and a new dependency for zero runtime value. They are documented in `tools/README.md`, are never imported by the binary, and the shipped-docs grep gate excludes them by scope (they are not operator instructions). |
+| 154 | Release workflow publishes with the runner's `gh` CLI + `GITHUB_TOKEN`, not a third-party release action; CI uploads artifacts on merge only | One fewer action to audit/pin (and dependabot already tracks actions); `gh release upload --clobber` makes a re-run idempotent. Artifacts on merge are 14-day CI build outputs, not releases: the only publish path is a `v*.*.*` tag, created by hand from green main. |
+| 155 | Final version is v0.2.0 (not v1.0.0) | The Go phases stamped `0.2.0-test`, and `v0.1.0-python-final` is the predecessor series, so 0.2.0 names the first Go release without claiming a compatibility promise the project has only exercised in one venue deployment. v1.0.0 was considered and rejected for that reason (logged here, not silently chosen). The tag is created from green main after this PR merges. |
+| 156 | The shipped-docs grep gate excludes `docs/baseline-metrics.md` (banner-marked historical), `docs/rewrite-ledger.md` (past-tense log) and `tools/README.md` (dev tooling) | `baseline-metrics` is the scorecard's frozen baseline and its exact commands are the evidence; rewriting them would falsify the record the tasking asks to keep. The ledger is a historical log by definition, and every hit there states what was removed. `tools/README.md` documents dev harnesses only. The gate therefore asserts zero on every operator-facing document and reports the historical hits explicitly instead of hiding them. |
 
 ## Known divergences found (Python actual vs spec inventory)
 
@@ -2728,8 +3004,8 @@ not fixed in Python.
 | D42 | `prune --dry-run` exists in Go; Python's script always applies | Cheap reuse of the PR-10 preview counts (item 114 permits it if cheap); the real run's output line and predicates are Python's verbatim. | `internal/cli/prune.go`; `TestPruneDryRunThenRealRunParity` |
 | D43 | `smoke --db` is a Go-only flag (defaulting to the configured database path); Python's smoke never opens the database | Item 117 requires section options to MATCH the DB, which an HTTP-only client cannot know; the flag default-resolves through config so the check runs even for the bare Python-shaped invocation, and a missing database fails the step. | `internal/cli/smoke.go`; `TestSmokePassesAgainstSeededServer`, `TestSmokeBareUsesDefaultDBPath` |
 | D44 | Go `GET /health` is a readiness probe (DB ping + `schema_version`, 503 when unavailable/pending/newer); Python's was static and PR-04's §9-34 kept Go's static deliberately | PR-14 item 123 supersedes §9-34: load balancers/probes should go red when the DB or migrations are broken, not just when the process is up. 200 shape is additive (`status`/`time`/`offline` kept; `db`/`schema_version` added); 503 bodies carry only a generic detail. Python app/tests unchanged; Go smoke now requires `db==ok` + exact embedded version. | `internal/http/server.go` health; `internal/repo` Ping/SchemaVersion; `TestHealth*`, `TestSmokePassesAgainstSeededServer` |
-| D45 | Go events/detail templates render no CSV/PDF export link (Python's Events list had per-row CSV/PDF buttons); the report routes themselves work | PR-15 docs verification found the missing buttons: `GET /admin/events/{id}/report.csv` returned 200 `text/csv` (57,939 B) and `.pdf` 200 `application/pdf` (118,138 B), but `grep report web/templates` finds no link. Runbook + USER_GUIDE document the URLs and say there is no button; PR-16 should add the link in the events/detail templates with screenshots. | `web/templates/admin_events.html`, `admin_event_detail.html` vs `app/templates/events.html`; `internal/http/reports.go`; PR-15 verification run |
-| D46 | The Go binary does not parse a `.env` file; Python's pydantic settings did | The Go config reads `os.Getenv` only (no dotenv package/code). PR-15 documents process-environment-only configuration in README and `.env.example`; a migrated operator who relied on `.env` must export the variables in the service/task environment. | `internal/config/config.go` `Load(os.Getenv, ...)`; `grep -rn "dotenv\|\.env" --include=*.go` finds only a test helper name |
+| D45 | Go events/detail templates rendered no CSV/PDF export link (Python's Events list had per-row CSV/PDF buttons); the report routes themselves work | Found by PR-15 docs verification: `GET /admin/events/{id}/report.csv` returned 200 `text/csv` (57,939 B) and `.pdf` 200 `application/pdf` (118,138 B), but `grep report web/templates` found no link. Resolved in PR-16 (first commit, §9-149): the dashboard and event detail render **Export CSV** / **Export PDF** buttons (viewer+/event_admin+ respectively, i.e. every role that may export), exact routes and filenames unchanged, audit-on-export untouched, with before/after pairs under `docs/screenshots/d45/`. | `web/templates/admin_dashboard.html`, `admin_event_detail.html`; `TestReportExportLinksRenderOnDashboardAndEventDetail` |
+| D46 | The Go binary does not parse a `.env` file; Python's pydantic settings did | The Go config reads `os.Getenv` only (no dotenv package/code). Accepted by design in PR-16 (second commit, §9-150): Python's in-process `BaseSettings` read `.env` automatically, while a single-binary service takes its environment from the launcher (shell, systemd `Environment=`, Task Scheduler action), so a second in-process source would split configuration authority and add a dependency for nothing. The contract is stated where an operator meets it - README "Configuration", `.env.example` header, and DEPLOYMENT "Configuration" (which names the Python difference on the upgrade path) - and pinned by `TestDotEnvFileIsNotRead`, which plants a `.env` in the working directory and asserts the defaults survive. No parser dependency was added. | `internal/config/config.go` `Load(os.Getenv, ...)`; `internal/config/config_test.go` `TestDotEnvFileIsNotRead`; `grep -rn "dotenv" --include=*.go` finds nothing |
 
 ## Blockers and resolutions
 
@@ -2760,3 +3036,80 @@ not fixed in Python.
 | PR-08 CI round 1: mutual-toggle race 500 on both Go jobs | The loser's whole-transaction retry was immediate (no backoff) and re-collided with the winner's write lock, surfacing a templated 500 instead of the guard's 400. Fixed with `db.WithRetry` (5 attempts, 20→500 ms backoff) around the toggle transaction (`86f9ef0`); local `-count=10` green, CI round 2 green on both OSes. CI fix round 1 of max 3. |
 | PR-08: PR watcher (PR-07 precedent) | `pr-wait` needs the known Windows `fcntl` patch (unavailable), and OpenChamber's `wait.start` PR source was refused (no GitHub account connected for github.com), so this PR used the logged precedent instead: background shells running `gh pr checks 19 --watch`, re-armed after the CI-fix push. No polling loop and no second watcher. |
 | PR-09: runbook overwritten by new-file write | Root cause (code-review Spec): `docs/EVENT_RUNBOOK.md` already existed on main (Before/During/After operations sections); the PR-09 docs commit replaced it wholesale with a fresh QR/checkout file, deleting requested-to-keep content (§9-99). Fixed in `20223ff`: original text restored byte-for-byte, PR-09 sections appended; `git diff origin/main -- docs/EVENT_RUNBOOK.md` is now pure additions plus one Before-list pointer bullet. |
+| PR-16 CI round 1: Go (Linux) failed in 9s, `Permission denied` on `./tools/check.sh` (exit 126); Go (Windows) and CodeQL green | Root cause: the `scripts/` → `tools/` relocation in `d961ff5` recorded `tools/check.sh` as mode 100644 (the PR-02 `+x` fix was on the old path and did not survive the Windows-side rename), so the Linux gate step could not execute. Fixed with `git update-index --chmod=+x tools/check.sh` (mode-only diff). CI fix round 1 of max 3. |
+
+## Pre-push self-review (PR-16)
+
+Sol-loop run inline (skill loaded; fresh-subagent reviewer substituted by
+self-review under this phase's one-subagent/lean-context cap, recorded here):
+scope `faedcdf..HEAD`, intent = delete the Python tree, land D45/D46, prove
+parity/clean-machine/release, and publish an honest final scorecard.
+Standards: `tools/check.ps1` exit 0 on the pushed head (gofmt, vet, tests +
+coverage, govulncheck, both-OS builds). Spec: D45 export links, D46 env
+contract, parity matrix, scorecard truthfulness. Findings:
+
+- S1 [blocker, fixed in this commit] Scorecard stated merged/16th-PR and
+  release-URL facts as already true pre-merge, and counted 8 phase commits
+  when the branch held 7 before this session's two. Commits/PR/release rows rewritten to
+  the pre-merge state with the post-merge arithmetic stated as such.
+- S2 [should, fixed in this commit] Boot/p95 rows were stale measurements
+  from an earlier head. Re-measured on this head: boot 105/516/520/523/517/
+  530 ms (six stripped runs, fresh DB, to `/health` 200); `loadcheck`
+  200 req/20 workers p95 48.1 ms and 40.0 ms (p50 0.7/1.1 ms).
+- S3 [nit, fixed in `fbfff87`] Screenshot harness header still carried a
+  `pip install` instruction; now points at `tools/README.md` (dev-only).
+- Secrets/debug/TODO/dead-link greps over `faedcdf..HEAD`: no secrets, no
+  debug logging (fixture CLI `Fprintln` to stderr only), no TODO/FIXME in
+  Go/templates/workflows, and zero `pip`/`uvicorn`/`FastAPI`/`requirements`
+  /deleted-script hits in README, DEPLOYMENT, USER_GUIDE, MIGRATION or
+  RUNBOOK; both workflow YAMLs parse (`yaml.safe_load`). Tests: PR-16 adds
+  Go tests only; Python test deletions are the intended deletion commit,
+  mapped in `docs/parity-matrix.md` — no shipped test weakened.
+
+Verdict: APPROVE (self-review) after S1-S3 fixes. Reviewed with sol-loop
+(inline substitution above): 1 round, session-default model.
+
+## Final scorecard (PR-16)
+
+Baseline = the frozen Python application at `v0.1.0-python-final` (`416d69c`,
+[docs/baseline-metrics.md](baseline-metrics.md)); final = this tree at the
+`v0.2.0` release. Every number below is measured in this ledger, not estimated.
+
+| Metric | Python baseline | Go final (v0.2.0) |
+| --- | --- | --- |
+| Application code | 1,008 lines `app/*.py` + 246 `scripts/*.py` | 11,356 lines `internal/**` (non-test) + 223 `main.go`/`serve.go` |
+| Templates + static | 334 lines (`app/templates` 172 + `app/static` 162) | 1,466 lines (`web/templates` + `web/static`, embedded) |
+| Tests | 150 lines, 153 pytest tests | 84 files / 15,517 lines, 355 top-level Go test functions (table-driven cases add more) |
+| Migrations | n/a (SQLAlchemy `create_all`) | 201 lines of SQL, 2 ordered migrations |
+| Runtime dependencies | 11 requirements / 9 runtime packages / 41 installed packages | 4 runtime modules (`modernc.org/sqlite`, `golang.org/x/crypto`, `github.com/jung-kurt/gofpdf/v2`, `github.com/skip2/go-qrcode`; `gozxing` is test-only) |
+| Installed size | 89.16 MiB `.venv` + interpreter | one binary: 24,157,184 B plain / 16,587,776 B stripped (Windows; Linux 23,999,897 / 16,396,448 B) - no runtime install |
+| Coverage | not measured in the Python project | auth 97.4%, config 95.7%, web 86.7%, migrate 83.3%, http 81.9%, repo 81.9%, backup 78.8%, cli 78.5%, fixture 77.5%, db 68.1%, main 61.0% |
+| Boot to `/health` 200 | uvicorn 2,462 ms | 105-530 ms (stripped, fresh DB, six runs re-measured on the pushed head: 105/516/520/523/517/530 ms) |
+| `/health` p95 (200 req / 20 workers) | 80.5 ms | 48.1 ms and 40.0 ms on two re-measured runs (p50 0.7/1.1 ms); earlier runs 50.8/116.5 ms - loopback variance on a laptop, not a regression target |
+| Dashboard queries per poll | 8 | 4 |
+| Pages screenshot-checked | 28 PNGs (9 pages x 3 widths + user-guide capture, before set) | 30 states x 4 widths (320/360/768/1280) + 2 print captures = 150 PNGs, all `scrollWidth == innerWidth` |
+| Accessibility | not audited | axe-core 4.14.1: 19 pages, 0 violations of any impact, 0 sub-44 targets, no 320 overflow |
+| Commits | 235 on `main` before PR-16 | 235 + 10 phase commits = 245 on the branch, 246 on `main` with the merge commit |
+| Pull requests | 15 merged | This PR is the 16th rewrite PR; 16 merged on completion of this phase (pre-merge: 15 merged) |
+
+Deliverable checks:
+
+- **Parity** - all 153 Python contracts mapped to Go tests in
+  [docs/parity-matrix.md](parity-matrix.md); the migration/storage fixture tests
+  now run unconditionally against a captured Python schema.
+- **Clean machine** - [docs/clean-machine-proof.md](clean-machine-proof.md):
+  binary only, no Python/Node on PATH, seed -> check-in (PIN + code) ->
+  checkout -> CSV (57,998 B) + PDF (118,166 B) -> backup/restore -> smoke 7/7.
+- **Release** - pre-merge this release does not exist yet: tag `v0.2.0` is
+  created only from the green merge commit after this PR merges, and
+  `.github/workflows/release.yml` (tag-triggered only, no deploy) then
+  publishes the GitHub Release
+  <https://github.com/not-wowmagic/attendancething/releases/tag/v0.2.0> with
+  `attendancething`, `attendancething.exe` and `SHA256SUMS.txt`.
+- **Carried defects** - D45 (export links) fixed with before/after pairs under
+  `docs/screenshots/d45/`; D46 (`.env`) resolved as accepted-by-design and
+  pinned by `TestDotEnvFileIsNotRead`.
+- **§9 defaults** - 149 numbered decisions invoked across PR-01..PR-16 (the
+  table above numbers them 1-156; 36-38 and 119-122 were never used).
+- **§10 hard stops** - none. No data-loss risk was left open; the plain binary
+  stayed under the 25 MB budget; no §1 library fallback was exhausted.

@@ -211,6 +211,45 @@ func TestDashboardHTMLRendersValuesSwitcherAndPollScript(t *testing.T) {
 	}
 }
 
+// TestReportExportLinksRenderOnDashboardAndEventDetail (PR-16 D45): the
+// report routes have existed since PR-08, but no template linked them. The
+// dashboard (viewer+) and the event detail (event_admin+) now render both
+// export buttons for the event on screen. A viewer cannot open the detail
+// page, so the dashboard is the only export link that role sees; a day with
+// no event must not render a dangling link.
+func TestReportExportLinksRenderOnDashboardAndEventDetail(t *testing.T) {
+	s, store := newAuthServer(t)
+	ev := seedDashboardAttendance(t, store)
+	viewer := seedDashboardViewer(t, store)
+	admin := seedAdminToken(t, store, "eventadmin", auth.RoleEventAdmin, eventAdminToken)
+	csvHref := `href="/admin/events/` + itoa(ev.ID) + `/report.csv"`
+	pdfHref := `href="/admin/events/` + itoa(ev.ID) + `/report.pdf"`
+	for _, page := range []struct {
+		path   string
+		cookie *stdhttp.Cookie
+	}{
+		{"/admin", viewer},
+		{"/admin/events/" + itoa(ev.ID), admin},
+	} {
+		rec := adminGet(s, page.path, page.cookie)
+		if rec.Code != 200 {
+			t.Fatalf("GET %s = %d", page.path, rec.Code)
+		}
+		body := rec.Body.String()
+		for _, want := range []string{csvHref, pdfHref, "Export CSV", "Export PDF"} {
+			if !strings.Contains(body, want) {
+				t.Errorf("%s missing %q", page.path, want)
+			}
+		}
+	}
+
+	empty, emptyStore := newAuthServer(t)
+	body := adminGet(empty, "/admin", seedDashboardViewer(t, emptyStore)).Body.String()
+	if strings.Contains(body, "/report.csv") || strings.Contains(body, "Export CSV") {
+		t.Error("a dashboard with no event must not render export links")
+	}
+}
+
 func TestDashboardEmptyStates(t *testing.T) {
 	s, store := newAuthServer(t)
 	cookie := seedDashboardViewer(t, store)
