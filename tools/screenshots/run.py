@@ -49,9 +49,8 @@ Each state gets its own server + seed DB: the public check-in consumes the
 device session, so a shared DB would turn the later captures into
 already-used states (PR-01 §9 default 4).
 
-Playwright is a dev-only harness dependency, not in requirements.txt:
-
-    pip install playwright && python -m playwright install chromium
+Playwright is a dev-only harness dependency (see tools/README.md); it is not
+part of the shipped runtime.
 
 Usage:
     python tools/screenshots/run.py [--output-dir docs/screenshots/after]
